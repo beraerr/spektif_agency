@@ -19,7 +19,6 @@ import { DragDropBoard } from '@/components/board/drag-drop-board'
 import { ListData, CardData, ListChanges, ClientOption } from '@/components/board/droppable-list'
 import { ArchivedCardsDialog } from '@/components/board/archived-cards-dialog'
 import { useBoard } from '@/hooks/use-board'
-import { useRealtimeBoard } from '@/hooks/use-realtime'
 import { toast } from 'sonner'
 import { CardModal } from '@/components/board/card-modal'
 import { ThemeSwitcher } from '@/components/theme-switcher'
@@ -62,14 +61,6 @@ export default function BoardPage() {
     refetch: fetchBoard
   } = useBoard(boardId)
 
-  // Real-time updates
-  const { 
-    isConnected, 
-    emitCardUpdated, 
-    emitCardMoved, 
-    emitListCreated 
-  } = useRealtimeBoard(boardId)
-
   const [selectedCard, setSelectedCard] = useState<CardData | null>(null)
   const [isCardModalOpen, setIsCardModalOpen] = useState(false)
   const [availableMembers, setAvailableMembers] = useState<any[]>([])
@@ -83,8 +74,8 @@ export default function BoardPage() {
     const loadMembers = async () => {
       try {
         const [employees, clients] = await Promise.all([
-          apiClient.getEmployees(orgId) as Promise<any[]>,
-          apiClient.getClients(orgId) as Promise<any[]>
+          apiClient.getEmployees() as Promise<any[]>,
+          apiClient.getClients() as Promise<any[]>
         ])
         
         const allMembers = [
@@ -299,17 +290,6 @@ export default function BoardPage() {
         scopes: updatedCard.scopes ?? [],
         status: updatedCard.status ?? null,
         listId: cardListId // Preserve listId
-      })
-      
-      // Emit real-time update
-      emitCardUpdated({
-        cardId: updatedCard.id,
-        updates: {
-          title: updatedCard.title,
-          description: updatedCard.description,
-          dueDate: updatedCard.dueDate,
-          attachments: updatedCard.attachments
-        }
       })
       
       invalidateDeadlines()

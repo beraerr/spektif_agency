@@ -1,10 +1,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow all authenticated users to read and write for now
-    // TODO: Implement proper security rules
+    // All data access goes through the Cloud Functions (Admin SDK).
+    // Later phases add narrow rules on top of this default.
     match /{document=**} {
-      allow read, write: if true; // Temporarily allow all access for testing
+      allow read, write: if false;
     }
   }
 }

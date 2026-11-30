@@ -18,8 +18,7 @@ export function useBoard(boardId: string) {
   }, [boardId])
 
   const fetchBoard = useCallback(async (forceRefresh = false) => {
-    const backendToken = (session?.user as any)?.backendToken
-    if (!backendToken || !boardId) {
+    if (!session?.user || !boardId) {
       setLoading(false)
       return
     }

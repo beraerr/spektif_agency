@@ -13,15 +13,14 @@ export function useBoards(organizationId: string) {
   const [error, setError] = useState<string | null>(null)
 
   const fetchBoards = async () => {
-    const backendToken = (session?.user as any)?.backendToken
-    if (!backendToken || !organizationId) {
+    if (!session?.user || !organizationId) {
       setLoading(false)
       return
     }
 
     try {
       setLoading(true)
-      const data = await apiClient.getBoards(organizationId) as Board[]
+      const data = await apiClient.getBoards() as Board[]
       setBoards(data)
       setError(null)
     } catch (err) {
@@ -41,10 +40,7 @@ export function useBoards(organizationId: string) {
     color?: string
   }) => {
     try {
-      const newBoard = await apiClient.createBoard({
-        ...data,
-        organizationId
-      }) as Board
+      const newBoard = await apiClient.createBoard(data) as Board
       setBoards(prev => [...prev, newBoard])
       return newBoard
     } catch (err) {

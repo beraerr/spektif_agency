@@ -1,6 +1,7 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
+import { config } from '@/lib/config'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -16,7 +17,7 @@ interface ClientPaywallProps {
   organizationName: string
   overdueAmount?: number
   dueDate?: string
-  contactEmail?: string
+  contactEmail?: string | null
   onContactAdmin?: () => void
   onPayment?: () => void
 }
@@ -25,7 +26,7 @@ export function ClientPaywall({
   organizationName,
   overdueAmount = 1499,
   dueDate,
-  contactEmail = 'admin@spektif.com',
+  contactEmail = config.contactEmail,
   onContactAdmin,
   onPayment
 }: ClientPaywallProps) {
@@ -149,9 +150,11 @@ export function ClientPaywall({
                 <p>
                   Ödeme ile ilgili sorularınız için organizasyon yöneticinizle iletişime geçebilirsiniz.
                 </p>
-                <p>
-                  <strong>Admin Email:</strong> {contactEmail}
-                </p>
+                {contactEmail && (
+                  <p>
+                    <strong>{t('paywall.adminEmailLabel')}:</strong> {contactEmail}
+                  </p>
+                )}
               </div>
             </div>
 

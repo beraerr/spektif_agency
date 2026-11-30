@@ -2,8 +2,10 @@ import { notFound } from 'next/navigation'
 import { getRequestConfig } from 'next-intl/server'
 
 // Can be imported from a shared config
-export const locales = ['tr', 'en', 'pl'] as const
-export type Locale = typeof locales[number]
+import { locales, type Locale } from '@/lib/locales'
+
+export { locales }
+export type { Locale }
 
 export default getRequestConfig(async ({ requestLocale }) => {
   // Get the locale from the new API

@@ -5,7 +5,7 @@ import * as admin from "firebase-admin";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { Request, Response } from "express";
-import { randomUUID } from "crypto";
+import { randomBytes, randomUUID } from "crypto";
 import { mondayOfWeek } from "./seed/dates";
 import { renderMockPost } from "./seed/mock-image";
 import { composeDescription, resolveDemoDate, resolveTitle, validateDemoData, weekStart } from "./seed/compose";
@@ -112,8 +112,11 @@ async function locateCard(cardId: string, boardId?: string) {
   return null;
 }
 
-/** Like locateCard, but answers 404 when the card does not exist. */
-async function requireCard(cardId: unknown, boardId?: unknown) {
+/**
+ * Like locateCard, but answers 404 when the card does not exist and 403 when the
+ * actor has no access to the card's board.
+ */
+async function requireCard(actor: Actor, cardId: unknown, boardId?: unknown) {
   if (typeof cardId !== 'string' || !cardId) {
     throw new HttpError(400, 'Card ID is required');
   }
@@ -121,6 +124,7 @@ async function requireCard(cardId: unknown, boardId?: unknown) {
   if (!located) {
     throw new HttpError(404, 'Card not found');
   }
+  await requireBoard(actor, located.boardId);
   return { ...located, cardId };
 }
 
@@ -225,38 +229,114 @@ function isAdministrativeCard(card: FirebaseFirestore.DocumentData): boolean {
 
 interface Actor {
   id: string;
+  name: string;
   role: string;
   level: EmployeeLevel;
   organizationId: string;
 }
 
-/**
- * Identifies who is calling. Until verified tokens are introduced (Phase 2) the
- * identity is the `actorId` the client sends. THIS IS THE ONLY FUNCTION that has
- * to change then: it should verify the bearer token and return the same Actor.
- */
-async function resolveActor(req: Request): Promise<Actor> {
-  const actorId = req.body?.actorId ?? req.query?.actorId;
-  if (typeof actorId !== 'string' || !actorId) {
-    throw new HttpError(401, 'actorId is required');
+/** Reads the Bearer token of a request (401 when it is missing). */
+function bearerToken(req: Request): string {
+  const header = req.get('authorization') ?? '';
+  const match = /^Bearer\s+(\S+)$/i.exec(header);
+  if (!match) {
+    throw new HttpError(401, 'Authentication required');
   }
-  const userDoc = await db.collection('users').doc(actorId).get();
-  if (!userDoc.exists) {
+  return match[1];
+}
+
+/**
+ * Identifies who is calling: verifies the Firebase ID token of the Authorization
+ * header and loads the matching `users/{uid}` document. Every endpoint except
+ * `health` and `seedDatabase` starts with this call.
+ */
+async function authenticate(req: Request): Promise<Actor> {
+  const token = bearerToken(req);
+  let uid: string;
+  try {
+    // checkRevoked also rejects disabled accounts.
+    uid = (await admin.auth().verifyIdToken(token, true)).uid;
+  } catch (error) {
+    logger.warn('ID token verification failed', { code: (error as { code?: string }).code });
+    throw new HttpError(401, 'Invalid or expired token');
+  }
+  const userDoc = await db.collection('users').doc(uid).get();
+  if (!userDoc.exists || userDoc.data()?.deleted === true) {
     throw new HttpError(401, 'Unknown user');
   }
   const user = userDoc.data() as FirebaseFirestore.DocumentData;
   return {
     id: userDoc.id,
+    name: [user.name, user.surname].filter((part): part is string => typeof part === 'string' && part !== '').join(' '),
     role: normalizeRole(user.role),
     level: isOneOf(EMPLOYEE_LEVELS, user.level) ? user.level : DEFAULT_EMPLOYEE_LEVEL,
-    organizationId: user.organizationId || ''
+    organizationId: typeof user.organizationId === 'string' ? user.organizationId : ''
   };
 }
 
-/** Same as resolveActor, but returns null instead of failing when no identity was sent. */
-async function resolveOptionalActor(req: Request): Promise<Actor | null> {
-  const actorId = req.body?.actorId ?? req.query?.actorId;
-  return actorId === undefined ? null : resolveActor(req);
+/**
+ * Copies role, level and organization of `users/{uid}` into the custom claims of
+ * the Firebase Auth user. Called whenever a user is created or one of these changes.
+ */
+async function syncUserClaims(uid: string): Promise<void> {
+  const userDoc = await db.collection('users').doc(uid).get();
+  if (!userDoc.exists) {
+    throw new Error(`Cannot sync claims: users/${uid} does not exist`);
+  }
+  const user = userDoc.data() as FirebaseFirestore.DocumentData;
+  await admin.auth().setCustomUserClaims(uid, {
+    role: normalizeRole(user.role),
+    organizationId: user.organizationId,
+    level: isOneOf(EMPLOYEE_LEVELS, user.level) ? user.level : DEFAULT_EMPLOYEE_LEVEL
+  });
+}
+
+function assertAdmin(actor: Actor): void {
+  if (actor.role !== 'admin') {
+    throw new HttpError(403, 'This action is only available to administrators');
+  }
+}
+
+/** The resource must belong to the actor's organization. */
+function assertSameOrganization(actor: Actor, organizationId: unknown): void {
+  if (typeof organizationId !== 'string' || organizationId === '' || actor.organizationId !== organizationId) {
+    throw new HttpError(403, 'Resource belongs to another organization');
+  }
+}
+
+/** Staff of the board's organization who may use the board: administrators, or members of the board. */
+function assertBoardMember(actor: Actor, board: FirebaseFirestore.DocumentData): void {
+  assertStaffOfOrganization(actor, board.organizationId);
+  const members: unknown[] = Array.isArray(board.members) ? board.members : [];
+  if (actor.role !== 'admin' && !members.includes(actor.id)) {
+    throw new HttpError(403, 'You are not a member of this board');
+  }
+}
+
+/** Loads a board (404 when missing) and checks that the actor may use it. */
+async function requireBoard(actor: Actor, boardId: unknown) {
+  if (typeof boardId !== 'string' || !boardId) {
+    throw new HttpError(400, 'Board ID is required');
+  }
+  const ref = db.collection('boards').doc(boardId);
+  const doc = await ref.get();
+  if (!doc.exists) {
+    throw new HttpError(404, 'Board not found');
+  }
+  const data = doc.data() as FirebaseFirestore.DocumentData;
+  assertBoardMember(actor, data);
+  return { ref, id: doc.id, data };
+}
+
+/** Adds the accountants of an organization to every board of it (accountants work on all boards). */
+async function addAccountantToOrganizationBoards(uid: string, organizationId: string): Promise<void> {
+  const boards = await db.collection('boards').where('organizationId', '==', organizationId).get();
+  for (let start = 0; start < boards.docs.length; start += 400) {
+    const batch = db.batch();
+    boards.docs.slice(start, start + 400).forEach(board =>
+      batch.update(board.ref, { members: FieldValue.arrayUnion(uid) }));
+    await batch.commit();
+  }
 }
 
 /** Administrative work may be managed by admins and by anyone with level 'director', whatever their role. */
@@ -296,8 +376,8 @@ function isCardVisible(card: FirebaseFirestore.DocumentData, seesAdministrative:
   return seesAdministrative || !isAdministrativeCard(card);
 }
 
-function seesAdministrativeCards(actor: Actor | null): boolean {
-  return actor !== null && actor.role !== 'client';
+function seesAdministrativeCards(actor: Actor): boolean {
+  return actor.role !== 'client';
 }
 
 // ============================================================================
@@ -357,7 +437,7 @@ async function syncAccountingEntry(
   cardId: string,
   boardId: string,
   card: FirebaseFirestore.DocumentData,
-  actorId: string,
+  userId: string,
   options: { cardInactive?: boolean } = {}
 ): Promise<void> {
   const organizationId: unknown = card.organizationId;
@@ -392,7 +472,7 @@ async function syncAccountingEntry(
     status: 'pending' satisfies AccountingStatus,
     date: card.dueDate instanceof Timestamp ? card.dueDate : Timestamp.now(),
     createdAt: FieldValue.serverTimestamp(),
-    createdBy: actorId
+    createdBy: userId
   });
 }
 
@@ -411,8 +491,8 @@ function assertCanAccessAccounting(actor: Actor): void {
   }
 }
 
-function canAccessAccounting(actor: Actor | null, organizationId: string): boolean {
-  return actor !== null && ACCOUNTING_ROLES.includes(actor.role) && actor.organizationId === organizationId;
+function canAccessAccounting(actor: Actor, organizationId: string): boolean {
+  return ACCOUNTING_ROLES.includes(actor.role) && actor.organizationId === organizationId;
 }
 
 /** Accounting access plus membership of the organization whose data is requested. */
@@ -513,402 +593,188 @@ async function loadBoardAndListContext(cardDocs: FirebaseFirestore.QueryDocument
   return { boards, lists };
 }
 
-// ============================================================================
-// AUTHENTICATION ENDPOINTS
-// ============================================================================
-
-export const login = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { email, password } = req.body;
-
-      if (!email || !password) {
-        return res.status(400).json({ error: 'Email and password are required' });
+/** An authenticated endpoint: identifies the caller first, answers errors with the right status. */
+function endpoint(
+  context: string,
+  handler: (req: Request, res: Response, actor: Actor) => Promise<unknown>
+) {
+  return onRequest(
+    { cors: true, invoker: "public" },
+    (req: Request, res: Response) => cors(req, res, async () => {
+      try {
+        const actor = await authenticate(req);
+        await handler(req, res, actor);
+      } catch (error) {
+        respondWithError(res, context, error);
       }
-
-      // Look the user up in Firestore
-      const userDoc = await db.collection('users').where('email', '==', email).get();
-      
-      if (userDoc.empty) {
-        return res.status(401).json({ error: 'Invalid credentials' });
-      }
-
-      const user = userDoc.docs[0].data();
-      
-      // Simple password check (in production, use proper hashing)
-      if (user.password !== password) {
-        return res.status(401).json({ error: 'Invalid credentials' });
-      }
-
-      // Generate a simple token
-      const token = `firebase-token-${Date.now()}`;
-      
-      return res.json({
-        token,
-        user: {
-          id: userDoc.docs[0].id,
-          name: user.name,
-          surname: user.surname || '',
-          email: user.email,
-          role: user.role,
-          position: user.position || '',
-          company: user.company || '',
-          level: isOneOf(EMPLOYEE_LEVELS, user.level) ? user.level : DEFAULT_EMPLOYEE_LEVEL,
-          organizationId: user.organizationId,
-          backendToken: token
-        }
-      });
-    } catch (error) {
-      logger.error('Login error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
-    }
-  });
-});
+    })
+  );
+}
 
 // ============================================================================
 // BOARDS ENDPOINTS
 // ============================================================================
 
-export const getBoard = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-    return cors(req, res, async () => {
-      try {
-        const { boardId } = req.query;
-
-        if (!boardId) {
-          return res.status(400).json({ error: 'Board ID is required' });
-        }
-
-        // Administrative cards are only returned to an identified staff member.
-        const actor = await resolveOptionalActor(req);
-
-        // Get board data and all related data in parallel
-        const [boardDoc, listsSnapshot, cardsSnapshot] = await Promise.all([
-          db.collection('boards').doc(boardId as string).get(),
-          db.collection('boards')
-            .doc(boardId as string)
-            .collection('lists')
-            .orderBy('position', 'asc')
-            .get(),
-          db.collection('boards')
-            .doc(boardId as string)
-            .collection('cards')
-            .get()
-        ]);
-        
-        if (!boardDoc.exists) {
-          return res.status(404).json({ error: 'Board not found' });
-        }
-
-        const boardData = boardDoc.data();
-        
-        // Group cards by listId for efficient processing
-        const cardsByListId = new Map();
-        const visibleCardDocs = cardsSnapshot.docs.filter(cardDoc => isCardVisible(cardDoc.data(), seesAdministrativeCards(actor)));
-        visibleCardDocs.forEach(cardDoc => {
-          const cardData = cardDoc.data();
-          const listId = cardData.listId;
-          if (!cardsByListId.has(listId)) {
-            cardsByListId.set(listId, []);
-          }
-          cardsByListId.get(listId).push(serializeCard(cardDoc.id, cardData));
-        });
-
-        // Sort cards by position
-        cardsByListId.forEach(cards => {
-          cards.sort((a: any, b: any) => (a.position || 0) - (b.position || 0));
-        });
-
-        // Build lists with their cards
-        const lists = listsSnapshot.docs.map(listDoc => {
-          const listData = listDoc.data();
-          const cards = cardsByListId.get(listDoc.id) || [];
-          
-          return {
-            id: listDoc.id,
-            ...listData,
-            cards
-          };
-        });
-
-        return res.json({
-          id: boardDoc.id,
-          ...boardData,
-          lists
-        });
-      } catch (error) {
-        return respondWithError(res, 'Get board', error);
-      }
+/** Board with its lists and the cards the actor may see. Staff never receive archived cards. */
+function serializeBoard(
+  boardId: string,
+  boardData: FirebaseFirestore.DocumentData,
+  listDocs: FirebaseFirestore.QueryDocumentSnapshot[],
+  cardDocs: FirebaseFirestore.QueryDocumentSnapshot[],
+  actor: Actor
+) {
+  const cardsByListId = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
+  cardDocs
+    .filter(cardDoc => isCardVisible(cardDoc.data(), seesAdministrativeCards(actor)))
+    .forEach(cardDoc => {
+      const cards = cardsByListId.get(cardDoc.data().listId) ?? [];
+      cards.push(cardDoc);
+      cardsByListId.set(cardDoc.data().listId, cards);
     });
+
+  return {
+    id: boardId,
+    ...boardData,
+    lists: listDocs.map(listDoc => ({
+      id: listDoc.id,
+      ...listDoc.data(),
+      cards: (cardsByListId.get(listDoc.id) ?? [])
+        .sort((a, b) => (a.data().position || 0) - (b.data().position || 0))
+        .map(cardDoc => serializeCard(cardDoc.id, cardDoc.data()))
+    }))
+  };
+}
+
+export const getBoard = endpoint('Get board', async (req, res, actor) => {
+  const board = await requireBoard(actor, req.query.boardId);
+  const [listsSnapshot, cardsSnapshot] = await Promise.all([
+    board.ref.collection('lists').orderBy('position', 'asc').get(),
+    board.ref.collection('cards').get()
+  ]);
+  res.json(serializeBoard(board.id, board.data, listsSnapshot.docs, cardsSnapshot.docs, actor));
+});
+
+const MAX_BOARDS = 50;
+
+/** Boards of the actor: administrators see every board of their organization, other staff their own boards. */
+export const getBoards = endpoint('Get boards', async (_req, res, actor) => {
+  assertStaffOfOrganization(actor, actor.organizationId);
+  const boardsCollection = db.collection('boards');
+  const snapshot = actor.role === 'admin'
+    ? await boardsCollection.where('organizationId', '==', actor.organizationId).get()
+    : await boardsCollection.where('members', 'array-contains', actor.id).get();
+
+  const createdAtMillis = (data: FirebaseFirestore.DocumentData) =>
+    data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : 0;
+  const boardDocs = snapshot.docs
+    .filter(doc => doc.data().organizationId === actor.organizationId && doc.data().deleted !== true)
+    .sort((a, b) => {
+      const pinned = Number(b.data().pinned === true) - Number(a.data().pinned === true);
+      return pinned !== 0 ? pinned : createdAtMillis(b.data()) - createdAtMillis(a.data());
+    })
+    .slice(0, MAX_BOARDS);
+
+  const boards = await Promise.all(boardDocs.map(async doc => {
+    const [listsSnapshot, cardsSnapshot] = await Promise.all([
+      doc.ref.collection('lists').orderBy('position', 'asc').get(),
+      doc.ref.collection('cards').get()
+    ]);
+    return serializeBoard(doc.id, doc.data(), listsSnapshot.docs, cardsSnapshot.docs, actor);
+  }));
+  res.json(boards);
+});
+
+export const createBoard = endpoint('Create board', async (req, res, actor) => {
+  assertStaffOfOrganization(actor, actor.organizationId);
+  const { title, description, color } = req.body;
+  if (typeof title !== 'string' || !title.trim()) {
+    throw new HttpError(400, 'Title is required');
   }
-);
 
-export const getBoards = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { userId, role, clientId } = req.query;
+  // Accountants work on every board like employees, so new boards stay visible to them.
+  const orgUsers = await db.collection('users').where('organizationId', '==', actor.organizationId).get();
+  const accountantIds = orgUsers.docs
+    .filter(doc => normalizeRole(doc.data().role) === 'accountant' && doc.data().deleted !== true)
+    .map(doc => doc.id);
 
-      if (!userId) {
-        return res.status(400).json({ error: 'User ID is required' });
-      }
-
-      let boardsSnapshot;
-
-      // Filter based on role
-      if (role === 'client' && clientId) {
-        // Clients can see boards assigned to them via clientId OR boards where they are members
-        // Get boards where clientId matches
-        const clientIdBoardsSnapshot = await db.collection('boards')
-          .where('clientId', '==', clientId)
-          .get();
-        
-        // Get boards where client is a member
-        const memberBoardsSnapshot = await db.collection('boards')
-          .where('members', 'array-contains', clientId)
-          .get();
-        
-        // Combine and deduplicate
-        const allBoardDocs = new Map();
-        clientIdBoardsSnapshot.docs.forEach(doc => {
-          allBoardDocs.set(doc.id, doc);
-        });
-        memberBoardsSnapshot.docs.forEach(doc => {
-          allBoardDocs.set(doc.id, doc);
-        });
-        
-        // Convert to array and sort
-        boardsSnapshot = {
-          docs: Array.from(allBoardDocs.values()).sort((a, b) => {
-            const aTime = a.data()?.createdAt?.seconds || 0;
-            const bTime = b.data()?.createdAt?.seconds || 0;
-            return bTime - aTime;
-          }).slice(0, 50)
-        } as any;
-      } else if (role === 'employee') {
-        // Employees can see the boards they are members of
-        const memberBoardsSnapshot = await db.collection('boards')
-          .where('members', 'array-contains', userId)
-          .get();
-
-        // Convert to array and sort
-        boardsSnapshot = {
-          docs: memberBoardsSnapshot.docs.sort((a, b) => {
-            const aTime = a.data()?.createdAt?.seconds || 0;
-            const bTime = b.data()?.createdAt?.seconds || 0;
-            return bTime - aTime;
-          }).slice(0, 50)
-        } as any;
-      } else {
-        // Admin can see all boards (or boards they are members of)
-        boardsSnapshot = await db.collection('boards')
-          .where('members', 'array-contains', userId)
-          .orderBy('createdAt', 'desc')
-          .limit(50)
-          .get();
-      }
-
-      // Clients never receive administrative cards; archived cards are hidden for everyone.
-      const seesAdministrative = normalizeRole(role) !== 'client';
-
-      // Use Promise.all for parallel processing
-      const boardPromises = boardsSnapshot.docs.map(async (doc) => {
-        const boardData = doc.data();
-        
-        // Get lists and cards in parallel
-        const [listsSnapshot, cardsSnapshot] = await Promise.all([
-          db.collection('boards')
-            .doc(doc.id)
-            .collection('lists')
-            .orderBy('position', 'asc')
-            .get(),
-          db.collection('boards')
-            .doc(doc.id)
-            .collection('cards')
-            .get()
-        ]);
-
-        // Group cards by listId for efficient processing
-        const cardsByListId = new Map();
-        cardsSnapshot.docs
-          .filter(cardDoc => isCardVisible(cardDoc.data(), seesAdministrative))
-          .forEach(cardDoc => {
-            const cardData = cardDoc.data();
-            const listId = cardData.listId;
-            if (!cardsByListId.has(listId)) {
-              cardsByListId.set(listId, []);
-            }
-            cardsByListId.get(listId).push(serializeCard(cardDoc.id, cardData));
-          });
-
-        // Sort cards by position
-        cardsByListId.forEach(cards => {
-          cards.sort((a: any, b: any) => (a.position || 0) - (b.position || 0));
-        });
-
-        // Build lists with their cards
-        const lists = listsSnapshot.docs.map(listDoc => {
-          const listData = listDoc.data();
-          const cards = cardsByListId.get(listDoc.id) || [];
-          
-          return {
-            id: listDoc.id,
-            ...listData,
-            cards
-          };
-        });
-
-        return {
-          id: doc.id,
-          ...boardData,
-          lists
-        };
-      });
-
-      const boardsResult = await Promise.all(boardPromises);
-      
-      // Filter out deleted boards
-      const activeBoards = boardsResult.filter((board: any) => !board.deleted);
-      
-      // Sort boards: pinned first, then by creation date
-      activeBoards.sort((a: any, b: any) => {
-        if (a.pinned && !b.pinned) return -1;
-        if (!a.pinned && b.pinned) return 1;
-        const aTime = a.createdAt?.seconds || 0;
-        const bTime = b.createdAt?.seconds || 0;
-        return bTime - aTime; // Newest first
-      });
-      
-      return res.json(activeBoards);
-    } catch (error) {
-      logger.error('Get boards error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
-    }
-  });
+  const boardData = {
+    title: title.trim(),
+    description: typeof description === 'string' ? description : '',
+    organizationId: actor.organizationId,
+    color: typeof color === 'string' && color ? color : '#3B82F6',
+    members: Array.from(new Set([actor.id, ...accountantIds])),
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  };
+  const docRef = await db.collection('boards').add(boardData);
+  res.json({ id: docRef.id, ...boardData });
 });
 
-export const createBoard = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { title, description, organizationId, userId, color } = req.body;
+const UPDATABLE_BOARD_FIELDS = ['title', 'description', 'color', 'members', 'pinned', 'deleted'];
 
-      if (!title || !userId) {
-        return res.status(400).json({ error: 'Title and user ID are required' });
+export const updateBoard = endpoint('Update board', async (req, res, actor) => {
+  const { id, ...updateData } = req.body;
+  const board = await requireBoard(actor, id);
+
+  const unknownFields = Object.keys(updateData).filter(key => !UPDATABLE_BOARD_FIELDS.includes(key));
+  if (unknownFields.length > 0) {
+    throw new HttpError(400, `Unsupported board field(s): ${unknownFields.join(', ')}`);
+  }
+
+  // Deleting a board deletes its cards and lists too.
+  if (updateData.deleted === true) {
+    const cardsSnapshot = await board.ref.collection('cards').get();
+    // Accounting history is kept: the entries of the deleted cards are only hidden.
+    for (const cardDoc of cardsSnapshot.docs) {
+      const organizationId: unknown = cardDoc.data().organizationId;
+      if (typeof organizationId === 'string' && organizationId) {
+        await removeCardAccountingEntries(organizationId, cardDoc.id);
       }
-      if (typeof organizationId !== 'string' || !organizationId) {
-        return res.status(400).json({ error: 'Organization ID is required' });
-      }
-
-      // Accountants work on every board like employees, so new boards stay visible to them.
-      const orgUsers = await db.collection('users').where('organizationId', '==', organizationId).get();
-      const accountantIds = orgUsers.docs
-        .filter(doc => normalizeRole(doc.data().role) === 'accountant')
-        .map(doc => doc.id);
-
-      const boardData = {
-        title,
-        description: description || '',
-        organizationId,
-        color: color || '#3B82F6',
-        members: Array.from(new Set([userId, ...accountantIds])),
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp()
-      };
-
-      const docRef = await db.collection('boards').add(boardData);
-
-      return res.json({
-        id: docRef.id,
-        ...boardData
-      });
-    } catch (error) {
-      logger.error('Create board error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
     }
-  });
-});
+    await db.recursiveDelete(board.ref);
+    logger.info(`Board ${board.id} and all nested data deleted successfully`);
+    res.json({ success: true, message: 'Board and all nested data deleted' });
+    return;
+  }
 
-export const updateBoard = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { id, ...updateData } = req.body;
-
-      if (!id) {
-        return res.status(400).json({ error: 'Board ID is required' });
-      }
-
-      // If deleted flag is set, delete the board and all its nested collections
-      if (updateData.deleted) {
-        const boardRef = db.collection('boards').doc(id);
-        
-        try {
-          // Delete all cards (cards are directly under board)
-          const cardsSnapshot = await boardRef.collection('cards').get();
-          // Accounting history is kept: the entries of the deleted cards are only hidden.
-          for (const cardDoc of cardsSnapshot.docs) {
-            const organizationId: unknown = cardDoc.data().organizationId;
-            if (typeof organizationId === 'string' && organizationId) {
-              await removeCardAccountingEntries(organizationId, cardDoc.id);
-            }
-          }
-          const cardDeletePromises = cardsSnapshot.docs.map(cardDoc => cardDoc.ref.delete());
-          await Promise.all(cardDeletePromises);
-          
-          // Delete all lists
-          const listsSnapshot = await boardRef.collection('lists').get();
-          const listDeletePromises = listsSnapshot.docs.map(listDoc => listDoc.ref.delete());
-          await Promise.all(listDeletePromises);
-          
-          // Finally delete the board document
-          await boardRef.delete();
-          
-          logger.info(`Board ${id} and all nested data deleted successfully`);
-          return res.json({ success: true, message: 'Board and all nested data deleted' });
-        } catch (error) {
-          logger.error(`Error deleting board ${id}:`, error);
-          return res.status(500).json({ error: 'Failed to delete board and nested data' });
-        }
-      }
-
-      await db.collection('boards').doc(id).update({
-        ...updateData,
-        updatedAt: FieldValue.serverTimestamp()
-      });
-
-      const updatedDoc = await db.collection('boards').doc(id).get();
-      
-      return res.json({
-        id: updatedDoc.id,
-        ...updatedDoc.data()
-      });
-    } catch (error) {
-      logger.error('Update board error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+  const changes: Record<string, unknown> = {};
+  if (updateData.title !== undefined) {
+    if (typeof updateData.title !== 'string' || !updateData.title.trim()) {
+      throw new HttpError(400, 'title must be a non-empty string');
     }
-  });
+    changes.title = updateData.title.trim();
+  }
+  for (const field of ['description', 'color'] as const) {
+    if (updateData[field] !== undefined) {
+      if (typeof updateData[field] !== 'string') {
+        throw new HttpError(400, `${field} must be a string`);
+      }
+      changes[field] = updateData[field];
+    }
+  }
+  if (updateData.pinned !== undefined) {
+    if (typeof updateData.pinned !== 'boolean') {
+      throw new HttpError(400, 'pinned must be a boolean');
+    }
+    changes.pinned = updateData.pinned;
+  }
+  if (updateData.members !== undefined) {
+    if (!Array.isArray(updateData.members) || !updateData.members.every((member: unknown) => typeof member === 'string')) {
+      throw new HttpError(400, 'members must be an array of user IDs');
+    }
+    const memberIds: string[] = Array.from(new Set<string>(updateData.members));
+    for (const memberId of memberIds) {
+      const member = await requireOrgUser(memberId, actor.organizationId);
+      if (!NON_CLIENT_ROLES.includes(normalizeRole(member.role))) {
+        throw new HttpError(400, 'Only staff users can be board members');
+      }
+    }
+    changes.members = memberIds;
+  }
+
+  await board.ref.update({ ...changes, updatedAt: FieldValue.serverTimestamp() });
+  const updatedDoc = await board.ref.get();
+  res.json({ id: updatedDoc.id, ...updatedDoc.data() });
 });
 
 // ============================================================================
@@ -923,11 +789,13 @@ export const createList = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
+      const actor = await authenticate(req);
       const { boardId, title, position } = req.body;
 
-      if (!boardId || !title) {
+      if (!boardId || typeof title !== 'string' || !title.trim()) {
         return res.status(400).json({ error: 'Board ID and title are required' });
       }
+      await requireBoard(actor, boardId);
 
       const now = new Date().toISOString();
       const listData = {
@@ -957,8 +825,7 @@ export const createList = onRequest(
         updatedAt: now
       });
     } catch (error) {
-      logger.error('Create list error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Create list', error);
     }
   });
 });
@@ -988,6 +855,7 @@ export const updateList = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
+      const actor = await authenticate(req);
       const { id: listId, boardId: requestedBoardId, ...updateData } = req.body;
 
       if (!listId) {
@@ -1003,6 +871,7 @@ export const updateList = onRequest(
       if (!located) {
         throw new HttpError(404, 'List not found');
       }
+      await requireBoard(actor, located.boardId);
 
       const changes: Record<string, unknown> = {};
 
@@ -1065,15 +934,19 @@ export const createCard = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
+      const actor = await authenticate(req);
       const { boardId, listId, title, description, dueDate, position } = req.body;
 
       if (!boardId || !listId || !title) {
         return res.status(400).json({ error: 'Board ID, List ID, and title are required' });
       }
 
-      const boardDoc = await db.collection('boards').doc(boardId).get();
-      if (!boardDoc.exists) {
-        throw new HttpError(404, 'Board not found');
+      if (actor.role === 'client') {
+        throw new HttpError(403, 'Clients cannot modify cards');
+      }
+      const board = await requireBoard(actor, boardId);
+      if (!await locateList(listId, board.id)) {
+        throw new HttpError(404, 'List not found on this board');
       }
 
       const cardData = {
@@ -1082,7 +955,7 @@ export const createCard = onRequest(
         dueDate: parseDueDate(dueDate) ?? null,
         listId,
         boardId,
-        organizationId: boardDoc.data()?.organizationId || '',
+        organizationId: board.data.organizationId,
         position: position || 0,
         memberIds: [] as string[],
         scopes: [] as Scope[],
@@ -1120,9 +993,9 @@ export const updateCard = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const actor = await resolveActor(req);
-      const { id, boardId: requestedBoardId, actorId: _actorId, ...updateData } = req.body;
-      const located = await requireCard(id, requestedBoardId);
+      const actor = await authenticate(req);
+      const { id, boardId: requestedBoardId, ...updateData } = req.body;
+      const located = await requireCard(actor, id, requestedBoardId);
       assertCanEditCard(actor, located.data);
 
       // Membership (addCardMember / removeCardMember), archiving (archiveCard /
@@ -1205,718 +1078,535 @@ export const updateCard = onRequest(
 // FILE UPLOAD ENDPOINTS
 // ============================================================================
 
-export const uploadFile = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { boardId, cardId, fileName, fileType, fileData } = req.body;
+/** Writes a file to Storage with a download token, so it can be read without signing in. */
+export const uploadFile = endpoint('Upload file', async (req, res, actor) => {
+  const { boardId, cardId, fileName, fileType, fileData } = req.body;
+  if (!boardId || typeof fileName !== 'string' || !fileName || typeof fileData !== 'string' || !fileData) {
+    throw new HttpError(400, 'Board ID, file name, and file data are required');
+  }
 
-      if (!boardId || !fileName || !fileData) {
-        return res.status(400).json({ error: 'Board ID, file name, and file data are required' });
-      }
+  // Uploading to a card is a card modification.
+  if (cardId) {
+    assertCanEditCard(actor, (await requireCard(actor, cardId, boardId)).data);
+  } else {
+    await requireBoard(actor, boardId);
+  }
 
-      // Uploading to a card is a card modification.
-      if (cardId) {
-        const actor = await resolveActor(req);
-        const card = await requireCard(cardId, boardId);
-        assertCanEditCard(actor, card.data);
-      }
-
-      // Convert base64 to buffer
-      const fileBuffer = Buffer.from(fileData, 'base64');
-      
-      // Upload to Firebase Storage
-      const bucket = storage.bucket();
-      const filePath = `boards/${boardId}/cards/${cardId || 'general'}/${fileName}`;
-      const file = bucket.file(filePath);
-
-      await file.save(fileBuffer, {
-        metadata: {
-          contentType: fileType || 'application/octet-stream'
-        }
-      });
-
-      // Get download URL - use public URL for emulator, signed URL for production
-      let url: string;
-      if (process.env.FUNCTIONS_EMULATOR === 'true') {
-        // In emulator, use a direct storage URL
-        url = `http://localhost:9199/v0/b/${bucket.name}/o/${encodeURIComponent(filePath)}?alt=media`;
-      } else {
-        const [signedUrl] = await file.getSignedUrl({
-          action: 'read',
-          expires: '03-01-2500'
-        });
-        url = signedUrl;
-      }
-
-      // Save file metadata to Firestore
-      const fileDoc = await db.collection('files').add({
-        fileName,
-        originalName: fileName,
-        url,
-        size: fileBuffer.length,
-        mimeType: fileType || 'application/octet-stream',
-        boardId,
-        cardId: cardId || null,
-        uploadedAt: FieldValue.serverTimestamp()
-      });
-
-      return res.json({
-        id: fileDoc.id,
-        fileName,
-        url,
-        size: fileBuffer.length,
-        mimeType: fileType || 'application/octet-stream'
-      });
-    } catch (error) {
-      return respondWithError(res, 'Upload file', error);
-    }
+  const fileBuffer = Buffer.from(fileData, 'base64');
+  const mimeType = typeof fileType === 'string' && fileType ? fileType : 'application/octet-stream';
+  const bucket = storage.bucket();
+  const filePath = `boards/${boardId}/cards/${cardId || 'general'}/${fileName}`;
+  const downloadToken = randomUUID();
+  await bucket.file(filePath).save(fileBuffer, {
+    metadata: { contentType: mimeType, metadata: { firebaseStorageDownloadTokens: downloadToken } }
   });
+
+  const host = process.env.FIREBASE_STORAGE_EMULATOR_HOST
+    ? `http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}`
+    : 'https://firebasestorage.googleapis.com';
+  const url = `${host}/v0/b/${bucket.name}/o/${encodeURIComponent(filePath)}?alt=media&token=${downloadToken}`;
+
+  const fileDoc = await db.collection('files').add({
+    fileName,
+    originalName: fileName,
+    url,
+    size: fileBuffer.length,
+    mimeType,
+    boardId,
+    cardId: cardId || null,
+    uploadedBy: actor.id,
+    uploadedAt: FieldValue.serverTimestamp()
+  });
+
+  res.json({ id: fileDoc.id, fileName, url, size: fileBuffer.length, mimeType });
 });
 
 // ============================================================================
 // CARDS ENDPOINTS
 // ============================================================================
 
-export const getCards = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { listId, boardId } = req.query;
-
-      if (boardId) {
-        const actor = await resolveOptionalActor(req);
-        const seesAdministrative = seesAdministrativeCards(actor);
-
-        // Get all visible cards for a board (no archived cards, administrative cards for staff only)
-        const cardsSnapshot = await db.collection('boards')
-          .doc(boardId as string)
-          .collection('cards')
-          .get();
-
-        const cards = cardsSnapshot.docs
-          .filter((doc) => isCardVisible(doc.data(), seesAdministrative))
-          .map((doc) => serializeCard(doc.id, doc.data()));
-
-        return res.json(cards);
-      } else if (listId) {
-        // Get cards for a specific list - need to find boardId first
-        // This is complex, so we'll require boardId for now
-        return res.status(400).json({ error: 'Board ID is required when filtering by list ID' });
-      } else {
-        return res.status(400).json({ error: 'Board ID is required' });
-      }
-    } catch (error) {
-      return respondWithError(res, 'Get cards', error);
-    }
-  });
+export const getCards = endpoint('Get cards', async (req, res, actor) => {
+  if (typeof req.query.boardId !== 'string' || !req.query.boardId) {
+    throw new HttpError(400, 'Board ID is required');
+  }
+  const board = await requireBoard(actor, req.query.boardId);
+  // Archived cards are never listed; staff see administrative cards.
+  const cardsSnapshot = await board.ref.collection('cards').get();
+  res.json(cardsSnapshot.docs
+    .filter(doc => isCardVisible(doc.data(), seesAdministrativeCards(actor)))
+    .map(doc => serializeCard(doc.id, doc.data())));
 });
 
 // ============================================================================
 // COMMENTS ENDPOINTS
 // ============================================================================
 
-export const createComment = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { cardId, boardId, text, authorId, authorName } = req.body;
+/** A comment in its API shape (timestamps as ISO strings). */
+function serializeComment(id: string, data: FirebaseFirestore.DocumentData) {
+  return {
+    id,
+    cardId: data.cardId,
+    authorId: data.authorId,
+    text: data.text,
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: toIsoString(data.updatedAt),
+    author: data.author ?? { id: data.authorId, name: 'Unknown' }
+  };
+}
 
-      if (!cardId || !boardId || !text || !authorId || !authorName) {
-        return res.status(400).json({ error: 'Card ID, Board ID, text, author ID, and author name are required' });
-      }
+export const createComment = endpoint('Create comment', async (req, res, actor) => {
+  const { cardId, boardId, text } = req.body;
+  if (!cardId || !boardId || typeof text !== 'string' || !text.trim()) {
+    throw new HttpError(400, 'Card ID, Board ID and text are required');
+  }
+  const located = await requireCard(actor, cardId, boardId);
+  assertCanEditCard(actor, located.data);
 
-      const actor = await resolveActor(req);
-      const located = await requireCard(cardId, boardId);
-      assertCanEditCard(actor, located.data);
-      const cardRef = located.ref;
-
-      // Create comment document
-      const commentData = {
-        cardId,
-        boardId,
-        authorId,
-        text,
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-        author: {
-          id: authorId,
-          name: authorName
-        }
-      };
-
-      const commentRef = await db.collection('boards')
-        .doc(boardId)
-        .collection('cards')
-        .doc(cardId)
-        .collection('comments')
-        .add(commentData);
-
-      // Update card's updatedAt timestamp
-      await cardRef.update({
-        updatedAt: FieldValue.serverTimestamp()
-      });
-
-      const commentDoc = await commentRef.get();
-      const commentDataWithId = commentDoc.data();
-      
-      // Convert timestamp to ISO string for response
-      const createdAt = commentDataWithId?.createdAt 
-        ? (commentDataWithId.createdAt as any).toDate().toISOString()
-        : new Date().toISOString();
-      const updatedAt = commentDataWithId?.updatedAt
-        ? (commentDataWithId.updatedAt as any).toDate().toISOString()
-        : new Date().toISOString();
-
-      return res.json({
-        id: commentRef.id,
-        cardId,
-        authorId,
-        text,
-        createdAt,
-        updatedAt,
-        author: {
-          id: authorId,
-          name: authorName
-        }
-      });
-    } catch (error) {
-      return respondWithError(res, 'Create comment', error);
-    }
+  const commentRef = await located.ref.collection('comments').add({
+    cardId,
+    boardId,
+    authorId: actor.id,
+    text: text.trim(),
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+    author: { id: actor.id, name: actor.name }
   });
+  await located.ref.update({ updatedAt: FieldValue.serverTimestamp() });
+
+  res.json(serializeComment(commentRef.id, (await commentRef.get()).data() as FirebaseFirestore.DocumentData));
 });
 
-export const getComments = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { cardId, boardId } = req.query;
-
-      if (!cardId || !boardId) {
-        return res.status(400).json({ error: 'Card ID and Board ID are required' });
-      }
-
-      // Comments are internal: staff of the card's organization only, and the
-      // comments of an administrative card only for members of its board.
-      const actor = await resolveActor(req);
-      const located = await requireCard(cardId, boardId);
-      assertStaffOfOrganization(actor, located.data.organizationId);
-      if (isAdministrativeCard(located.data)) {
-        const boardDoc = await db.collection('boards').doc(located.boardId).get();
-        const boardMembers: unknown[] = boardDoc.data()?.members ?? [];
-        if (!boardMembers.includes(actor.id)) {
-          throw new HttpError(403, 'Comments of administrative cards are only visible to board members');
-        }
-      }
-
-      // Get all comments for the card
-      const commentsSnapshot = await db.collection('boards')
-        .doc(boardId as string)
-        .collection('cards')
-        .doc(cardId as string)
-        .collection('comments')
-        .orderBy('createdAt', 'asc')
-        .get();
-
-      const comments = commentsSnapshot.docs.map((doc: any) => {
-        const data = doc.data();
-        const createdAt = data.createdAt 
-          ? (data.createdAt as any).toDate().toISOString()
-          : new Date().toISOString();
-        const updatedAt = data.updatedAt
-          ? (data.updatedAt as any).toDate().toISOString()
-          : new Date().toISOString();
-
-        return {
-          id: doc.id,
-          cardId: data.cardId,
-          authorId: data.authorId,
-          text: data.text,
-          createdAt,
-          updatedAt,
-          author: data.author || {
-            id: data.authorId,
-            name: data.authorName || 'Unknown'
-          }
-        };
-      });
-
-      return res.json(comments);
-    } catch (error) {
-      return respondWithError(res, 'Get comments', error);
-    }
-  });
+export const getComments = endpoint('Get comments', async (req, res, actor) => {
+  const { cardId, boardId } = req.query;
+  if (!cardId || !boardId) {
+    throw new HttpError(400, 'Card ID and Board ID are required');
+  }
+  // Comments are internal: staff members of the card's board only (requireCard checks it).
+  const located = await requireCard(actor, cardId, boardId);
+  const commentsSnapshot = await located.ref.collection('comments').orderBy('createdAt', 'asc').get();
+  res.json(commentsSnapshot.docs.map(doc => serializeComment(doc.id, doc.data())));
 });
 
-export const deleteComment = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { commentId, cardId, boardId } = req.body;
+export const deleteComment = endpoint('Delete comment', async (req, res, actor) => {
+  const { commentId, cardId, boardId } = req.body;
+  if (!commentId || !cardId || !boardId) {
+    throw new HttpError(400, 'Comment ID, Card ID, and Board ID are required');
+  }
+  const located = await requireCard(actor, cardId, boardId);
+  assertCanEditCard(actor, located.data);
 
-      if (!commentId || !cardId || !boardId) {
-        return res.status(400).json({ error: 'Comment ID, Card ID, and Board ID are required' });
-      }
-
-      const actor = await resolveActor(req);
-      const located = await requireCard(cardId, boardId);
-      assertCanEditCard(actor, located.data);
-
-      // Delete comment
-      await located.ref.collection('comments').doc(commentId).delete();
-
-      // Update card's updatedAt timestamp
-      await located.ref.update({
-        updatedAt: FieldValue.serverTimestamp()
-      });
-
-      return res.json({ success: true, message: 'Comment deleted successfully' });
-    } catch (error) {
-      return respondWithError(res, 'Delete comment', error);
-    }
-  });
+  await located.ref.collection('comments').doc(commentId).delete();
+  await located.ref.update({ updatedAt: FieldValue.serverTimestamp() });
+  res.json({ success: true, message: 'Comment deleted successfully' });
 });
 
 // ============================================================================
 // ORGANIZATIONS ENDPOINTS
 // ============================================================================
 
-export const getOrganizations = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { userId } = req.query;
-
-      if (!userId) {
-        return res.status(400).json({ error: 'User ID is required' });
-      }
-
-      const orgsSnapshot = await db.collection('organizations')
-        .where('members', 'array-contains', userId)
-        .get();
-
-      const organizations = orgsSnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-
-      return res.json(organizations);
-    } catch (error) {
-      logger.error('Get organizations error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
-    }
-  });
+export const getOrganizations = endpoint('Get organizations', async (_req, res, actor) => {
+  const organizationDoc = await db.collection('organizations').doc(actor.organizationId).get();
+  res.json(organizationDoc.exists ? [{ id: organizationDoc.id, ...organizationDoc.data() }] : []);
 });
 
-export const getEmployees = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { organizationId } = req.query;
+// ============================================================================
+// USER ACCOUNTS (Firebase Auth + users/{uid})
+// ============================================================================
 
-      if (!organizationId) {
-        return res.status(400).json({ error: 'Organization ID is required' });
-      }
+const STAFF_ROLES = ['admin', 'employee', 'accountant'] as const;
+const MIN_PASSWORD_LENGTH = 6;
 
-      // Salaries are part of the response only for administrators and accountants.
-      const actor = await resolveOptionalActor(req);
-      const includeSalary = canAccessAccounting(actor, String(organizationId));
+function parseStaffRole(value: unknown): string {
+  const role = normalizeRole(value);
+  if (!isOneOf(STAFF_ROLES, role)) {
+    throw new HttpError(400, `role must be one of: ${STAFF_ROLES.join(', ')}`);
+  }
+  return role.toUpperCase();
+}
 
-      // Get all users from organization
-      const usersSnapshot = await db.collection('users')
-        .where('organizationId', '==', organizationId)
-        .get();
+function requiredString(value: unknown, field: string): string {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new HttpError(400, `${field} must be a non-empty string`);
+  }
+  return value.trim();
+}
 
-      // STRICT FILTER: Only return employees, accountants, admins - ABSOLUTELY NO CLIENTS
-      const employees = usersSnapshot.docs
-        .map(doc => {
-          const data = doc.data();
-          return {
-            id: doc.id,
-            ...toUserResponse(data, includeSalary),
-            level: isOneOf(EMPLOYEE_LEVELS, data.level) ? data.level : DEFAULT_EMPLOYEE_LEVEL
-          };
-        })
-        .filter((user: any) => {
-          const role = String(user.role || '').toLowerCase().trim();
-          // STRICTLY EXCLUDE clients
-          if (role === 'client') {
-            logger.info(`Filtered out client user: ${user.id} with role: ${role}`);
-            return false;
-          }
-          // Only include: employee, accountant, admin
-          const allowedRoles = ['employee', 'accountant', 'admin'];
-          const isAllowed = allowedRoles.includes(role);
-          if (!isAllowed) {
-            logger.info(`Filtered out user: ${user.id} with role: ${role} (not in allowed roles)`);
-          }
-          return isAllowed;
-        });
-      
-      logger.info(`getEmployees: Returning ${employees.length} employees (filtered from ${usersSnapshot.docs.length} total users)`);
+function optionalString(value: unknown, field: string): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') {
+    throw new HttpError(400, `${field} must be a string`);
+  }
+  return value.trim();
+}
 
-      return res.json(employees);
-    } catch (error) {
-      return respondWithError(res, 'Get employees', error);
-    }
-  });
-});
+function parsePassword(value: unknown): string {
+  if (typeof value !== 'string' || value.length < MIN_PASSWORD_LENGTH) {
+    throw new HttpError(400, `password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+  }
+  return value;
+}
 
-export const createEmployee = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { organizationId, email, name, surname, position, phone, role, password, level, salary } = req.body;
+function generateTempPassword(): string {
+  return randomBytes(9).toString('base64url');
+}
 
-      if (!organizationId || !email || !name || !surname) {
-        return res.status(400).json({ error: 'Missing required fields' });
-      }
-      const employeeLevel = level === undefined ? DEFAULT_EMPLOYEE_LEVEL : parseEmployeeLevel(level);
+/** Maps Firebase Auth failures of account changes to HTTP errors; anything else is returned unchanged. */
+function toAuthHttpError(error: unknown): unknown {
+  const code = (error as { code?: string }).code;
+  if (code === 'auth/email-already-exists') return new HttpError(409, 'A user with this email already exists');
+  if (code === 'auth/invalid-email' || code === 'auth/invalid-password') return new HttpError(400, 'Invalid email or password');
+  if (code === 'auth/user-not-found') return new HttpError(404, 'User not found');
+  return error;
+}
 
-      // Setting a salary is only for administrators and accountants.
-      let employeeSalary: Salary | null = null;
-      let includeSalary = false;
-      if (salary !== undefined && salary !== null) {
-        const actor = await resolveActor(req);
-        assertAccountingOrganization(actor, organizationId);
-        employeeSalary = parseSalary(salary);
-        includeSalary = true;
-      }
+/**
+ * Creates the Firebase Auth user, then lets `writeDocs` create the Firestore
+ * documents under the same uid, then sets the custom claims. When a step after
+ * the Auth user fails, everything created so far is removed again.
+ */
+async function provisionUser(
+  account: { email: string; displayName: string; password: string },
+  writeDocs: (uid: string) => Promise<void>
+): Promise<string> {
+  let uid: string;
+  try {
+    uid = (await admin.auth().createUser(account)).uid;
+  } catch (error) {
+    throw toAuthHttpError(error);
+  }
+  try {
+    await writeDocs(uid);
+    await syncUserClaims(uid);
+  } catch (error) {
+    logger.error('Provisioning a user failed; rolling back', { uid, error });
+    await Promise.all([
+      admin.auth().deleteUser(uid),
+      db.collection('users').doc(uid).delete(),
+      db.collection('clients').doc(uid).delete()
+    ]);
+    throw error;
+  }
+  return uid;
+}
 
-      // Generate a random password if not provided
-      const generatedPassword = password || `emp${Math.random().toString(36).substring(2, 8)}`;
+/** Loads a user of the actor's organization of the given kind ('client' or 'staff'); 404 otherwise. */
+async function requireManagedUser(actor: Actor, userId: unknown, kind: 'client' | 'staff') {
+  if (typeof userId !== 'string' || !userId) {
+    throw new HttpError(400, 'ID is required');
+  }
+  const ref = db.collection('users').doc(userId);
+  const doc = await ref.get();
+  const data = doc.data();
+  const isClient = normalizeRole(data?.role) === 'client';
+  if (!data || data.deleted === true || data.organizationId !== actor.organizationId || isClient !== (kind === 'client')) {
+    throw new HttpError(404, kind === 'client' ? 'Client not found' : 'Employee not found');
+  }
+  return { ref, data };
+}
 
-      const employeeData = {
-        email,
-        name,
-        surname,
-        password: generatedPassword,
-        position: position || '',
-        phone: phone || '',
-        role: role || 'employee',
-        level: employeeLevel,
-        organizationId,
-        ...(employeeSalary ? { salary: employeeSalary } : {}),
-        createdAt: new Date(),
-        updatedAt: new Date()
-      };
+/** What other staff may see of a colleague (member pickers); no email, phone or salary. */
+function toPublicStaff(id: string, data: FirebaseFirestore.DocumentData) {
+  return {
+    id,
+    name: data.name,
+    surname: data.surname,
+    role: data.role,
+    position: data.position ?? '',
+    avatar: data.avatar ?? null,
+    level: isOneOf(EMPLOYEE_LEVELS, data.level) ? data.level : DEFAULT_EMPLOYEE_LEVEL
+  };
+}
 
-      const employeeRef = await db.collection('users').add(employeeData);
+export const getEmployees = endpoint('Get employees', async (_req, res, actor) => {
+  assertStaffOfOrganization(actor, actor.organizationId);
+  // Salaries are part of the response only for administrators and accountants.
+  const includeSalary = canAccessAccounting(actor, actor.organizationId);
+  const fullDetails = actor.role === 'admin' || includeSalary;
 
-      return res.json({
-        id: employeeRef.id,
-        tempPassword: generatedPassword, // Return password so admin can share it
-        ...toUserResponse(employeeData, includeSalary)
-      });
-    } catch (error) {
-      return respondWithError(res, 'Create employee', error);
-    }
-  });
-});
-
-export const updateEmployee = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { id, actorId: _actorId, ...updateData } = req.body;
-      
-      if (!id) {
-        return res.status(400).json({ error: 'Employee ID is required' });
-      }
-
-      const { salary, ...otherChanges } = updateData;
-      const changes: Record<string, unknown> = { ...otherChanges };
-      if (changes.level !== undefined) {
-        changes.level = parseEmployeeLevel(changes.level);
-      }
-
-      const employeeRef = db.collection('users').doc(id);
-      if (salary !== undefined) {
-        // Salaries are only for administrators and accountants of the employee's organization.
-        const actor = await resolveActor(req);
-        const employeeDoc = await employeeRef.get();
-        if (!employeeDoc.exists) {
-          throw new HttpError(404, 'Employee not found');
+  const usersSnapshot = await db.collection('users').where('organizationId', '==', actor.organizationId).get();
+  const employees = usersSnapshot.docs
+    .filter(doc => doc.data().deleted !== true && isOneOf(STAFF_ROLES, normalizeRole(doc.data().role)))
+    .map(doc => fullDetails
+      ? {
+          id: doc.id,
+          ...toUserResponse(doc.data(), includeSalary),
+          level: isOneOf(EMPLOYEE_LEVELS, doc.data().level) ? doc.data().level : DEFAULT_EMPLOYEE_LEVEL
         }
-        assertAccountingOrganization(actor, employeeDoc.data()?.organizationId);
-        const parsedSalary = parseSalary(salary);
-        changes.salary = parsedSalary === null ? FieldValue.delete() : parsedSalary;
-      }
-      await employeeRef.update({
-        ...changes,
-        updatedAt: new Date()
-      });
-
-      logger.info(`Employee ${id} updated successfully`);
-      return res.json({ success: true, message: 'Employee updated successfully' });
-    } catch (error) {
-      return respondWithError(res, 'Update employee', error);
-    }
-  });
+      : toPublicStaff(doc.id, doc.data()));
+  res.json(employees);
 });
 
-export const deleteEmployee = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { id, organizationId } = req.body;
-      
-      logger.info(`Delete employee request:`, { id, organizationId, method: req.method });
-      
-      if (!id) {
-        logger.warn('Employee ID is missing in delete request');
-        return res.status(400).json({ error: 'Employee ID is required' });
-      }
+export const createEmployee = endpoint('Create employee', async (req, res, actor) => {
+  assertAdmin(actor);
+  const { email, name, surname, position, phone, role, level, salary } = req.body;
+  const employee = {
+    email: requiredString(email, 'email'),
+    name: requiredString(name, 'name'),
+    surname: requiredString(surname, 'surname'),
+    position: optionalString(position, 'position'),
+    phone: optionalString(phone, 'phone'),
+    role: role === undefined ? 'EMPLOYEE' : parseStaffRole(role),
+    level: level === undefined ? DEFAULT_EMPLOYEE_LEVEL : parseEmployeeLevel(level),
+    organizationId: actor.organizationId,
+    ...(salary !== undefined && salary !== null ? { salary: parseSalary(salary) } : {})
+  };
 
-      // Check if employee exists before deleting
-      const employeeRef = db.collection('users').doc(id);
-      const employeeDoc = await employeeRef.get();
-      
-      if (!employeeDoc.exists) {
-        logger.warn(`Employee ${id} not found in users collection`);
-        return res.status(404).json({ error: 'Employee not found' });
-      }
+  const tempPassword = generateTempPassword();
+  const uid = await provisionUser(
+    { email: employee.email, displayName: `${employee.name} ${employee.surname}`, password: tempPassword },
+    uidToUse => db.collection('users').doc(uidToUse).set({ ...employee, createdAt: new Date(), updatedAt: new Date() })
+      .then(() => undefined)
+  );
+  if (normalizeRole(employee.role) === 'accountant') {
+    await addAccountantToOrganizationBoards(uid, actor.organizationId);
+  }
 
-      const employeeData = employeeDoc.data();
-      // Make sure we're not deleting a client
-      if (employeeData?.role?.toLowerCase() === 'client') {
-        logger.warn(`Attempted to delete client ${id} using deleteEmployee endpoint`);
-        return res.status(400).json({ error: 'Cannot delete client using deleteEmployee endpoint. Use deleteClient instead.' });
-      }
+  // The temporary password is returned this once; it is not stored anywhere else.
+  res.json({ id: uid, tempPassword, ...toUserResponse(employee, true) });
+});
 
-      // Delete from users collection
-      await employeeRef.delete();
+const UPDATABLE_EMPLOYEE_FIELDS = ['name', 'surname', 'email', 'position', 'phone', 'role', 'level', 'password', 'salary'];
 
-      logger.info(`Employee ${id} deleted successfully`);
-      return res.status(200).json({ success: true, message: 'Employee deleted successfully' });
-    } catch (error: any) {
-      logger.error('Error deleting employee:', error);
-      const errorMessage = error?.message || 'Failed to delete employee';
-      return res.status(500).json({ error: errorMessage });
+export const updateEmployee = endpoint('Update employee', async (req, res, actor) => {
+  assertAdmin(actor);
+  const { id, ...updateData } = req.body;
+  const employee = await requireManagedUser(actor, id, 'staff');
+
+  const unknownFields = Object.keys(updateData).filter(key => !UPDATABLE_EMPLOYEE_FIELDS.includes(key));
+  if (unknownFields.length > 0) {
+    throw new HttpError(400, `Unsupported employee field(s): ${unknownFields.join(', ')}`);
+  }
+
+  const changes: Record<string, unknown> = {};
+  for (const field of ['name', 'surname', 'email'] as const) {
+    if (updateData[field] !== undefined) changes[field] = requiredString(updateData[field], field);
+  }
+  for (const field of ['position', 'phone'] as const) {
+    if (updateData[field] !== undefined) changes[field] = optionalString(updateData[field], field);
+  }
+  if (updateData.role !== undefined) {
+    const role = parseStaffRole(updateData.role);
+    if (employee.ref.id === actor.id && normalizeRole(role) !== 'admin') {
+      throw new HttpError(400, 'You cannot remove your own administrator role');
     }
-  });
+    changes.role = role;
+  }
+  if (updateData.level !== undefined) changes.level = parseEmployeeLevel(updateData.level);
+  if (updateData.salary !== undefined) {
+    const salary = parseSalary(updateData.salary);
+    changes.salary = salary === null ? FieldValue.delete() : salary;
+  }
+
+  // Credentials live in Firebase Auth only.
+  const authChanges: admin.auth.UpdateRequest = {};
+  if (typeof changes.email === 'string') authChanges.email = changes.email;
+  if (updateData.password !== undefined) authChanges.password = parsePassword(updateData.password);
+  if (changes.name !== undefined || changes.surname !== undefined) {
+    authChanges.displayName = `${changes.name ?? employee.data.name} ${changes.surname ?? employee.data.surname}`;
+  }
+  if (Object.keys(authChanges).length > 0) {
+    try {
+      await admin.auth().updateUser(employee.ref.id, authChanges);
+    } catch (error) {
+      throw toAuthHttpError(error);
+    }
+  }
+
+  await employee.ref.update({ ...changes, updatedAt: new Date() });
+  if (changes.role !== undefined || changes.level !== undefined) {
+    await syncUserClaims(employee.ref.id);
+  }
+  const becomesAccountant = typeof changes.role === 'string' && normalizeRole(changes.role) === 'accountant'
+    && normalizeRole(employee.data.role) !== 'accountant';
+  if (becomesAccountant) {
+    await addAccountantToOrganizationBoards(employee.ref.id, actor.organizationId);
+  }
+
+  logger.info(`Employee ${employee.ref.id} updated by ${actor.id}`);
+  res.json({ success: true, message: 'Employee updated successfully' });
+});
+
+/** Disables the Auth user (so it can no longer sign in) and marks the documents deleted. */
+async function disableUser(ref: FirebaseFirestore.DocumentReference, extraRefs: FirebaseFirestore.DocumentReference[] = []) {
+  try {
+    await admin.auth().updateUser(ref.id, { disabled: true });
+  } catch (error) {
+    throw toAuthHttpError(error);
+  }
+  const marker = { deleted: true, deletedAt: new Date(), updatedAt: new Date() };
+  await Promise.all([ref, ...extraRefs].map(docRef => docRef.set(marker, { merge: true })));
+}
+
+export const deleteEmployee = endpoint('Delete employee', async (req, res, actor) => {
+  assertAdmin(actor);
+  const employee = await requireManagedUser(actor, req.body.id, 'staff');
+  if (employee.ref.id === actor.id) {
+    throw new HttpError(400, 'You cannot delete your own account');
+  }
+  await disableUser(employee.ref);
+  logger.info(`Employee ${employee.ref.id} deleted by ${actor.id}`);
+  res.status(200).json({ success: true, message: 'Employee deleted successfully' });
 });
 
 // ============================================================================
 // CLIENT MANAGEMENT
 // ============================================================================
 
-export const getClients = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
+export const getClients = endpoint('Get clients', async (_req, res, actor) => {
+  assertStaffOfOrganization(actor, actor.organizationId);
+  const clientsSnapshot = await db.collection('clients').where('organizationId', '==', actor.organizationId).get();
+  const clients = clientsSnapshot.docs.filter(doc => doc.data().deleted !== true);
+  // Admins manage clients; other staff only need to recognize them (assigning lists, card members).
+  res.json(actor.role === 'admin'
+    ? clients.map(doc => ({ id: doc.id, ...withoutPassword(doc.data()) }))
+    : clients.map(doc => ({
+        id: doc.id,
+        name: doc.data().name,
+        company: doc.data().company ?? doc.data().name,
+        brandColor: doc.data().brandColor ?? null,
+        role: 'client'
+      })));
+});
+
+export const createClient = endpoint('Create client', async (req, res, actor) => {
+  assertAdmin(actor);
+  const { name, email, phone, company, address, notes } = req.body;
+  const clientName = requiredString(name, 'name');
+  const clientData = {
+    organizationId: actor.organizationId,
+    name: clientName,
+    email: requiredString(email, 'email'),
+    phone: optionalString(phone, 'phone'),
+    company: optionalString(company, 'company') || clientName,
+    address: optionalString(address, 'address'),
+    notes: optionalString(notes, 'notes'),
+    role: 'client',
+    status: 'active',
+    projects: 0,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    deleted: false
+  };
+
+  const tempPassword = generateTempPassword();
+  const uid = await provisionUser(
+    { email: clientData.email, displayName: clientName, password: tempPassword },
+    async uidToUse => {
+      // Clients live in both collections: `clients` for management, `users` for login.
+      await db.collection('clients').doc(uidToUse).set({ id: uidToUse, ...clientData });
+      await db.collection('users').doc(uidToUse).set({ id: uidToUse, ...clientData });
+    }
+  );
+  res.status(201).json({ id: uid, tempPassword, ...clientData });
+});
+
+const UPDATABLE_CLIENT_FIELDS = ['name', 'email', 'phone', 'company', 'address', 'notes', 'status', 'password'];
+const CLIENT_STATUSES = ['active', 'inactive'];
+
+export const updateClient = endpoint('Update client', async (req, res, actor) => {
+  assertAdmin(actor);
+  const { id, ...updateData } = req.body;
+  const client = await requireManagedUser(actor, id, 'client');
+
+  const unknownFields = Object.keys(updateData).filter(key => !UPDATABLE_CLIENT_FIELDS.includes(key));
+  if (unknownFields.length > 0) {
+    throw new HttpError(400, `Unsupported client field(s): ${unknownFields.join(', ')}`);
+  }
+
+  const changes: Record<string, string> = {};
+  for (const field of ['name', 'email'] as const) {
+    if (updateData[field] !== undefined) changes[field] = requiredString(updateData[field], field);
+  }
+  for (const field of ['phone', 'company', 'address', 'notes'] as const) {
+    if (updateData[field] !== undefined) changes[field] = optionalString(updateData[field], field);
+  }
+  if (updateData.status !== undefined) {
+    if (!CLIENT_STATUSES.includes(updateData.status)) {
+      throw new HttpError(400, `status must be one of: ${CLIENT_STATUSES.join(', ')}`);
+    }
+    changes.status = updateData.status;
+  }
+
+  const authChanges: admin.auth.UpdateRequest = {};
+  if (changes.email) authChanges.email = changes.email;
+  if (changes.name) authChanges.displayName = changes.name;
+  if (updateData.password !== undefined) authChanges.password = parsePassword(updateData.password);
+  if (Object.keys(authChanges).length > 0) {
     try {
-      const { organizationId } = req.query;
-      
-      if (!organizationId) {
-        return res.status(400).json({ error: 'organizationId is required' });
-      }
-
-      const clientsSnapshot = await db.collection('clients')
-        .where('organizationId', '==', organizationId)
-        .get();
-
-      // Filter out deleted clients in memory
-      const clients = clientsSnapshot.docs
-        .map(doc => ({ id: doc.id, ...withoutPassword(doc.data()) }))
-        .filter((client: any) => !client.deleted);
-
-      return res.json(clients);
+      await admin.auth().updateUser(client.ref.id, authChanges);
     } catch (error) {
-      console.error('Error fetching clients:', error);
-      return res.status(500).json({ error: 'Failed to fetch clients' });
+      throw toAuthHttpError(error);
     }
-  });
+  }
+
+  const fields = { ...changes, updatedAt: new Date().toISOString() };
+  await Promise.all([
+    client.ref.update(fields),
+    db.collection('clients').doc(client.ref.id).set(fields, { merge: true })
+  ]);
+  res.json({ success: true, message: 'Client updated successfully' });
 });
 
-export const createClient = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { organizationId, name, email, phone, company, address, notes, password } = req.body;
-      
-      if (!organizationId || !name || !email) {
-        return res.status(400).json({ error: 'organizationId, name, and email are required' });
-      }
-
-      // Generate a random password if not provided
-      const generatedPassword = password || `client${Math.random().toString(36).substring(2, 8)}`;
-
-      const clientData = {
-        organizationId,
-        name,
-        email,
-        password: generatedPassword,
-        phone: phone || '',
-        company: company || name,
-        address: address || '',
-        notes: notes || '',
-        role: 'client',
-        status: 'active',
-        projects: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        deleted: false
-      };
-
-      const docRef = await db.collection('clients').add(clientData);
-      
-      // Also add to users collection for login
-      await db.collection('users').doc(docRef.id).set(clientData);
-      
-      return res.status(201).json({
-        id: docRef.id,
-        tempPassword: generatedPassword, // Return password so admin can share it
-        ...withoutPassword(clientData)
-      });
-    } catch (error) {
-      console.error('Error creating client:', error);
-      return res.status(500).json({ error: 'Failed to create client' });
-    }
-  });
+export const deleteClient = endpoint('Delete client', async (req, res, actor) => {
+  assertAdmin(actor);
+  const client = await requireManagedUser(actor, req.body.id, 'client');
+  await disableUser(client.ref, [db.collection('clients').doc(client.ref.id)]);
+  logger.info(`Client ${client.ref.id} deleted by ${actor.id}`);
+  res.status(200).json({ success: true, message: 'Client deleted successfully' });
 });
 
-export const updateClient = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { id, ...updateData } = req.body;
-      
-      if (!id) {
-        return res.status(400).json({ error: 'Client ID is required' });
-      }
+// ============================================================================
+// ACTIVITY LOG
+// ============================================================================
 
-      const clientRef = db.collection('clients').doc(id);
-      await clientRef.update({
-        ...updateData,
-        updatedAt: new Date().toISOString()
-      });
+const ACTIVITY_TYPES = ['project_created', 'employee_added', 'client_added', 'card_moved', 'payment_received', 'payment_overdue'];
+const DEFAULT_ACTIVITY_LIMIT = 10;
+const MAX_ACTIVITY_LIMIT = 50;
 
-      // Also update in users collection if exists
-      const userRef = db.collection('users').doc(id);
-      const userDoc = await userRef.get();
-      if (userDoc.exists) {
-        await userRef.update({
-          ...updateData,
-          updatedAt: new Date().toISOString()
-        });
-      }
-
-      return res.json({ success: true, message: 'Client updated successfully' });
-    } catch (error) {
-      console.error('Error updating client:', error);
-      return res.status(500).json({ error: 'Failed to update client' });
-    }
-  });
+export const getActivities = endpoint('Get activities', async (req, res, actor) => {
+  assertStaffOfOrganization(actor, actor.organizationId);
+  const limit = req.query.limit === undefined ? DEFAULT_ACTIVITY_LIMIT : Number(req.query.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ACTIVITY_LIMIT) {
+    throw new HttpError(400, `limit must be an integer between 1 and ${MAX_ACTIVITY_LIMIT}`);
+  }
+  const snapshot = await db.collection('organizations').doc(actor.organizationId)
+    .collection('activities').orderBy('timestamp', 'desc').limit(limit).get();
+  res.json(snapshot.docs.map(doc => {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      type: data.type,
+      message: data.message,
+      userName: data.userName ?? null,
+      projectName: data.projectName ?? null,
+      timestamp: toIsoString(data.timestamp),
+      metadata: data.metadata ?? null
+    };
+  }));
 });
 
-export const deleteClient = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { id, organizationId } = req.body;
-      
-      logger.info(`Delete client request:`, { id, organizationId, method: req.method });
-      
-      if (!id) {
-        logger.warn('Client ID is missing in delete request');
-        return res.status(400).json({ error: 'Client ID is required' });
-      }
-
-      // Check if client exists before deleting
-      const clientRef = db.collection('clients').doc(id);
-      const clientDoc = await clientRef.get();
-      
-      if (!clientDoc.exists) {
-        logger.warn(`Client ${id} not found in clients collection`);
-        // Still try to delete from users collection
-        const userRef = db.collection('users').doc(id);
-        const userDoc = await userRef.get();
-        if (userDoc.exists) {
-          await userRef.delete();
-          logger.info(`Client ${id} deleted from users collection only`);
-          return res.status(200).json({ success: true, message: 'Client deleted from users collection' });
-        }
-        return res.status(404).json({ error: 'Client not found' });
-      }
-
-      // Delete from clients collection
-      await clientRef.delete();
-      logger.info(`Client ${id} deleted from clients collection`);
-
-      // Also delete from users collection if exists
-      const userRef = db.collection('users').doc(id);
-      const userDoc = await userRef.get();
-      if (userDoc.exists) {
-        await userRef.delete();
-        logger.info(`Client ${id} deleted from users collection`);
-      }
-
-      logger.info(`Client ${id} deleted successfully`);
-      return res.status(200).json({ success: true, message: 'Client deleted successfully' });
-    } catch (error: any) {
-      logger.error('Error deleting client:', error);
-      const errorMessage = error?.message || 'Failed to delete client';
-      return res.status(500).json({ error: errorMessage });
-    }
+export const createActivity = endpoint('Create activity', async (req, res, actor) => {
+  assertStaffOfOrganization(actor, actor.organizationId);
+  const { type, message, metadata } = req.body;
+  if (!ACTIVITY_TYPES.includes(type)) {
+    throw new HttpError(400, `type must be one of: ${ACTIVITY_TYPES.join(', ')}`);
+  }
+  if (metadata !== undefined && (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata))) {
+    throw new HttpError(400, 'metadata must be an object');
+  }
+  const ref = await db.collection('organizations').doc(actor.organizationId).collection('activities').add({
+    type,
+    message: requiredString(message, 'message'),
+    userName: typeof metadata?.userName === 'string' ? metadata.userName : null,
+    projectName: typeof metadata?.projectName === 'string' ? metadata.projectName : null,
+    metadata: metadata ?? null,
+    createdBy: actor.id,
+    timestamp: Timestamp.now()
   });
+  res.status(201).json({ id: ref.id });
 });
 
+// ============================================================================
 // HEALTH CHECK
 // ============================================================================
 
@@ -1935,47 +1625,6 @@ export const health = onRequest(
   });
 });
 
-export const testFirestore = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      console.log('Testing Firestore connection...');
-      console.log('Database instance configured');
-      
-      // Try to create a test document first
-      await db.collection('test').doc('connection').set({
-        timestamp: new Date(),
-        status: 'connected'
-      });
-      
-      const testDoc = await db.collection('test').doc('connection').get();
-      console.log('✅ Firestore connection successful');
-      
-      return res.json({
-        success: true,
-        message: 'Firestore connection successful',
-        exists: testDoc.exists,
-        data: testDoc.data(),
-        projectId: admin.app().options.projectId ?? process.env.GCLOUD_PROJECT,
-        databaseId: '(default)'
-      });
-    } catch (error) {
-      console.error('❌ Firestore connection failed:', error);
-      return res.status(500).json({
-        success: false,
-        error: 'Firestore connection failed',
-        details: error.message,
-        projectId: admin.app().options.projectId ?? process.env.GCLOUD_PROJECT,
-        databaseId: '(default)'
-      });
-    }
-  });
-});
-
 // ============================================================================
 // SEED DATABASE
 // ============================================================================
@@ -1985,12 +1634,21 @@ export const testFirestore = onRequest(
  * comments), their file records, users, clients, the organization document
  * (with its accountingEntries) and the uploaded mock images.
  */
-async function deleteOrganizationData(organizationId: string): Promise<void> {
+async function deleteOrganizationData(organizationId: string, extraAuthUserIds: string[] = []): Promise<void> {
   const boards = await db.collection('boards').where('organizationId', '==', organizationId).get();
   for (const board of boards.docs) {
     const files = await db.collection('files').where('boardId', '==', board.id).get();
     await Promise.all(files.docs.map(file => file.ref.delete()));
     await db.recursiveDelete(board.ref);
+  }
+  const users = await db.collection('users').where('organizationId', '==', organizationId).get();
+  // Auth users are deleted in chunks of at most 1000 (the Admin SDK limit).
+  const authIds = [...users.docs.map(doc => doc.id), ...extraAuthUserIds];
+  for (let start = 0; start < authIds.length; start += 1000) {
+    const result = await admin.auth().deleteUsers(authIds.slice(start, start + 1000));
+    if (result.failureCount > 0) {
+      throw new Error(`Could not delete ${result.failureCount} Auth user(s): ${result.errors.map(e => e.error.message).join('; ')}`);
+    }
   }
   for (const collectionName of ['users', 'clients']) {
     const snapshot = await db.collection(collectionName).where('organizationId', '==', organizationId).get();
@@ -2035,7 +1693,8 @@ async function writeDemoData() {
   const userNames = new Map(staff.map(user => [user.id, `${user.name} ${user.surname}`]));
   const clientsById = new Map(DEMO_CLIENTS.map(client => [client.id, client]));
 
-  await deleteOrganizationData(organizationId);
+  // Auth users of the demo accounts are removed too, even when no Firestore document points to them anymore.
+  await deleteOrganizationData(organizationId, [...staff, ...DEMO_CLIENTS].map(user => user.id));
 
   const counts = { users: 0, clients: 0, organizations: 1, boards: 0, lists: 0, cards: 0, comments: 0, files: 0, accountingEntries: 0 };
 
@@ -2049,7 +1708,14 @@ async function writeDemoData() {
   });
 
   for (const user of staff) {
-    const { level, team, monthlySalaryEur, ...rest } = user;
+    const { level, team, monthlySalaryEur, password, ...rest } = user;
+    // Passwords live in Firebase Auth only; the uid is the document id.
+    await admin.auth().createUser({
+      uid: user.id,
+      email: user.email,
+      password,
+      displayName: `${user.name} ${user.surname}`
+    });
     await db.collection('users').doc(user.id).set({
       ...rest,
       salary: { amount: monthlySalaryEur, currency: DEMO_ORGANIZATION.baseCurrency },
@@ -2059,16 +1725,23 @@ async function writeDemoData() {
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     });
+    await syncUserClaims(user.id);
     counts.users++;
   }
 
   for (const client of DEMO_CLIENTS) {
+    const { password, ...clientFields } = client;
+    await admin.auth().createUser({
+      uid: client.id,
+      email: client.email,
+      password,
+      displayName: client.name
+    });
     const clientDoc = {
       id: client.id,
       name: client.name,
       company: client.name,
-      email: client.email,
-      password: client.password,
+      email: clientFields.email,
       notes: client.industry,
       industry: client.industry,
       website: client.website,
@@ -2083,6 +1756,7 @@ async function writeDemoData() {
     // Clients live in both collections: `clients` for management, `users` for login.
     await db.collection('clients').doc(client.id).set(clientDoc);
     await db.collection('users').doc(client.id).set(clientDoc);
+    await syncUserClaims(client.id);
     counts.clients++;
     counts.users++;
   }
@@ -2333,11 +2007,12 @@ export const deleteList = onRequest(
           return res.status(400).json({ error: 'List ID is required' });
         }
 
-        const actor = await resolveActor(req);
+        const actor = await authenticate(req);
         const list = await locateList(listId, typeof boardId === 'string' ? boardId : undefined);
         if (!list) {
           throw new HttpError(404, 'List not found');
         }
+        await requireBoard(actor, list.boardId);
 
         const cardsSnapshot = await db.collection('boards')
           .doc(list.boardId)
@@ -2376,8 +2051,8 @@ export const deleteCard = onRequest(
   async (req: Request, res: Response) => {
     return cors(req, res, async () => {
       try {
-        const actor = await resolveActor(req);
-        const located = await requireCard(req.body.cardId, req.body.boardId);
+        const actor = await authenticate(req);
+        const located = await requireCard(actor, req.body.cardId, req.body.boardId);
         assertCanEditCard(actor, located.data);
 
         // Accounting history is never deleted, the entry is only marked as removed.
@@ -2400,8 +2075,8 @@ export const archiveCard = onRequest(
   async (req: Request, res: Response) => {
     return cors(req, res, async () => {
       try {
-        const actor = await resolveActor(req);
-        const located = await requireCard(req.body.cardId, req.body.boardId);
+        const actor = await authenticate(req);
+        const located = await requireCard(actor, req.body.cardId, req.body.boardId);
         assertCanEditCard(actor, located.data);
 
         await located.ref.update({
@@ -2428,8 +2103,8 @@ export const restoreCard = onRequest(
   async (req: Request, res: Response) => {
     return cors(req, res, async () => {
       try {
-        const actor = await resolveActor(req);
-        const located = await requireCard(req.body.cardId, req.body.boardId);
+        const actor = await authenticate(req);
+        const located = await requireCard(actor, req.body.cardId, req.body.boardId);
         assertCanEditCard(actor, located.data);
 
         await located.ref.update({
@@ -2448,41 +2123,13 @@ export const restoreCard = onRequest(
   }
 );
 
-export const getArchivedCards = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-    return cors(req, res, async () => {
-      try {
-        const { boardId } = req.query;
-        if (typeof boardId !== 'string' || !boardId) {
-          throw new HttpError(400, 'Board ID is required');
-        }
-
-        const actor = await resolveActor(req);
-        const boardDoc = await db.collection('boards').doc(boardId).get();
-        if (!boardDoc.exists) {
-          throw new HttpError(404, 'Board not found');
-        }
-        assertStaffOfOrganization(actor, boardDoc.data()?.organizationId);
-
-        const cardsSnapshot = await boardDoc.ref.collection('cards')
-          .where('archived', '==', true)
-          .get();
-
-        const cards = cardsSnapshot.docs
-          .map(doc => serializeCard(doc.id, doc.data()))
-          .sort((a, b) => String(b.archivedAt || '').localeCompare(String(a.archivedAt || '')));
-
-        return res.json(cards);
-      } catch (error) {
-        return respondWithError(res, 'Get archived cards', error);
-      }
-    });
-  }
-);
+export const getArchivedCards = endpoint('Get archived cards', async (req, res, actor) => {
+  const board = await requireBoard(actor, req.query.boardId);
+  const cardsSnapshot = await board.ref.collection('cards').where('archived', '==', true).get();
+  res.json(cardsSnapshot.docs
+    .map(doc => serializeCard(doc.id, doc.data()))
+    .sort((a, b) => String(b.archivedAt || '').localeCompare(String(a.archivedAt || ''))));
+});
 
 export const moveCard = onRequest(
   { 
@@ -2500,8 +2147,8 @@ export const moveCard = onRequest(
           return res.status(400).json({ error: 'Card ID, List ID, and position are required' });
         }
 
-        const actor = await resolveActor(req);
-        const located = await requireCard(cardId, requestedBoardId);
+        const actor = await authenticate(req);
+        const located = await requireCard(actor, cardId, requestedBoardId);
         assertCanEditCard(actor, located.data);
 
         const targetList = await locateList(listId, located.boardId);
@@ -2527,111 +2174,56 @@ export const moveCard = onRequest(
   }
 );
 
-export const reorderLists = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-    return cors(req, res, async () => {
-      try {
-        const { boardId, listOrders } = req.body;
+export const reorderLists = endpoint('Reorder lists', async (req, res, actor) => {
+  const { boardId, listOrders } = req.body;
+  if (!Array.isArray(listOrders)) {
+    throw new HttpError(400, 'Board ID and list orders are required');
+  }
+  const board = await requireBoard(actor, boardId);
 
-        if (!boardId || !listOrders || !Array.isArray(listOrders)) {
-          return res.status(400).json({ error: 'Board ID and list orders are required' });
-        }
-
-        const batch = db.batch();
-        
-        for (const { id, position } of listOrders) {
-          const listRef = db.collection('boards').doc(boardId).collection('lists').doc(id);
-          batch.update(listRef, {
-            position,
-            updatedAt: FieldValue.serverTimestamp()
-          });
-        }
-
-        await batch.commit();
-
-        return res.json({ success: true });
-      } catch (error) {
-        console.error('Reorder lists error:', error);
-        return res.status(500).json({ error: 'Internal server error' });
-      }
+  const batch = db.batch();
+  for (const order of listOrders) {
+    if (typeof order?.id !== 'string' || !order.id || typeof order.position !== 'number' || !Number.isFinite(order.position)) {
+      throw new HttpError(400, 'listOrders must be an array of { id: string, position: number }');
+    }
+    batch.update(board.ref.collection('lists').doc(order.id), {
+      position: order.position,
+      updatedAt: FieldValue.serverTimestamp()
     });
   }
-);
-
-export const updateBoardBackground = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { boardId, backgroundUrl } = req.body;
-
-      if (!boardId || !backgroundUrl) {
-        return res.status(400).json({ error: 'Board ID and background URL are required' });
-      }
-
-      await db.collection('boards').doc(boardId).update({
-        backgroundUrl,
-        updatedAt: FieldValue.serverTimestamp()
-      });
-
-      return res.json({ success: true });
-    } catch (error) {
-      logger.error('Update board background error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
-    }
-  });
+  await batch.commit();
+  res.json({ success: true });
 });
 
-export const getCalendarEvents = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { boardId, startDate, endDate } = req.query;
+export const updateBoardBackground = endpoint('Update board background', async (req, res, actor) => {
+  const { boardId, backgroundUrl } = req.body;
+  if (typeof backgroundUrl !== 'string' || !backgroundUrl) {
+    throw new HttpError(400, 'Board ID and background URL are required');
+  }
+  const board = await requireBoard(actor, boardId);
+  await board.ref.update({ backgroundUrl, updatedAt: FieldValue.serverTimestamp() });
+  res.json({ success: true });
+});
 
-      if (!boardId) {
-        return res.status(400).json({ error: 'Board ID is required' });
-      }
-
-      const actor = await resolveOptionalActor(req);
-      const seesAdministrative = seesAdministrativeCards(actor);
-
-      // Get all cards with due dates (archived cards are hidden, administrative cards are for staff only)
-      const cardsSnapshot = await db.collection('boards')
-        .doc(boardId as string)
-        .collection('cards')
-        .where('dueDate', '!=', null)
-        .get();
-
-      const events = cardsSnapshot.docs.filter(doc => isCardVisible(doc.data(), seesAdministrative)).map(doc => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          title: data.title,
-          description: data.description,
-          dueDate: serializeCard(doc.id, data).dueDate,
-          listId: data.listId,
-          boardId: boardId,
-          memberIds: data.memberIds || [],
-          priority: data.priority || 'medium'
-        };
-      });
-
-      return res.json(events);
-    } catch (error) {
-      return respondWithError(res, 'Get calendar events', error);
-    }
-  });
+export const getCalendarEvents = endpoint('Get calendar events', async (req, res, actor) => {
+  const board = await requireBoard(actor, req.query.boardId);
+  // Archived cards are hidden; administrative cards are for staff only.
+  const cardsSnapshot = await board.ref.collection('cards').where('dueDate', '!=', null).get();
+  res.json(cardsSnapshot.docs
+    .filter(doc => isCardVisible(doc.data(), seesAdministrativeCards(actor)))
+    .map(doc => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        title: data.title,
+        description: data.description,
+        dueDate: serializeCard(doc.id, data).dueDate,
+        listId: data.listId,
+        boardId: board.id,
+        memberIds: data.memberIds || [],
+        priority: data.priority || 'medium'
+      };
+    }));
 });
 
 // ============================================================================
@@ -2648,20 +2240,16 @@ async function loadCardMembershipContext(actor: Actor, boardId: unknown, cardId:
     throw new HttpError(400, 'boardId, cardId and userId are required');
   }
 
-  const boardRef = db.collection('boards').doc(boardId);
-  const cardRef = boardRef.collection('cards').doc(cardId);
-  const [boardDoc, cardDoc] = await Promise.all([boardRef.get(), cardRef.get()]);
-
-  if (!boardDoc.exists) {
-    throw new HttpError(404, 'Board not found');
-  }
+  const board = await requireBoard(actor, boardId);
+  const cardRef = board.ref.collection('cards').doc(cardId);
+  const cardDoc = await cardRef.get();
   if (!cardDoc.exists) {
     throw new HttpError(404, 'Card not found');
   }
   assertCanEditCard(actor, cardDoc.data() as FirebaseFirestore.DocumentData);
 
-  const user = await requireOrgUser(userId, boardDoc.data()?.organizationId);
-  return { boardRef, cardRef, user };
+  const user = await requireOrgUser(userId, board.data.organizationId);
+  return { boardRef: board.ref, cardRef, user };
 }
 
 export const addCardMember = onRequest(
@@ -2672,7 +2260,7 @@ export const addCardMember = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const actor = await resolveActor(req);
+      const actor = await authenticate(req);
       const { boardId, cardId, userId } = req.body;
       const { boardRef, cardRef, user } = await loadCardMembershipContext(actor, boardId, cardId, userId);
 
@@ -2705,7 +2293,7 @@ export const removeCardMember = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const actor = await resolveActor(req);
+      const actor = await authenticate(req);
       const { boardId, cardId, userId } = req.body;
       const { cardRef } = await loadCardMembershipContext(actor, boardId, cardId, userId);
 
@@ -2739,10 +2327,8 @@ export const getUpcomingDeadlines = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { organizationId, userId } = req.query;
-      if (typeof organizationId !== 'string' || typeof userId !== 'string' || !organizationId || !userId) {
-        throw new HttpError(400, 'organizationId and userId are required');
-      }
+      const actor = await authenticate(req);
+      const { id: userId, organizationId } = actor;
 
       let days = DEFAULT_DEADLINE_DAYS;
       if (req.query.days !== undefined) {
@@ -2752,11 +2338,8 @@ export const getUpcomingDeadlines = onRequest(
         }
       }
 
-      const user = await requireOrgUser(userId, organizationId);
-      const role = normalizeRole(user.role);
-      if (!NON_CLIENT_ROLES.includes(role)) {
-        throw new HttpError(403, 'Deadlines are only available to staff users');
-      }
+      const role = actor.role;
+      assertStaffOfOrganization(actor, organizationId);
 
       const now = Date.now();
       const windowEnd = Timestamp.fromMillis(now + days * DAY_MS);
@@ -2808,15 +2391,11 @@ export const getClientCards = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { organizationId, clientId } = req.query;
-      if (typeof organizationId !== 'string' || typeof clientId !== 'string' || !organizationId || !clientId) {
-        throw new HttpError(400, 'organizationId and clientId are required');
-      }
-
-      const client = await requireOrgUser(clientId, organizationId);
-      if (normalizeRole(client.role) !== 'client') {
+      const actor = await authenticate(req);
+      if (actor.role !== 'client') {
         throw new HttpError(403, 'Only clients can use this endpoint');
       }
+      const { id: clientId, organizationId } = actor;
 
       const cardsSnapshot = await db.collectionGroup('cards')
         .where('organizationId', '==', organizationId)
@@ -2877,15 +2456,11 @@ export const getClientWorkLog = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { organizationId, clientId } = req.query;
-      if (typeof organizationId !== 'string' || typeof clientId !== 'string' || !organizationId || !clientId) {
-        throw new HttpError(400, 'organizationId and clientId are required');
-      }
-
-      const client = await requireOrgUser(clientId, organizationId);
-      if (normalizeRole(client.role) !== 'client') {
+      const actor = await authenticate(req);
+      if (actor.role !== 'client') {
         throw new HttpError(403, 'Only clients can use this endpoint');
       }
+      const { id: clientId, organizationId } = actor;
 
       const boardsSnapshot = await db.collection('boards')
         .where('organizationId', '==', organizationId)
@@ -3043,7 +2618,7 @@ function parseEntryChanges(
 
 /** Body of an entry request without the fields that identify the call. */
 function entryFieldsOf(body: Record<string, unknown>): Record<string, unknown> {
-  const { actorId: _actorId, organizationId: _organizationId, id: _id, ...fields } = body;
+  const { organizationId: _organizationId, id: _id, ...fields } = body;
   return fields;
 }
 
@@ -3070,7 +2645,7 @@ function accountingEndpoint(
     { cors: true, invoker: "public" },
     (req: Request, res: Response) => cors(req, res, async () => {
       try {
-        const actor = await resolveActor(req);
+        const actor = await authenticate(req);
         assertCanAccessAccounting(actor);
         await handler(req, res, actor);
       } catch (error) {
@@ -3099,7 +2674,7 @@ export const getAccountingEntries = accountingEndpoint('Get accounting entries',
 
 /** The entries of one card, for the accounting box of the card modal. */
 export const getCardAccounting = accountingEndpoint('Get card accounting', async (req, res, actor) => {
-  const located = await requireCard(req.query.cardId, req.query.boardId);
+  const located = await requireCard(actor, req.query.cardId, req.query.boardId);
   assertAccountingOrganization(actor, located.data.organizationId);
 
   const [baseCurrency, entries] = await Promise.all([
@@ -3197,11 +2772,13 @@ export const getCardAttachments = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
+      const actor = await authenticate(req);
       const { cardId, boardId } = req.query;
 
       if (!cardId || !boardId) {
         return res.status(400).json({ error: 'Card ID and Board ID are required' });
       }
+      await requireCard(actor, cardId, boardId);
 
       // Get attachments for the specific card
       const attachmentsSnapshot = await db.collection('files')
@@ -3217,8 +2794,7 @@ export const getCardAttachments = onRequest(
 
       return res.json(attachments);
     } catch (error) {
-      logger.error('Get card attachments error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Get card attachments', error);
     }
   });
 });
@@ -3237,8 +2813,8 @@ export const updateCardAttachments = onRequest(
         return res.status(400).json({ error: 'Card ID, Board ID, and attachment ID are required' });
       }
 
-      const actor = await resolveActor(req);
-      const located = await requireCard(cardId, boardId);
+      const actor = await authenticate(req);
+      const located = await requireCard(actor, cardId, boardId);
       assertCanEditCard(actor, located.data);
       const cardRef = located.ref;
 
@@ -3249,6 +2825,9 @@ export const updateCardAttachments = onRequest(
       }
 
       const attachmentData = attachmentDoc.data();
+      if (attachmentData?.boardId !== located.boardId) {
+        throw new HttpError(403, 'Attachment belongs to another board');
+      }
       const cardData = (await cardRef.get()).data();
       const currentAttachments = cardData?.attachments || [];
 
@@ -3304,8 +2883,8 @@ export const removeCardAttachment = onRequest(
         return res.status(400).json({ error: 'Card ID, Board ID, and attachment ID are required' });
       }
 
-      const actor = await resolveActor(req);
-      const located = await requireCard(cardId, boardId);
+      const actor = await authenticate(req);
+      const located = await requireCard(actor, cardId, boardId);
       assertCanEditCard(actor, located.data);
       const cardRef = located.ref;
 

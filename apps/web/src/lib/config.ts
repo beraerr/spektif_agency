@@ -6,6 +6,8 @@
 const DEFAULT_DEV_PROJECT_ID = 'demo-spektif'
 const FUNCTIONS_REGION = 'europe-west4'
 const EMULATOR_FUNCTIONS_HOST = 'http://localhost:5001'
+const EMULATOR_AUTH_HOST = 'localhost:9099'
+const EMULATOR_FIRESTORE_HOST = 'localhost:8080'
 
 const isDevelopment = process.env.NODE_ENV === 'development'
 
@@ -37,4 +39,10 @@ export const config = {
   firebaseProjectId,
   functionsBaseUrl: resolveFunctionsBaseUrl(),
   useEmulators: isDevelopment,
+  emulatorAuthHost: EMULATOR_AUTH_HOST,
+  emulatorFirestoreHost: EMULATOR_FIRESTORE_HOST,
+  /** Shows the "Try the demo" buttons on the login page. */
+  demoMode: process.env.NEXT_PUBLIC_DEMO_MODE === 'true',
+  /** Address shown to clients who need to reach the agency (null = not configured). */
+  contactEmail: process.env.NEXT_PUBLIC_CONTACT_EMAIL || null,
 } as const

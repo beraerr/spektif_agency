@@ -12,6 +12,10 @@ export const EMPLOYEE_LEVELS = ['director', 'manager', 'staff'] as const
 export type EmployeeLevel = typeof EMPLOYEE_LEVELS[number]
 export const DEFAULT_EMPLOYEE_LEVEL: EmployeeLevel = 'staff'
 
+export function isEmployeeLevel(value: unknown): value is EmployeeLevel {
+  return typeof value === 'string' && (EMPLOYEE_LEVELS as readonly string[]).includes(value)
+}
+
 // Monthly gross salary. Only present in responses for ADMIN and ACCOUNTANT.
 export interface Salary {
   amount: number

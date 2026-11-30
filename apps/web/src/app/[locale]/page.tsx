@@ -49,12 +49,6 @@ export default function HomePage() {
           >
             {t('auth.login')}
           </Link>
-          <Link
-            href="/tr/auth/register"
-            className="px-4 py-2 text-sm bg-brand-primary text-black rounded-md hover:bg-brand-accent transition-colors"
-          >
-            {t('auth.register')}
-          </Link>
         </div>
       </header>
 
@@ -71,7 +65,7 @@ export default function HomePage() {
                   {t('hero.subtitle')}
                 </p>
                 <Link
-                  href="/tr/auth/register"
+                  href="/tr/auth/login"
                   className="inline-flex items-center px-6 py-3 bg-black text-white rounded-md hover:bg-black/90 transition-colors"
                 >
                   {t('hero.cta')}
@@ -163,7 +157,7 @@ export default function HomePage() {
               14 gün ücretsiz deneme ile başlayın
             </p>
             <Link
-              href="/auth/register"
+              href="/auth/login"
               className="inline-flex items-center px-8 py-4 bg-black text-white rounded-md hover:bg-black/90 transition-colors text-lg"
             >
               Ücretsiz Deneyin

@@ -18,7 +18,7 @@ import {
   Folder,
   Wallet
 } from 'lucide-react'
-import { signOut } from 'next-auth/react'
+import { signOutEverywhere } from '@/lib/auth-client'
 import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
 import { useLocale, useTranslations } from 'next-intl'
@@ -70,7 +70,7 @@ export default function EmployeeDashboardPage() {
         }
 
         // Fetch boards assigned to this employee using apiClient
-        const boardsData = await apiClient.getBoards(user.id, 'employee') as any[]
+        const boardsData = await apiClient.getBoards() as any[]
         setBoards(boardsData || [])
 
         // Extract tasks from all boards
@@ -179,7 +179,7 @@ export default function EmployeeDashboardPage() {
           <Button 
             variant="ghost" 
             className="text-slate-400 hover:text-white"
-            onClick={() => signOut({ callbackUrl: '/tr/auth/login' })}
+            onClick={() => signOutEverywhere().catch(error => console.error('Sign-out failed:', error))}
           >
             <LogOut className="w-4 h-4 mr-2" />
             Cikis Yap

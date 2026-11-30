@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
-import { createActivity } from '@/hooks/use-activities'
+import { useTranslations } from 'next-intl'
 
 interface CreateClientData {
   name: string
@@ -16,30 +16,27 @@ interface CreateClientData {
   company?: string
   address?: string
   notes?: string
-  password?: string
 }
 
 interface CreateClientModalProps {
   isOpen: boolean
   onClose: () => void
   onClientCreated: () => void
-  organizationId: string
 }
 
 export function CreateClientModal({ 
   isOpen, 
   onClose, 
-  onClientCreated, 
-  organizationId 
+  onClientCreated
 }: CreateClientModalProps) {
+  const t = useTranslations('accounts')
   const [formData, setFormData] = useState<CreateClientData>({
     name: '',
     email: '',
     phone: '',
     company: '',
     address: '',
-    notes: '',
-    password: ''
+    notes: ''
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -57,20 +54,18 @@ export function CreateClientModal({
 
     try {
       setIsSubmitting(true)
-      await apiClient.createClient(organizationId, {
+      const created = await apiClient.createClient({
         name: formData.name,
         email: formData.email,
         phone: formData.phone || undefined,
         company: formData.company || undefined,
         address: formData.address || undefined,
-        notes: formData.notes || undefined,
-        password: formData.password || undefined
-      })
+        notes: formData.notes || undefined
+      }) as { tempPassword: string }
       
       // Create activity log
       try {
-        await createActivity(
-          organizationId,
+        await apiClient.createActivity(
           'client_added',
           `<span class="font-medium">${formData.name}</span> yeni müşteri olarak eklendi`,
           {
@@ -82,15 +77,14 @@ export function CreateClientModal({
         console.error('Error creating activity:', activityError)
       }
       
-      toast.success('Müşteri başarıyla oluşturuldu!')
+      toast.success(t('clientCreated', { password: created.tempPassword }), { duration: 30000 })
       setFormData({
         name: '',
         email: '',
         phone: '',
         company: '',
         address: '',
-        notes: '',
-        password: ''
+        notes: ''
       })
       onClientCreated()
       onClose()
@@ -134,19 +128,6 @@ export function CreateClientModal({
               onChange={(e) => handleInputChange('email', e.target.value)}
               className="bg-background border-input"
               required
-            />
-          </div>
-
-          {/* Password */}
-          <div className="space-y-2">
-            <Label htmlFor="password">Şifre (Boş bırakılırsa otomatik oluşturulur)</Label>
-            <Input
-              id="password"
-              type="password"
-              placeholder="Şifre"
-              value={formData.password}
-              onChange={(e) => handleInputChange('password', e.target.value)}
-              className="bg-background border-input"
             />
           </div>
 

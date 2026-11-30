@@ -56,7 +56,16 @@
     "registerDescription": "Join Spektif Agency and try free for 14 days",
     "termsAndConditions": "Terms and Conditions",
     "privacyPolicy": "Privacy Policy",
-    "acceptTerms": "By creating an account, you agree to our Terms and Conditions and Privacy Policy."
+    "acceptTerms": "By creating an account, you agree to our Terms and Conditions and Privacy Policy.",
+    "demoTitle": "Try the demo",
+    "demoAdmin": "Admin",
+    "demoEmployee": "Employee",
+    "demoAccountant": "Accountant",
+    "demoClient": "Client",
+    "registrationClosedTitle": "Registration is closed in the demo",
+    "registrationClosedDescription": "This demo has no public sign-up. Accounts are created by an administrator.",
+    "backToLogin": "Back to login",
+    "loginFailed": "Could not sign in. Please try again."
   },
   "dashboard": {
     "title": "Workspace Dashboard",
@@ -135,7 +144,8 @@
     "typing": "typing...",
     "readBy": "Read by:",
     "delivered": "Delivered",
-    "seen": "Seen"
+    "seen": "Seen",
+    "comingSoon": "Chat is coming in the next phase."
   },
   "accounting": {
     "title": "Accounting",
@@ -299,7 +309,8 @@
     "title": "Payment Required",
     "description": "Please make your payment to continue",
     "payButton": "Make Payment",
-    "contactAdmin": "Contact Administrator"
+    "contactAdmin": "Contact Administrator",
+    "adminEmailLabel": "Admin email"
   },
   "scopes": {
     "label": "Scope",
@@ -441,5 +452,9 @@
   "clientStatus": {
     "active": "Active",
     "inactive": "Inactive"
+  },
+  "accounts": {
+    "employeeCreated": "Employee created. Temporary password (shown once): {password}",
+    "clientCreated": "Client created. Temporary password (shown once): {password}"
   }
 }

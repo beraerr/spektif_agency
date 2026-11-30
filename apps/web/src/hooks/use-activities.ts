@@ -1,95 +1,39 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { collection, query, orderBy, limit, onSnapshot, addDoc, Timestamp } from 'firebase/firestore'
-import { db } from '@/lib/firebase'
+import { useCallback, useEffect, useState } from 'react'
+import { apiClient } from '@/lib/api'
+import type { Activity } from '@/types/api'
 
-export interface Activity {
-  id: string
-  type: 'project_created' | 'employee_added' | 'client_added' | 'card_moved' | 'payment_received' | 'payment_overdue'
-  message: string
-  userName?: string
-  projectName?: string
-  timestamp: Date
-  metadata?: Record<string, any>
-}
-
-export function useActivities(organizationId: string | undefined, maxItems: number = 10) {
+/** Recent activity of the signed-in user's organization (loaded once; call `reload` to refresh). */
+export function useActivities(maxItems: number = 10) {
   const [activities, setActivities] = useState<Activity[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<Error | null>(null)
 
-  useEffect(() => {
-    if (!organizationId) return
-
+  const reload = useCallback(async () => {
+    setLoading(true)
     try {
-      // Query activities collection ordered by timestamp
-      const activitiesRef = collection(db, 'organizations', organizationId, 'activities')
-      const q = query(activitiesRef, orderBy('timestamp', 'desc'), limit(maxItems))
-
-      // Set up real-time listener
-      const unsubscribe = onSnapshot(
-        q,
-        (snapshot) => {
-          const activitiesList: Activity[] = []
-          snapshot.forEach((doc) => {
-            const data = doc.data()
-            activitiesList.push({
-              id: doc.id,
-              type: data.type,
-              message: data.message,
-              userName: data.userName,
-              projectName: data.projectName,
-              timestamp: data.timestamp?.toDate() || new Date(),
-              metadata: data.metadata
-            })
-          })
-          setActivities(activitiesList)
-          setLoading(false)
-        },
-        (err) => {
-          console.error('Error fetching activities:', err)
-          setError(err as Error)
-          setLoading(false)
-        }
-      )
-
-      return () => unsubscribe()
+      setActivities(await apiClient.getActivities(maxItems))
+      setError(null)
     } catch (err) {
-      console.error('Error setting up activities listener:', err)
-      setError(err as Error)
+      console.error('Error fetching activities:', err)
+      setError(err instanceof Error ? err : new Error(String(err)))
+    } finally {
       setLoading(false)
     }
-  }, [organizationId, maxItems])
+  }, [maxItems])
 
-  return { activities, loading, error }
-}
+  useEffect(() => {
+    reload()
+  }, [reload])
 
-// Helper function to create activity
-export async function createActivity(
-  organizationId: string,
-  type: Activity['type'],
-  message: string,
-  metadata?: Record<string, any>
-) {
-  try {
-    const activitiesRef = collection(db, 'organizations', organizationId, 'activities')
-    await addDoc(activitiesRef, {
-      type,
-      message,
-      userName: metadata?.userName,
-      projectName: metadata?.projectName,
-      timestamp: Timestamp.now(),
-      metadata
-    })
-  } catch (error) {
-    console.error('Error creating activity:', error)
-    throw error
-  }
+  return { activities, loading, error, reload }
 }
 
 // Format timestamp to Turkish relative time
-export function formatActivityTime(date: Date): string {
+export function formatActivityTime(timestamp: string | null): string {
+  if (!timestamp) return ''
+  const date = new Date(timestamp)
   const now = new Date()
   const diffMs = now.getTime() - date.getTime()
   const diffMins = Math.floor(diffMs / 60000)

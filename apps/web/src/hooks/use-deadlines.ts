@@ -32,7 +32,7 @@ export function useDeadlines(days?: number) {
     if (!userId || !organizationId) return
 
     try {
-      const items = await apiClient.getUpcomingDeadlines(organizationId, userId, days)
+      const items = await apiClient.getUpcomingDeadlines(days)
       setDeadlines(items.map(item => ({ ...item, dueDate: new Date(item.dueDate) })))
       setError(null)
     } catch (err) {

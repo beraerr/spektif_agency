@@ -34,11 +34,8 @@ export default function BoardsPage() {
   useEffect(() => {
     const fetchBoards = async () => {
       try {
-        const user = session as any
-        const userId = user?.user?.id || 'admin'
-        
         // Use apiClient which handles emulator URLs correctly
-        const data = await apiClient.getBoards(userId) as any[]
+        const data = await apiClient.getBoards() as any[]
         setBoards(data)
         console.log('Workspace boards loaded:', data.length)
         

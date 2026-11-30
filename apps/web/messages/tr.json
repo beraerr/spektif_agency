@@ -56,7 +56,16 @@
     "registerDescription": "Spektif Agency'ye katılın ve 14 gün ücretsiz deneyin",
     "termsAndConditions": "Kullanım Şartları",
     "privacyPolicy": "Gizlilik Politikası",
-    "acceptTerms": "Hesap oluşturarak Kullanım Şartları ve Gizlilik Politikası'nı kabul etmiş olursunuz."
+    "acceptTerms": "Hesap oluşturarak Kullanım Şartları ve Gizlilik Politikası'nı kabul etmiş olursunuz.",
+    "demoTitle": "Demoyu deneyin",
+    "demoAdmin": "Yönetici",
+    "demoEmployee": "Çalışan",
+    "demoAccountant": "Muhasebeci",
+    "demoClient": "Müşteri",
+    "registrationClosedTitle": "Kayıt demoda kapalı",
+    "registrationClosedDescription": "Bu demo sürümünde herkese açık kayıt yoktur. Hesaplar yönetici tarafından oluşturulur.",
+    "backToLogin": "Giriş sayfasına dön",
+    "loginFailed": "Giriş yapılamadı. Lütfen tekrar deneyin."
   },
   "dashboard": {
     "title": "Workspace Dashboard",
@@ -135,7 +144,8 @@
     "typing": "yazıyor...",
     "readBy": "Okuyan:",
     "delivered": "İletildi",
-    "seen": "Görüldü"
+    "seen": "Görüldü",
+    "comingSoon": "Chat bir sonraki aşamada geliyor."
   },
   "accounting": {
     "title": "Muhasebe",
@@ -299,7 +309,8 @@
     "title": "Ödeme Gerekli",
     "description": "Devam etmek için lütfen ödemenizi yapınız",
     "payButton": "Ödeme Yap",
-    "contactAdmin": "Yönetici ile İletişime Geçin"
+    "contactAdmin": "Yönetici ile İletişime Geçin",
+    "adminEmailLabel": "Yönetici e-postası"
   },
   "scopes": {
     "label": "Kapsam",
@@ -441,5 +452,9 @@
   "clientStatus": {
     "active": "Aktif",
     "inactive": "Pasif"
+  },
+  "accounts": {
+    "employeeCreated": "Çalışan oluşturuldu. Geçici şifre (bir kez gösterilir): {password}",
+    "clientCreated": "Müşteri oluşturuldu. Geçici şifre (bir kez gösterilir): {password}"
   }
 }

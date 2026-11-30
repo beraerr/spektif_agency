@@ -1,8 +1,7 @@
 'use client'
 
-import { config } from '@/lib/config'
+import { apiClient } from '@/lib/api'
 import React, { useState, useRef } from 'react'
-import { useSession } from 'next-auth/react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,7 +27,6 @@ interface RecentItem {
 }
 
 export function AttachmentModal({ isOpen, onClose, onUpload, onAddLink, boardId, cardId }: AttachmentModalProps) {
-  const { data: session } = useSession()
   const [activeTab, setActiveTab] = useState<'upload' | 'link'>('upload')
   const [linkUrl, setLinkUrl] = useState('')
   const [displayText, setDisplayText] = useState('')
@@ -110,40 +108,12 @@ export function AttachmentModal({ isOpen, onClose, onUpload, onAddLink, boardId,
           return
         }
 
-        // Simulate progress for base64 conversion
-        setUploadProgress(25)
-        const fileData = await fileToBase64(file)
+        // The progress bar is a coarse indicator: the upload is a single request.
         setUploadProgress(50)
-
-        const apiUrl = config.functionsBaseUrl
-        
-        setUploadProgress(75)
-        const response = await fetch(`${apiUrl}/uploadFile`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${(session as any)?.backendToken}`
-          },
-          body: JSON.stringify({
-            boardId,
-            cardId,
-            fileName: file.name,
-            fileType: file.type,
-            fileData
-          })
-        })
-        
+        const result = await apiClient.uploadFile(boardId, cardId, file)
         setUploadProgress(100)
-        
-        if (response.ok) {
-          const result = await response.json()
-          onUpload(file, displayText || result.fileName)
-          onClose()
-        } else {
-          const error = await response.json()
-          console.error('File upload failed:', error)
-          alert(`Upload failed: ${error.error || 'Unknown error'}`)
-        }
+        onUpload(file, displayText || result.fileName)
+        onClose()
       } catch (error) {
         console.error('File upload error:', error)
         alert('Upload failed. Please try again.')
@@ -152,19 +122,6 @@ export function AttachmentModal({ isOpen, onClose, onUpload, onAddLink, boardId,
         setUploadProgress(0)
       }
     }
-  }
-
-  const fileToBase64 = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => {
-        const result = reader.result as string
-        const base64Content = result.split(',')[1] // Remove data:type;base64, prefix
-        resolve(base64Content)
-      }
-      reader.onerror = reject
-      reader.readAsDataURL(file)
-    })
   }
 
   const handleDrop = (event: React.DragEvent) => {

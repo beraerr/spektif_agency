@@ -45,8 +45,12 @@ curl http://localhost:5001/demo-spektif/europe-west4/seedDatabase
 Go to http://localhost:3000/tr and sign in with the credentials below.
 
 ### 5. Login Credentials
-- **Email**: admin@spektif.com
-- **Password**: admin123
+Sign in with the seeded accounts (listed in the seed output and in `functions/src/seed/demo-data.ts`).
+With `NEXT_PUBLIC_DEMO_MODE=true` the login page has "Try the demo" buttons for the Admin, Employee, Accountant and Client roles.
+Passwords live in Firebase Auth only; every API call carries the Firebase ID token as a Bearer token.
+
+### 6. Run the backend tests
+`npm run test:functions` starts its own emulators (ports 15001/18080/19099/19199, see `firebase.test.json`) and runs the suites in `functions/test`.
 
 ## 📁 Project Structure
 
@@ -158,16 +162,17 @@ spektif_agency/
 
 ### API Endpoints (Firebase Functions)
 All endpoints are in `functions/src/index.ts`:
-- Authentication: `/login`
+- Authentication: none of its own - every endpoint except `/health` and `/seedDatabase` requires `Authorization: Bearer <Firebase ID token>`
 - Boards: `/getBoards`, `/getBoard`, `/createBoard`, `/updateBoard`
 - Lists: `/createList`, `/updateList`, `/deleteList`, `/reorderLists`
 - Cards: `/getCards`, `/createCard`, `/updateCard`, `/deleteCard`, `/moveCard`
 - Members: `/addCardMember`, `/removeCardMember`
 - Attachments: `/uploadFile`, `/getCardAttachments`, `/updateCardAttachments`, `/removeCardAttachment`
 - Organizations: `/getOrganizations`
-- Employees: `/getEmployees`, `/createEmployee`
-- Clients: `/getClients`, `/createClient`, `/updateClient`
-- Utility: `/health`, `/testFirestore`, `/seedDatabase`
+- Employees: `/getEmployees`, `/createEmployee`, `/updateEmployee`, `/deleteEmployee`
+- Clients: `/getClients`, `/createClient`, `/updateClient`, `/deleteClient`
+- Activity: `/getActivities`, `/createActivity`
+- Utility: `/health`, `/seedDatabase`
 
 ### Important Files
 - `apps/web/src/lib/api.ts` - API client for all backend calls

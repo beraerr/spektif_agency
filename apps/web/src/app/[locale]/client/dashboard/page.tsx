@@ -19,7 +19,7 @@ import {
   Paperclip,
   ListChecks
 } from 'lucide-react'
-import { signOut } from 'next-auth/react'
+import { signOutEverywhere } from '@/lib/auth-client'
 import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
 import { useLocale, useTranslations } from 'next-intl'
@@ -66,8 +66,8 @@ export default function ClientDashboardPage() {
         }
 
         const [cards, log] = await Promise.all([
-          apiClient.getClientCards(user.organizationId, user.id),
-          apiClient.getClientWorkLog(user.organizationId, user.id)
+          apiClient.getClientCards(),
+          apiClient.getClientWorkLog()
         ])
         setProjects(cards)
         setWorkLog(log)
@@ -122,7 +122,7 @@ export default function ClientDashboardPage() {
           <Button 
             variant="ghost" 
             className="text-purple-300 hover:text-white"
-            onClick={() => signOut({ callbackUrl: '/tr/auth/login' })}
+            onClick={() => signOutEverywhere().catch(error => console.error('Sign-out failed:', error))}
           >
             <LogOut className="w-4 h-4 mr-2" />
             Cikis Yap

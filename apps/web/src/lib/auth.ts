@@ -1,75 +1,59 @@
-import { config } from './config'
 import { NextAuthOptions } from 'next-auth'
-// import { PrismaAdapter } from '@next-auth/prisma-adapter'
 import CredentialsProvider from 'next-auth/providers/credentials'
-import GoogleProvider from 'next-auth/providers/google'
-import bcrypt from 'bcryptjs'
+import { adminAuth, adminFirestore } from './firebase-admin'
+import { isEmployeeLevel } from '@/types/user'
 
-// We'll implement this when we set up Prisma
-// import { prisma } from './prisma'
+const secret = process.env.NEXTAUTH_SECRET
+if (!secret) {
+  throw new Error('NEXTAUTH_SECRET is not set. Generate one with: openssl rand -base64 32')
+}
 
+/**
+ * NextAuth only keeps the UI session. The identity is Firebase Auth: the browser
+ * signs in with the Firebase SDK and hands the ID token over; no password ever
+ * reaches this server.
+ */
 export const authOptions: NextAuthOptions = {
-  // adapter: PrismaAdapter(prisma),
-  secret: process.env.NEXTAUTH_SECRET || 'spektif-agency-secret-key-production-2024-hardcoded',
+  secret,
   providers: [
-    GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID || 'dummy-client-id-hardcoded',
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET || 'dummy-client-secret-hardcoded',
-    }),
     CredentialsProvider({
-      name: 'credentials',
+      name: 'firebase',
       credentials: {
-        email: { label: 'Email', type: 'email' },
-        password: { label: 'Password', type: 'password' }
+        idToken: { label: 'Firebase ID token', type: 'text' },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
+        if (!credentials?.idToken) {
           return null
         }
 
         try {
-          const apiUrl = config.functionsBaseUrl
-          console.log('🔐 NextAuth trying to login with API URL:', apiUrl)
-          const response = await fetch(`${apiUrl}/login`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              email: credentials.email,
-              password: credentials.password,
-            }),
-          })
-
-          if (!response.ok) {
+          // checkRevoked also rejects disabled accounts.
+          const decoded = await adminAuth().verifyIdToken(credentials.idToken, true)
+          const userDoc = await adminFirestore().collection('users').doc(decoded.uid).get()
+          const user = userDoc.data()
+          if (!user || user.deleted === true) {
+            console.error(`[auth] No active users/${decoded.uid} document for a valid ID token`)
+            return null
+          }
+          if (typeof user.role !== 'string' || typeof user.organizationId !== 'string') {
+            console.error(`[auth] users/${decoded.uid} has no role or organizationId`)
             return null
           }
 
-          const data = await response.json()
-
-          if (data.user && data.token) {
-            return {
-              id: data.user.id,
-              email: data.user.email,
-              name: data.user.name,
-              image: null,
-              // Store additional data
-              role: data.user.role || 'ADMIN', // Add role with fallback
-              level: data.user.level,
-              organizationId: data.user.organizationId,
-              organizations: data.organizations || [],
-              token: data.token,
-              backendToken: data.user.backendToken || data.token
-            }
+          return {
+            id: userDoc.id,
+            email: user.email,
+            name: [user.name, user.surname].filter(Boolean).join(' '),
+            role: user.role,
+            level: isEmployeeLevel(user.level) ? user.level : undefined,
+            organizationId: user.organizationId,
           }
-
-          return null
         } catch (error) {
-          console.error('Auth error:', error)
+          console.error('[auth] Could not verify the Firebase ID token:', error)
           return null
         }
-      }
-    })
+      },
+    }),
   ],
   pages: {
     signIn: '/tr/auth/login',
@@ -78,23 +62,17 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id
-        token.organizationId = user.organizationId
-        token.role = (user as any).role || 'ADMIN' // Add fallback
+        token.role = user.role
         token.level = user.level
-        token.organizations = (user as any).organizations
-        token.backendToken = (user as any).token
+        token.organizationId = user.organizationId
       }
       return token
     },
     async session({ session, token }) {
-      if (token) {
-        (session.user as any).id = token.id as string
-        (session.user as any).role = token.role as string
-        session.user.level = token.level;
-        (session.user as any).organizations = token.organizations as any
-        (session.user as any).backendToken = token.backendToken as string;
-        session.user.organizationId = token.organizationId
-      }
+      session.user.id = token.id
+      session.user.role = token.role
+      session.user.level = token.level
+      session.user.organizationId = token.organizationId
       return session
     },
   },

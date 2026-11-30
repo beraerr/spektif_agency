@@ -22,7 +22,8 @@
     "dev:emulators": "firebase emulators:start --project demo-spektif --import=./emulator-data --export-on-exit",
     "dev:functions": "npm --prefix functions run build:watch",
     "dev:web": "bun --cwd apps/web dev",
-    "dev:all": "concurrently -n emulators,functions,web -c blue,green,magenta \"bun run dev:emulators\" \"bun run dev:functions\" \"bun run dev:web\""
+    "dev:all": "concurrently -n emulators,functions,web -c blue,green,magenta \"bun run dev:emulators\" \"bun run dev:functions\" \"bun run dev:web\"",
+    "test:functions": "npm --prefix functions run build && firebase emulators:exec --config firebase.test.json --only auth,firestore,storage,functions --project demo-spektif \"npm --prefix functions test\""
   },
   "devDependencies": {
     "@turbo/gen": "^1.13.0",

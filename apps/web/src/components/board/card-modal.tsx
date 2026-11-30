@@ -53,7 +53,6 @@ import { DatePickerModal } from './date-picker-modal'
 import { AttachmentModal } from './attachment-modal'
 import { ChecklistManager } from './checklist-manager'
 import { apiClient } from '@/lib/api'
-import { cardService } from '@/lib/api/services/card.service'
 import { canAccessAccounting, canEditCard, canManageAdministrative } from '@/lib/permissions'
 import { CardAccountingBox } from '@/components/accounting/card-accounting-box'
 import {
@@ -144,7 +143,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
       
       try {
         setIsLoadingComments(true)
-        const fetchedComments = await cardService.getComments(card.id, boardId)
+        const fetchedComments = await apiClient.getComments(card.id, boardId)
         setComments(fetchedComments || [])
       } catch (error) {
         console.error('Error fetching comments:', error)
@@ -169,8 +168,8 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
         setIsLoadingMembers(true)
         // Get employees AND clients from the organization
         const [employees, clients] = await Promise.all([
-          apiClient.getEmployees(organizationId) as Promise<any[]>,
-          apiClient.getClients(organizationId) as Promise<any[]>
+          apiClient.getEmployees() as Promise<any[]>,
+          apiClient.getClients() as Promise<any[]>
         ])
         
         const employeeMembers: AvailableMember[] = (employees || []).map(member => ({
@@ -265,17 +264,8 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
     }
 
     try {
-      const userId = session.user.id
-      const userName = session.user.name || t('unknownUser')
-      
-      // Create comment in backend
-      const createdComment = await cardService.createComment(
-        card.id,
-        boardId,
-        newComment.trim(),
-        userId,
-        userName
-      )
+      // The backend takes the author from the signed-in user
+      const createdComment = await apiClient.createComment(card.id, boardId, newComment.trim())
 
       // Add comment to local state
       setComments([...comments, createdComment])

@@ -56,7 +56,16 @@
     "registerDescription": "Dołącz do Spektif Agency i wypróbuj za darmo przez 14 dni",
     "termsAndConditions": "Regulamin",
     "privacyPolicy": "Polityka prywatności",
-    "acceptTerms": "Tworząc konto, zgadzasz się na nasz Regulamin i Politykę prywatności."
+    "acceptTerms": "Tworząc konto, zgadzasz się na nasz Regulamin i Politykę prywatności.",
+    "demoTitle": "Wypróbuj demo",
+    "demoAdmin": "Administrator",
+    "demoEmployee": "Pracownik",
+    "demoAccountant": "Księgowy",
+    "demoClient": "Klient",
+    "registrationClosedTitle": "Rejestracja jest zamknięta w wersji demo",
+    "registrationClosedDescription": "Ta wersja demo nie ma publicznej rejestracji. Konta tworzy administrator.",
+    "backToLogin": "Wróć do logowania",
+    "loginFailed": "Nie udało się zalogować. Spróbuj ponownie."
   },
   "dashboard": {
     "title": "Panel przestrzeni roboczej",
@@ -135,7 +144,8 @@
     "typing": "pisze...",
     "readBy": "Przeczytane przez:",
     "delivered": "Dostarczone",
-    "seen": "Wyświetlone"
+    "seen": "Wyświetlone",
+    "comingSoon": "Czat pojawi się w następnej fazie."
   },
   "accounting": {
     "title": "Księgowość",
@@ -299,7 +309,8 @@
     "title": "Wymagana płatność",
     "description": "Aby kontynuować, dokonaj płatności",
     "payButton": "Zapłać",
-    "contactAdmin": "Skontaktuj się z administratorem"
+    "contactAdmin": "Skontaktuj się z administratorem",
+    "adminEmailLabel": "E-mail administratora"
   },
   "scopes": {
     "label": "Zakres",
@@ -441,5 +452,9 @@
   "clientStatus": {
     "active": "Aktywny",
     "inactive": "Nieaktywny"
+  },
+  "accounts": {
+    "employeeCreated": "Pracownik utworzony. Hasło tymczasowe (wyświetlane raz): {password}",
+    "clientCreated": "Klient utworzony. Hasło tymczasowe (wyświetlane raz): {password}"
   }
 }

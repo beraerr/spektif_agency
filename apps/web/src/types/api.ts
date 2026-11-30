@@ -204,3 +204,14 @@ export interface PayrollResponse {
   baseCurrency: Currency
   employees: PayrollEmployee[]
 }
+
+// Entry of the organization's activity log (see functions: getActivities)
+export interface Activity {
+  id: string
+  type: 'project_created' | 'employee_added' | 'client_added' | 'card_moved' | 'payment_received' | 'payment_overdue'
+  message: string
+  userName: string | null
+  projectName: string | null
+  timestamp: string | null
+  metadata: Record<string, unknown> | null
+}

@@ -1,7 +1,6 @@
 'use client'
 
-import { config } from '@/lib/config'
-import { useSession } from 'next-auth/react'
+import { apiClient } from '@/lib/api'
 import { useParams } from 'next/navigation'
 import { useEffect, useState, useCallback } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
@@ -35,55 +34,25 @@ const useCardEvents = (orgId: string, boardId?: string) => {
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [dayTasks, setDayTasks] = useState<DayTask[]>([])
   const [loading, setLoading] = useState(true)
-  const { data: session } = useSession()
 
   const fetchCardEvents = useCallback(async () => {
     try {
-      let token = (session as any)?.user?.backendToken
-      
-      if (!token) {
-        const loginApiUrl = config.functionsBaseUrl
-        const loginResponse = await fetch(`${loginApiUrl}/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: 'admin@spektif.com', password: 'admin123' }),
-        })
-        
-        if (loginResponse.ok) {
-          const loginData = await loginResponse.json()
-          token = loginData.token
-        }
-      }
-
       if (boardId) {
-        const apiUrl = config.functionsBaseUrl
-        const cardsParams = new URLSearchParams({ boardId })
-        const actorId = session?.user?.id
-        if (actorId) cardsParams.append('actorId', actorId)
-        const cardsResponse = await fetch(`${apiUrl}/getCards?${cardsParams.toString()}`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-        })
-        
-        if (cardsResponse.ok) {
-          const cardsData = await cardsResponse.json()
-          const calendarEvents: CalendarEvent[] = cardsData
-            .filter((card: any) => card.dueDate)
-            .map((card: any) => ({
-              id: card.id,
-              title: card.title,
-              date: card.dueDate,
-              boardTitle: card.list?.board?.title || 'Unknown Board',
-              listTitle: card.list?.title,
-              description: card.description,
-              isCompleted: card.isCompleted || false,
-              priority: card.priority || 'medium'
-            }))
-          
-          setEvents(calendarEvents)
-        }
+        const cardsData = await apiClient.getCards({ boardId }) as any[]
+        const calendarEvents: CalendarEvent[] = cardsData
+          .filter((card: any) => card.dueDate)
+          .map((card: any) => ({
+            id: card.id,
+            title: card.title,
+            date: card.dueDate,
+            boardTitle: card.list?.board?.title || 'Unknown Board',
+            listTitle: card.list?.title,
+            description: card.description,
+            isCompleted: card.isCompleted || false,
+            priority: card.priority || 'medium'
+          }))
+
+        setEvents(calendarEvents)
       }
 
       // Load day tasks from localStorage for now
@@ -96,7 +65,7 @@ const useCardEvents = (orgId: string, boardId?: string) => {
     } finally {
       setLoading(false)
     }
-  }, [orgId, boardId, session])
+  }, [orgId, boardId])
 
   useEffect(() => {
     fetchCardEvents()

@@ -9,7 +9,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { UserPlus, X, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiClient } from '@/lib/api'
-import { createActivity } from '@/hooks/use-activities'
 import { useTranslations } from 'next-intl'
 import { useSession } from 'next-auth/react'
 import { canAccessAccounting } from '@/lib/permissions'
@@ -21,7 +20,6 @@ interface CreateEmployeeModalProps {
   isOpen: boolean
   onClose: () => void
   onEmployeeCreated: () => void
-  organizationId: string
 }
 
 interface CreateEmployeeData {
@@ -32,14 +30,12 @@ interface CreateEmployeeData {
   phone: string
   role: string
   level: EmployeeLevel
-  password: string
 }
 
 export function CreateEmployeeModal({ 
   isOpen, 
   onClose, 
-  onEmployeeCreated, 
-  organizationId 
+  onEmployeeCreated
 }: CreateEmployeeModalProps) {
   const [formData, setFormData] = useState<CreateEmployeeData>({
     email: '',
@@ -49,10 +45,10 @@ export function CreateEmployeeModal({
     phone: '',
     role: 'EMPLOYEE',
     level: DEFAULT_EMPLOYEE_LEVEL,
-    password: ''
   })
   const tLevel = useTranslations('employeeLevel')
   const tSalary = useTranslations('accounting.salary')
+  const tAccounts = useTranslations('accounts')
   const { data: session } = useSession()
   // Salaries are only for administrators and accountants (the backend refuses everyone else).
   const mayEditSalary = canAccessAccounting(session?.user)
@@ -92,15 +88,14 @@ export function CreateEmployeeModal({
     setIsLoading(true)
 
     try {
-      const result = await apiClient.createEmployee(organizationId, {
+      const result = await apiClient.createEmployee({
         ...formData,
         ...(employeeSalary ? { salary: employeeSalary } : {})
       }) as any
       
       // Create activity log
       try {
-        await createActivity(
-          organizationId,
+        await apiClient.createActivity(
           'employee_added',
           `<span class="font-medium">${formData.name} ${formData.surname}</span> yeni çalışan olarak eklendi`,
           {
@@ -113,7 +108,7 @@ export function CreateEmployeeModal({
         console.error('Error creating activity:', activityError)
       }
       
-      toast.success(`Çalışan başarıyla oluşturuldu! Geçici şifre: ${result.tempPassword}`)
+      toast.success(tAccounts('employeeCreated', { password: result.tempPassword }), { duration: 30000 })
       onEmployeeCreated()
       onClose()
       
@@ -126,8 +121,7 @@ export function CreateEmployeeModal({
         phone: '',
         role: 'EMPLOYEE',
         level: DEFAULT_EMPLOYEE_LEVEL,
-        password: ''
-      })
+          })
       setSalary({ amount: '', currency: DEFAULT_CURRENCY })
     } catch (error: any) {
       console.error('Employee creation error:', error)
@@ -215,19 +209,6 @@ export function CreateEmployeeModal({
               value={formData.phone}
               onChange={(e) => handleInputChange('phone', e.target.value)}
               required
-              className="bg-background border-input"
-            />
-          </div>
-
-          {/* Password */}
-          <div className="space-y-2">
-            <Label htmlFor="password">Sifre (bos birakilirsa otomatik olusturulur)</Label>
-            <Input
-              id="password"
-              type="password"
-              placeholder="Sifre girin veya bos birakin"
-              value={formData.password}
-              onChange={(e) => handleInputChange('password', e.target.value)}
               className="bg-background border-input"
             />
           </div>

@@ -1,6 +1,7 @@
 'use client'
 
-import { useSession, signOut } from 'next-auth/react'
+import { useSession } from 'next-auth/react'
+import { signOutEverywhere } from '@/lib/auth-client'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
@@ -21,7 +22,7 @@ import { CreateEmployeeModal } from '@/components/employee/create-employee-modal
 import { CreateClientModal } from '@/components/client/create-client-modal'
 import EmployeeDashboardPage from '@/app/[locale]/employee/dashboard/page'
 import ClientDashboardPage from '@/app/[locale]/client/dashboard/page'
-import { useActivities, formatActivityTime, createActivity } from '@/hooks/use-activities'
+import { useActivities, formatActivityTime } from '@/hooks/use-activities'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 
 export default function DashboardPage() {
@@ -165,7 +166,7 @@ export default function DashboardPage() {
             <Button
               variant="ghost"
               className="w-full justify-start text-muted-foreground hover:text-foreground"
-              onClick={() => signOut({ callbackUrl: '/tr/auth/login' })}
+              onClick={() => signOutEverywhere().catch(error => console.error('Sign-out failed:', error))}
             >
               <LogOut className="w-4 h-4 mr-3" />
               Çıkış Yap
@@ -220,7 +221,7 @@ function HomeView({ session }: { session: any }) {
   
   // Real-time hooks
   const organizationId: string | undefined = session.user?.organizationId
-  const { activities, loading: activitiesLoading } = useActivities(organizationId, 10)
+  const { activities, loading: activitiesLoading, reload: reloadActivities } = useActivities(10)
 
   useEffect(() => {
     const loadStats = async () => {
@@ -228,9 +229,9 @@ function HomeView({ session }: { session: any }) {
       if (!userId || !organizationId) return
       try {
         const [boardsData, employeesData, clientsData] = await Promise.all([
-          apiClient.getBoards(userId) as Promise<any[]>,
-          apiClient.getEmployees(organizationId) as Promise<any[]>,
-          apiClient.getClients(organizationId) as Promise<any[]>
+          apiClient.getBoards() as Promise<any[]>,
+          apiClient.getEmployees() as Promise<any[]>,
+          apiClient.getClients() as Promise<any[]>
         ])
         
         let completedCount = 0
@@ -399,8 +400,8 @@ function TemplatesView({ session }: { session: any }) {
         setLoadingMembers(true)
         if (!organizationId) return
         const [employees, clients] = await Promise.all([
-          apiClient.getEmployees(organizationId) as Promise<any[]>,
-          apiClient.getClients(organizationId) as Promise<any[]>
+          apiClient.getEmployees() as Promise<any[]>,
+          apiClient.getClients() as Promise<any[]>
         ])
         
         // Combine employees and clients
@@ -563,9 +564,7 @@ function TemplatesView({ session }: { session: any }) {
       const newBoard = await apiClient.createBoard({
         title: 'Yeni Board',
         description: 'Board açıklaması...',
-        color: '#4ADE80',
-        organizationId,
-        userId: userId // Use actual user ID
+        color: '#4ADE80'
       })
       
       // Create default lists for the new board
@@ -589,8 +588,7 @@ function TemplatesView({ session }: { session: any }) {
       
       // Create activity log
       try {
-        await createActivity(
-          organizationId,
+        await apiClient.createActivity(
           'project_created',
           `<span class="font-medium">${userName}</span> yeni board oluşturdu: <span class="font-medium">Yeni Board</span>`,
           {
@@ -629,16 +627,13 @@ function TemplatesView({ session }: { session: any }) {
   // Load boards function - can be called from anywhere
   const loadBoards = async (forceRefresh = false) => {
     try {
-      const user = session as any
-      const userId = user?.user?.id || 'admin' // Use actual user ID from session
-      
       // If force refresh, invalidate cache first
       if (forceRefresh) {
-        cache.delete(cacheKeys.boards(userId))
+        cache.invalidatePattern('^boards_')
       }
       
       // Use apiClient which handles emulator URLs correctly
-      const data = await apiClient.getBoards(userId) as any[]
+      const data = await apiClient.getBoards() as any[]
       setBoards(data || [])
       console.log('Boards loaded:', data?.length || 0)
       
@@ -1053,7 +1048,7 @@ function MembersView({ session }: { session: any }) {
       // Clear any cached employees data
       cache.delete(cacheKeys.employees(organizationId))
       
-      const allUsers = await apiClient.getEmployees(organizationId) as Member[]
+      const allUsers = await apiClient.getEmployees() as Member[]
       
       // STRICT FILTER: Only show employees, accountants, admins - NO CLIENTS
       const employees = (allUsers || []).filter((user: any) => {
@@ -1117,7 +1112,7 @@ function MembersView({ session }: { session: any }) {
       }
       
       // API call to update member
-      await apiClient.updateEmployee(organizationId, memberId, {
+      await apiClient.updateEmployee(memberId, {
         ...updateData,
         ...(salary !== undefined ? { salary } : {})
       })
@@ -1144,7 +1139,7 @@ function MembersView({ session }: { session: any }) {
     
     try {
       console.log('Deleting employee:', { organizationId, memberId })
-      const result = await apiClient.deleteEmployee(organizationId, memberId)
+      const result = await apiClient.deleteEmployee(memberId)
       console.log('Delete employee result:', result)
       // Reload members to get fresh data from backend
       await loadMembers()
@@ -1378,7 +1373,6 @@ function MembersView({ session }: { session: any }) {
           isOpen={isCreateModalOpen}
           onClose={() => setIsCreateModalOpen(false)}
           onEmployeeCreated={handleEmployeeCreated}
-          organizationId={organizationId}
         />
       )}
     </div>
@@ -1401,7 +1395,7 @@ function ClientsView({ session }: { session: any }) {
   const loadClients = async () => {
     try {
       setIsLoading(true)
-      const clientsData = await apiClient.getClients(organizationId) as any[]
+      const clientsData = await apiClient.getClients() as any[]
       setClients(clientsData)
     } catch (error) {
       console.error('Error loading clients:', error)
@@ -1435,7 +1429,7 @@ function ClientsView({ session }: { session: any }) {
         delete updateData.password
       }
       
-      await apiClient.updateClient(organizationId, clientId, updateData)
+      await apiClient.updateClient(clientId, updateData)
       
       // Reload clients to get fresh data from backend
       await loadClients()
@@ -1459,7 +1453,7 @@ function ClientsView({ session }: { session: any }) {
     
     try {
       console.log('Deleting client:', { organizationId, clientId })
-      const result = await apiClient.deleteClient(organizationId, clientId)
+      const result = await apiClient.deleteClient(clientId)
       console.log('Delete client result:', result)
       // Reload clients to get fresh data from backend
       await loadClients()
@@ -1669,7 +1663,6 @@ function ClientsView({ session }: { session: any }) {
           isOpen={isCreateModalOpen}
           onClose={() => setIsCreateModalOpen(false)}
           onClientCreated={handleClientCreated}
-          organizationId={organizationId}
         />
       )}
     </div>

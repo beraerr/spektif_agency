@@ -1,4 +1,3 @@
-import { getSession } from 'next-auth/react'
 import { cache, cacheKeys, cacheTTL } from './cache'
 import type {
   UpcomingDeadline,
@@ -9,99 +8,77 @@ import type {
   AccountingEntryInput,
   PayrollResponse,
   UpdateCardDto,
-  UpdateListDto
+  UpdateListDto,
+  Activity
 } from '@/types/api'
-import type { Card, EmployeeLevel, Salary } from '@/types'
+import type { Card, Comment, EmployeeLevel, Salary } from '@/types'
 import { config } from './config'
+import { getApiToken, getCurrentUserId, signOutEverywhere } from './auth-client'
+
+/** An answer of the backend that was not a success (status 0 = the request never arrived). */
+export class ApiError extends Error {
+  readonly response: { status: number; data: unknown }
+
+  constructor(message: string, status: number, data: unknown) {
+    super(message)
+    this.response = { status, data }
+  }
+}
 
 class ApiClient {
   private async getAuthHeaders() {
-    const session = await getSession()
+    // The Firebase SDK keeps the ID token fresh; the backend verifies it on every call.
+    const token = await getApiToken()
     return {
       'Content-Type': 'application/json',
-      ...((session?.user as any)?.backendToken && {
-        Authorization: `Bearer ${(session?.user as any)?.backendToken}`
-      })
+      Authorization: `Bearer ${token}`,
     }
-  }
-
-  /**
-   * Identity sent with every card-changing call. The backend resolves it in a
-   * single place (`resolveActor`), which will switch to verified tokens in Phase 2.
-   */
-  private async getActorId(): Promise<string> {
-    const session = await getSession()
-    const actorId = session?.user?.id
-    if (!actorId) {
-      throw new Error('You must be signed in to do this')
-    }
-    return actorId
   }
 
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const headers = await this.getAuthHeaders()
-    const apiUrl = config.functionsBaseUrl
-    
+    const url = `${config.functionsBaseUrl}${endpoint}`
+
+    let response: Response
     try {
-      console.log(`[API] ${options.method || 'GET'} ${apiUrl}${endpoint}`, options.body ? JSON.parse(options.body as string) : '')
-      
-      const response = await fetch(`${apiUrl}${endpoint}`, {
+      response = await fetch(url, {
         ...options,
-        headers: {
-          ...headers,
-          ...options.headers,
-        },
+        headers: { ...headers, ...options.headers },
       })
-
-      console.log(`[API] Response status: ${response.status} ${response.statusText}`)
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        let errorData
-        try {
-          errorData = JSON.parse(errorText)
-        } catch {
-          errorData = { error: errorText }
-        }
-        console.error(`[API] Error response:`, errorData)
-        const error = new Error(errorData.error || `API Error: ${response.status} ${response.statusText}`)
-        ;(error as any).response = { data: errorData, status: response.status }
-        throw error
-      }
-
-      const data = await response.json()
-      console.log(`[API] Success response:`, data)
-      return data
-    } catch (error: any) {
-      // If it's already our custom error, re-throw it
-      if (error.response) {
-        throw error
-      }
-      // Network errors
-      console.error('[API] Network error:', error)
-      const networkError = new Error(error.message || 'Network error occurred. Check if Firebase emulators are running.')
-      ;(networkError as any).isNetworkError = true
-      throw networkError
+    } catch (error) {
+      console.error(`[API] Network error on ${options.method || 'GET'} ${endpoint}:`, error)
+      throw new ApiError(
+        error instanceof Error ? error.message : 'Network error. Check that the Firebase emulators are running.',
+        0,
+        null
+      )
     }
-  }
 
-  // Authentication
-  async login(email: string, password: string) {
-    return this.request('/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    })
+    if (!response.ok) {
+      const errorText = await response.text()
+      let errorData: { error?: string } = {}
+      try {
+        errorData = JSON.parse(errorText)
+      } catch {
+        errorData = { error: errorText }
+      }
+      console.error(`[API] ${options.method || 'GET'} ${endpoint} failed with ${response.status}:`, errorData)
+      if (response.status === 401) {
+        // The backend does not accept our Firebase session any more.
+        signOutEverywhere().catch(signOutError => console.error('[auth] Sign-out failed:', signOutError))
+      }
+      throw new ApiError(errorData.error || `API Error: ${response.status} ${response.statusText}`, response.status, errorData)
+    }
+
+    return response.json() as Promise<T>
   }
 
   // Organizations
-  async getOrganizations(userId?: string) {
-    if (userId) {
-      return this.request(`/getOrganizations?userId=${userId}`)
-    }
+  async getOrganizations() {
     return this.request('/getOrganizations')
   }
 
-  async createEmployee(organizationId: string, data: {
+  async createEmployee(data: {
     email: string
     name: string
     surname: string
@@ -109,49 +86,39 @@ class ApiClient {
     phone: string
     role: string
     level?: EmployeeLevel
-    password?: string
     salary?: Salary
   }) {
     return this.request('/createEmployee', {
       method: 'POST',
-      body: JSON.stringify({
-        organizationId,
-        actorId: await this.getActorId(),
-        ...data
-      }),
+      body: JSON.stringify(data),
     })
   }
 
-  async getEmployees(organizationId: string) {
+  async getEmployees() {
     // The backend adds salaries to the response only for ADMIN and ACCOUNTANT.
-    const params = new URLSearchParams({ organizationId, actorId: await this.getActorId() })
-    return this.request(`/getEmployees?${params.toString()}`)
+    return this.request('/getEmployees')
   }
 
   // Clients
-  async getClients(organizationId: string) {
-    return this.request(`/getClients?organizationId=${organizationId}`)
+  async getClients() {
+    return this.request('/getClients')
   }
 
-  async createClient(organizationId: string, data: {
+  async createClient(data: {
     name: string
     email: string
     phone?: string
     company?: string
     address?: string
     notes?: string
-    password?: string
   }) {
     return this.request('/createClient', {
       method: 'POST',
-      body: JSON.stringify({
-        organizationId,
-        ...data
-      }),
+      body: JSON.stringify(data),
     })
   }
 
-  async updateClient(organizationId: string, clientId: string, data: Partial<{
+  async updateClient(clientId: string, data: Partial<{
     name: string
     email: string
     phone: string
@@ -164,24 +131,22 @@ class ApiClient {
     return this.request('/updateClient', {
       method: 'POST',
       body: JSON.stringify({
-        organizationId,
         id: clientId,
         ...data
       }),
     })
   }
 
-  async deleteClient(organizationId: string, clientId: string) {
+  async deleteClient(clientId: string) {
     return this.request('/deleteClient', {
       method: 'POST',
       body: JSON.stringify({
-        organizationId,
         id: clientId
       }),
     })
   }
 
-  async updateEmployee(organizationId: string, employeeId: string, data: Partial<{
+  async updateEmployee(employeeId: string, data: Partial<{
     name: string
     surname: string
     email: string
@@ -194,45 +159,34 @@ class ApiClient {
     return this.request('/updateEmployee', {
       method: 'POST',
       body: JSON.stringify({
-        organizationId,
-        actorId: await this.getActorId(),
         id: employeeId,
         ...data
       }),
     })
   }
 
-  async deleteEmployee(organizationId: string, employeeId: string) {
+  async deleteEmployee(employeeId: string) {
     return this.request('/deleteEmployee', {
       method: 'POST',
       body: JSON.stringify({
-        organizationId,
         id: employeeId
       }),
     })
   }
 
   // Boards
-  async getBoards(userId: string, role?: string, clientId?: string) {
-    const cacheKey = cacheKeys.boards(userId)
+  async getBoards() {
+    // Boards are cached per signed-in user.
+    const cacheKey = cacheKeys.boards(await getCurrentUserId())
     const cached = cache.get(cacheKey)
     if (cached) {
       console.log('📦 Cache hit for boards')
       return cached
     }
 
-    // Build query params
-    const params = new URLSearchParams({ userId })
-    if (role) params.append('role', role)
-    if (clientId) params.append('clientId', clientId)
-
-    const data = await this.request(`/getBoards?${params.toString()}`)
+    const data = await this.request('/getBoards')
     cache.set(cacheKey, data, cacheTTL.medium)
     return data
-  }
-
-  async getEmployeeBoards(organizationId: string) {
-    return this.request(`/getBoards?userId=${organizationId}`)
   }
 
   async assignUserToBoard(boardId: string, userId: string) {
@@ -253,32 +207,21 @@ class ApiClient {
       return cached
     }
 
-    // The signed-in user decides whether administrative cards are included.
-    const session = await getSession()
-    const params = new URLSearchParams({ boardId })
-    if (session?.user?.id) params.append('actorId', session.user.id)
-    const data = await this.request(`/getBoard?${params.toString()}`)
+    const data = await this.request(`/getBoard?boardId=${encodeURIComponent(boardId)}`)
     cache.set(cacheKey, data, cacheTTL.medium)
     return data
   }
 
   async createBoard(data: {
-    organizationId: string
     title: string
     description?: string
     color?: string
-    userId?: string
   }) {
     const result = await this.request('/createBoard', {
       method: 'POST',
       body: JSON.stringify(data),
     })
-    
-    // Invalidate boards cache for the user who created the board
-    if (data.userId) {
-      cache.delete(cacheKeys.boards(data.userId))
-    }
-    // Also invalidate all boards cache patterns to be safe
+
     cache.invalidatePattern('^boards_')
     return result
   }
@@ -360,7 +303,6 @@ class ApiClient {
       body: JSON.stringify({
         listId,
         boardId,
-        actorId: await this.getActorId()
       }),
     })
   }
@@ -376,17 +318,8 @@ class ApiClient {
   }
 
   // Cards
-  async getCards(filters?: {
-    listId?: string
-    boardId?: string
-    userId?: string
-  }) {
-    const params = new URLSearchParams()
-    if (filters?.listId) params.append('listId', filters.listId)
-    if (filters?.boardId) params.append('boardId', filters.boardId)
-    if (filters?.userId) params.append('userId', filters.userId)
-    const session = await getSession()
-    if (session?.user?.id) params.append('actorId', session.user.id)
+  async getCards(filters: { boardId: string }) {
+    const params = new URLSearchParams({ boardId: filters.boardId })
 
     return this.request(`/getCards?${params.toString()}`)
   }
@@ -410,7 +343,6 @@ class ApiClient {
       body: JSON.stringify({
         id: cardId,
         boardId,
-        actorId: await this.getActorId(),
         ...data
       }),
     })
@@ -422,7 +354,6 @@ class ApiClient {
       body: JSON.stringify({
         cardId,
         boardId,
-        actorId: await this.getActorId()
       }),
     })
   }
@@ -430,19 +361,19 @@ class ApiClient {
   async archiveCard(cardId: string, boardId: string) {
     return this.request('/archiveCard', {
       method: 'POST',
-      body: JSON.stringify({ cardId, boardId, actorId: await this.getActorId() }),
+      body: JSON.stringify({ cardId, boardId }),
     })
   }
 
   async restoreCard(cardId: string, boardId: string) {
     return this.request('/restoreCard', {
       method: 'POST',
-      body: JSON.stringify({ cardId, boardId, actorId: await this.getActorId() }),
+      body: JSON.stringify({ cardId, boardId }),
     })
   }
 
   async getArchivedCards(boardId: string): Promise<Card[]> {
-    const params = new URLSearchParams({ boardId, actorId: await this.getActorId() })
+    const params = new URLSearchParams({ boardId })
     return this.request<Card[]>(`/getArchivedCards?${params.toString()}`)
   }
 
@@ -455,7 +386,6 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({
         cardId: cardId,
-        actorId: await this.getActorId(),
         ...data
       }),
     })
@@ -476,9 +406,7 @@ class ApiClient {
     const params = new URLSearchParams({ boardId })
     if (startDate) params.append('startDate', startDate)
     if (endDate) params.append('endDate', endDate)
-    const session = await getSession()
-    if (session?.user?.id) params.append('actorId', session.user.id)
-    
+
     return this.request(`/getCalendarEvents?${params.toString()}`)
   }
 
@@ -486,69 +414,101 @@ class ApiClient {
   async addCardMember(cardId: string, boardId: string, userId: string) {
     return this.request('/addCardMember', {
       method: 'POST',
-      body: JSON.stringify({ cardId, boardId, userId, actorId: await this.getActorId() }),
+      body: JSON.stringify({ cardId, boardId, userId }),
     })
   }
 
   async removeCardMember(cardId: string, boardId: string, userId: string) {
     return this.request('/removeCardMember', {
       method: 'POST',
-      body: JSON.stringify({ cardId, boardId, userId, actorId: await this.getActorId() }),
+      body: JSON.stringify({ cardId, boardId, userId }),
     })
   }
 
   // Deadlines and client cards
-  async getUpcomingDeadlines(organizationId: string, userId: string, days?: number): Promise<UpcomingDeadline[]> {
-    const params = new URLSearchParams({ organizationId, userId })
+  async getUpcomingDeadlines(days?: number): Promise<UpcomingDeadline[]> {
+    const params = new URLSearchParams()
     if (days !== undefined) params.append('days', String(days))
     return this.request<UpcomingDeadline[]>(`/getUpcomingDeadlines?${params.toString()}`)
   }
 
-  async getClientCards(organizationId: string, clientId: string): Promise<ClientCard[]> {
-    const params = new URLSearchParams({ organizationId, clientId })
-    return this.request<ClientCard[]>(`/getClientCards?${params.toString()}`)
+  async getClientCards(): Promise<ClientCard[]> {
+    return this.request<ClientCard[]>('/getClientCards')
   }
 
-  async getClientWorkLog(organizationId: string, clientId: string): Promise<ClientWorkLogEntry[]> {
-    const params = new URLSearchParams({ organizationId, clientId })
-    return this.request<ClientWorkLogEntry[]>(`/getClientWorkLog?${params.toString()}`)
+  async getClientWorkLog(): Promise<ClientWorkLogEntry[]> {
+    return this.request<ClientWorkLogEntry[]>('/getClientWorkLog')
   }
 
   // Accounting (ADMIN and ACCOUNTANT only; everyone else gets 403)
   async getAccountingEntries(organizationId: string): Promise<AccountingEntriesResponse> {
-    const params = new URLSearchParams({ organizationId, actorId: await this.getActorId() })
+    const params = new URLSearchParams({ organizationId })
     return this.request<AccountingEntriesResponse>(`/getAccountingEntries?${params.toString()}`)
   }
 
   async getCardAccounting(cardId: string, boardId: string): Promise<AccountingEntriesResponse> {
-    const params = new URLSearchParams({ cardId, boardId, actorId: await this.getActorId() })
+    const params = new URLSearchParams({ cardId, boardId })
     return this.request<AccountingEntriesResponse>(`/getCardAccounting?${params.toString()}`)
   }
 
   async createAccountingEntry(organizationId: string, data: Required<Omit<AccountingEntryInput, 'note'>> & { note?: string }): Promise<AccountingEntry> {
     return this.request<AccountingEntry>('/createAccountingEntry', {
       method: 'POST',
-      body: JSON.stringify({ organizationId, actorId: await this.getActorId(), ...data }),
+      body: JSON.stringify({ organizationId, ...data }),
     })
   }
 
   async updateAccountingEntry(organizationId: string, id: string, data: AccountingEntryInput): Promise<AccountingEntry> {
     return this.request<AccountingEntry>('/updateAccountingEntry', {
       method: 'POST',
-      body: JSON.stringify({ organizationId, id, actorId: await this.getActorId(), ...data }),
+      body: JSON.stringify({ organizationId, id, ...data }),
     })
   }
 
   async deleteAccountingEntry(organizationId: string, id: string) {
     return this.request('/deleteAccountingEntry', {
       method: 'POST',
-      body: JSON.stringify({ organizationId, id, actorId: await this.getActorId() }),
+      body: JSON.stringify({ organizationId, id }),
     })
   }
 
   async getPayroll(organizationId: string): Promise<PayrollResponse> {
-    const params = new URLSearchParams({ organizationId, actorId: await this.getActorId() })
+    const params = new URLSearchParams({ organizationId })
     return this.request<PayrollResponse>(`/getPayroll?${params.toString()}`)
+  }
+
+  // Comments
+  async getComments(cardId: string, boardId: string): Promise<Comment[]> {
+    const params = new URLSearchParams({ cardId, boardId })
+    return this.request<Comment[]>(`/getComments?${params.toString()}`)
+  }
+
+  async createComment(cardId: string, boardId: string, text: string): Promise<Comment> {
+    return this.request<Comment>('/createComment', {
+      method: 'POST',
+      body: JSON.stringify({ cardId, boardId, text }),
+    })
+  }
+
+  async deleteComment(commentId: string, cardId: string, boardId: string) {
+    return this.request('/deleteComment', {
+      method: 'POST',
+      body: JSON.stringify({ commentId, cardId, boardId }),
+    })
+  }
+
+  // Activity log
+  async getActivities(limit?: number): Promise<Activity[]> {
+    const params = new URLSearchParams()
+    if (limit !== undefined) params.append('limit', String(limit))
+    return this.request<Activity[]>(`/getActivities?${params.toString()}`)
+  }
+
+  async createActivity(type: Activity['type'], message: string, metadata?: Record<string, unknown>) {
+    return this.request('/createActivity', {
+      method: 'POST',
+      body: JSON.stringify({ type, message, metadata }),
+    })
   }
 
   // Card Attachments
@@ -563,7 +523,6 @@ class ApiClient {
         cardId,
         boardId,
         attachmentId,
-        actorId: await this.getActorId()
       }),
     })
   }
@@ -575,7 +534,6 @@ class ApiClient {
         cardId,
         boardId,
         attachmentId,
-        actorId: await this.getActorId()
       }),
     })
   }
@@ -610,7 +568,6 @@ class ApiClient {
         fileName: file.name,
         fileType: file.type,
         fileData: base64Content,
-        actorId: await this.getActorId()
       }),
     })
   }
@@ -621,7 +578,3 @@ class ApiClient {
 }
 
 export const apiClient = new ApiClient()
-
-// Note: A new modular API structure is available at '@/lib/api/index'
-// You can gradually migrate to: import { apiClient } from '@/lib/api/index'
-// New structure: apiClient.boards.getBoards() instead of apiClient.getBoards()
