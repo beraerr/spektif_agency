@@ -54,16 +54,14 @@ import { AttachmentModal } from './attachment-modal'
 import { ChecklistManager } from './checklist-manager'
 import { apiClient } from '@/lib/api'
 import { cardService } from '@/lib/api/services/card.service'
-import { canEditCard, canManageAdministrative } from '@/lib/permissions'
+import { canAccessAccounting, canEditCard, canManageAdministrative } from '@/lib/permissions'
+import { CardAccountingBox } from '@/components/accounting/card-accounting-box'
 import {
   CARD_STATUSES,
-  CURRENCIES,
-  DEFAULT_CURRENCY,
   SCOPES,
   type CardStatus,
   type ChecklistItem,
   type Comment,
-  type Currency,
   type Scope
 } from '@/types/board'
 import { toast } from 'sonner'
@@ -73,7 +71,8 @@ interface CardModalProps {
   card: CardData | null
   isOpen: boolean
   onClose: () => void
-  onUpdate?: (card: CardData) => void
+  /** Saves the changed card; resolves once the change has been stored (or has failed and been reported). */
+  onUpdate?: (card: CardData) => void | Promise<void>
   /** Archives the card; must throw when it fails. */
   onArchive?: (card: CardData) => Promise<void>
   /** Deletes the card; must throw when it fails. */
@@ -119,8 +118,8 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
   const [cardDueDate, setCardDueDate] = useState<Date | undefined>(
     card?.dueDate ? new Date(card.dueDate) : undefined
   )
-  const [amount, setAmount] = useState(card?.amount !== undefined ? String(card.amount) : '')
-  const [currency, setCurrency] = useState<Currency>(card?.currency ?? DEFAULT_CURRENCY)
+  // Bumped after the scopes were saved, so the accounting box loads the entry the backend just created.
+  const [accountingReloadKey, setAccountingReloadKey] = useState(0)
   const [availableMembers, setAvailableMembers] = useState<AvailableMember[]>([])
   const [isLoadingMembers, setIsLoadingMembers] = useState(false)
   const organizationId = session?.user?.organizationId
@@ -133,8 +132,6 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
     setTitle(card?.title || '')
     setDescription(card?.description || '')
     setCardDueDate(card?.dueDate ? new Date(card.dueDate) : undefined)
-    setAmount(card?.amount !== undefined ? String(card.amount) : '')
-    setCurrency(card?.currency ?? DEFAULT_CURRENCY)
     setIsEditingTitle(false)
     setIsEditingDescription(false)
     setNewComment('')
@@ -300,30 +297,17 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
     onUpdate?.({ ...card, checklist: [...checklist, newItem] })
   }
 
-  const handleToggleScope = (scope: Scope, checked: boolean) => {
+  const handleToggleScope = async (scope: Scope, checked: boolean) => {
     const nextScopes = checked
       ? Array.from(new Set([...scopes, scope]))
       : scopes.filter(existing => existing !== scope)
-    onUpdate?.({ ...card, scopes: nextScopes })
+    await onUpdate?.({ ...card, scopes: nextScopes })
+    if (scope === 'accounting') setAccountingReloadKey(key => key + 1)
   }
 
   const handleStatusChange = (value: string) => {
     const status = value === NO_STATUS ? undefined : (value as CardStatus)
     onUpdate?.({ ...card, status })
-  }
-
-  const handleSaveAccounting = () => {
-    const trimmed = amount.trim()
-    if (trimmed === '') {
-      onUpdate?.({ ...card, amount: undefined, currency: undefined })
-      return
-    }
-    const parsed = Number(trimmed)
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      toast.error(t('amountInvalid'))
-      return
-    }
-    onUpdate?.({ ...card, amount: parsed, currency })
   }
 
   const handleArchive = async () => {
@@ -804,45 +788,16 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                 </div>
               </div>
 
-              {/* Accounting details */}
-              {hasAccountingScope && (
+              {/* Accounting: only administrators and accountants get this box (and the amounts behind it) */}
+              {hasAccountingScope && canAccessAccounting(session?.user) && boardId && (
                 <div>
                   <h3 className="font-semibold text-foreground mb-3">{t('accounting')}</h3>
-                  <div className="space-y-2">
-                    <div className="space-y-1">
-                      <Label htmlFor="card-amount" className="text-xs">{t('amount')}</Label>
-                      <Input
-                        id="card-amount"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        inputMode="decimal"
-                        value={amount}
-                        disabled={readOnly}
-                        onChange={(e) => setAmount(e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">{t('currency')}</Label>
-                      <Select
-                        value={currency}
-                        disabled={readOnly}
-                        onValueChange={(value) => setCurrency(value as Currency)}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {CURRENCIES.map((code) => (
-                            <SelectItem key={code} value={code}>{code}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <Button size="sm" className="w-full" disabled={readOnly} onClick={handleSaveAccounting}>
-                      {t('save')}
-                    </Button>
-                  </div>
+                  <CardAccountingBox
+                    cardId={card.id}
+                    boardId={boardId}
+                    reloadKey={accountingReloadKey}
+                    readOnly={readOnly}
+                  />
                 </div>
               )}
 

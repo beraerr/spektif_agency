@@ -26,7 +26,6 @@ import { ThemeSwitcher } from '@/components/theme-switcher'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { apiClient } from '@/lib/api'
 import { invalidateDeadlines } from '@/hooks/use-deadlines'
-import { DEFAULT_CURRENCY } from '@/types/board'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -222,8 +221,6 @@ export default function BoardPage() {
       listId: (card as any).listId || list.id, // Preserve listId
       scopes: card.scopes || [],
       status: card.status,
-      amount: card.amount,
-      currency: card.currency,
       memberIds: (card as any).memberIds || [],
       attachments: (card.attachments || []) as any[],
       checklist: card.checklist ?? []
@@ -301,8 +298,6 @@ export default function BoardPage() {
         checklist: updatedCard.checklist ?? [],
         scopes: updatedCard.scopes ?? [],
         status: updatedCard.status ?? null,
-        amount: updatedCard.amount ?? null,
-        currency: updatedCard.amount === undefined ? null : (updatedCard.currency ?? DEFAULT_CURRENCY),
         listId: cardListId // Preserve listId
       })
       

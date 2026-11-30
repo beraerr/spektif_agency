@@ -11,6 +11,10 @@ import { toast } from 'sonner'
 import { apiClient } from '@/lib/api'
 import { createActivity } from '@/hooks/use-activities'
 import { useTranslations } from 'next-intl'
+import { useSession } from 'next-auth/react'
+import { canAccessAccounting } from '@/lib/permissions'
+import { SalaryFields, formToSalary, type SalaryForm } from '@/components/employee/salary-fields'
+import { DEFAULT_CURRENCY } from '@/types/board'
 import { DEFAULT_EMPLOYEE_LEVEL, EMPLOYEE_LEVELS, type EmployeeLevel } from '@/types/user'
 
 interface CreateEmployeeModalProps {
@@ -48,6 +52,11 @@ export function CreateEmployeeModal({
     password: ''
   })
   const tLevel = useTranslations('employeeLevel')
+  const tSalary = useTranslations('accounting.salary')
+  const { data: session } = useSession()
+  // Salaries are only for administrators and accountants (the backend refuses everyone else).
+  const mayEditSalary = canAccessAccounting(session?.user)
+  const [salary, setSalary] = useState<SalaryForm>({ amount: '', currency: DEFAULT_CURRENCY })
   const [isLoading, setIsLoading] = useState(false)
 
   const handleInputChange = (field: keyof CreateEmployeeData, value: string) => {
@@ -71,10 +80,22 @@ export function CreateEmployeeModal({
       return
     }
 
+    let employeeSalary
+    try {
+      employeeSalary = mayEditSalary ? formToSalary(salary, false) : undefined
+    } catch (salaryError) {
+      console.error('Invalid salary:', salaryError)
+      toast.error(tSalary('invalid'))
+      return
+    }
+
     setIsLoading(true)
 
     try {
-      const result = await apiClient.createEmployee(organizationId, formData) as any
+      const result = await apiClient.createEmployee(organizationId, {
+        ...formData,
+        ...(employeeSalary ? { salary: employeeSalary } : {})
+      }) as any
       
       // Create activity log
       try {
@@ -107,6 +128,7 @@ export function CreateEmployeeModal({
         level: DEFAULT_EMPLOYEE_LEVEL,
         password: ''
       })
+      setSalary({ amount: '', currency: DEFAULT_CURRENCY })
     } catch (error: any) {
       console.error('Employee creation error:', error)
       toast.error(error?.response?.data?.message || 'Çalışan oluşturulurken bir hata oluştu')
@@ -239,6 +261,14 @@ export function CreateEmployeeModal({
               </SelectContent>
             </Select>
           </div>
+
+          {/* Monthly salary (administrators and accountants only) */}
+          {mayEditSalary && (
+            <div className="space-y-2">
+              <Label htmlFor="salary">{tSalary('label')}</Label>
+              <SalaryFields id="salary" value={salary} onChange={setSalary} className="bg-background border-input" />
+            </div>
+          )}
 
           {/* Action Buttons */}
           <div className="flex space-x-3 pt-4">

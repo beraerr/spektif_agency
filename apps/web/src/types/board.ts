@@ -56,8 +56,6 @@ export interface Card {
   checklist?: ChecklistItem[]
   scopes: Scope[]
   status?: CardStatus
-  amount?: number
-  currency?: Currency
   _count?: {
     comments: number
   }

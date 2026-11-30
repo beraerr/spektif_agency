@@ -15,12 +15,14 @@ import {
   User,
   Briefcase,
   ListTodo,
-  Folder
+  Folder,
+  Wallet
 } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
+import { canAccessAccounting } from '@/lib/permissions'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 
 interface Board {
@@ -44,6 +46,8 @@ export default function EmployeeDashboardPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
   const t = useTranslations('dashboard')
+  const tNav = useTranslations('nav')
+  const locale = useLocale()
   const [boards, setBoards] = useState<Board[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
@@ -162,6 +166,16 @@ export default function EmployeeDashboardPage() {
               <p className="text-sm text-slate-400">{user?.position || 'Calisan'}</p>
             </div>
           </div>
+          <div className="flex items-center gap-2">
+          {/* Accountants get Boards (this page) and Accounting, nothing else. */}
+          {canAccessAccounting(user) && (
+            <Link href={`/${locale}/org/${user.organizationId}/accounting`}>
+              <Button variant="ghost" className="text-slate-400 hover:text-white">
+                <Wallet className="w-4 h-4 mr-2" />
+                {tNav('accounting')}
+              </Button>
+            </Link>
+          )}
           <Button 
             variant="ghost" 
             className="text-slate-400 hover:text-white"
@@ -170,6 +184,7 @@ export default function EmployeeDashboardPage() {
             <LogOut className="w-4 h-4 mr-2" />
             Cikis Yap
           </Button>
+          </div>
         </div>
       </header>
 

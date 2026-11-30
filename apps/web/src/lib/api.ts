@@ -4,11 +4,14 @@ import type {
   UpcomingDeadline,
   ClientCard,
   ClientWorkLogEntry,
+  AccountingEntriesResponse,
   AccountingEntry,
+  AccountingEntryInput,
+  PayrollResponse,
   UpdateCardDto,
   UpdateListDto
 } from '@/types/api'
-import type { Card, EmployeeLevel } from '@/types'
+import type { Card, EmployeeLevel, Salary } from '@/types'
 import { config } from './config'
 
 class ApiClient {
@@ -107,18 +110,22 @@ class ApiClient {
     role: string
     level?: EmployeeLevel
     password?: string
+    salary?: Salary
   }) {
     return this.request('/createEmployee', {
       method: 'POST',
       body: JSON.stringify({
         organizationId,
+        actorId: await this.getActorId(),
         ...data
       }),
     })
   }
 
   async getEmployees(organizationId: string) {
-    return this.request(`/getEmployees?organizationId=${organizationId}`)
+    // The backend adds salaries to the response only for ADMIN and ACCOUNTANT.
+    const params = new URLSearchParams({ organizationId, actorId: await this.getActorId() })
+    return this.request(`/getEmployees?${params.toString()}`)
   }
 
   // Clients
@@ -182,11 +189,13 @@ class ApiClient {
     role: string
     level: EmployeeLevel
     password?: string
+    salary: Salary | null
   }>) {
     return this.request('/updateEmployee', {
       method: 'POST',
       body: JSON.stringify({
         organizationId,
+        actorId: await this.getActorId(),
         id: employeeId,
         ...data
       }),
@@ -505,10 +514,41 @@ class ApiClient {
     return this.request<ClientWorkLogEntry[]>(`/getClientWorkLog?${params.toString()}`)
   }
 
-  // Accounting card history
-  async getAccountingEntries(organizationId: string): Promise<AccountingEntry[]> {
+  // Accounting (ADMIN and ACCOUNTANT only; everyone else gets 403)
+  async getAccountingEntries(organizationId: string): Promise<AccountingEntriesResponse> {
     const params = new URLSearchParams({ organizationId, actorId: await this.getActorId() })
-    return this.request<AccountingEntry[]>(`/getAccountingEntries?${params.toString()}`)
+    return this.request<AccountingEntriesResponse>(`/getAccountingEntries?${params.toString()}`)
+  }
+
+  async getCardAccounting(cardId: string, boardId: string): Promise<AccountingEntriesResponse> {
+    const params = new URLSearchParams({ cardId, boardId, actorId: await this.getActorId() })
+    return this.request<AccountingEntriesResponse>(`/getCardAccounting?${params.toString()}`)
+  }
+
+  async createAccountingEntry(organizationId: string, data: Required<Omit<AccountingEntryInput, 'note'>> & { note?: string }): Promise<AccountingEntry> {
+    return this.request<AccountingEntry>('/createAccountingEntry', {
+      method: 'POST',
+      body: JSON.stringify({ organizationId, actorId: await this.getActorId(), ...data }),
+    })
+  }
+
+  async updateAccountingEntry(organizationId: string, id: string, data: AccountingEntryInput): Promise<AccountingEntry> {
+    return this.request<AccountingEntry>('/updateAccountingEntry', {
+      method: 'POST',
+      body: JSON.stringify({ organizationId, id, actorId: await this.getActorId(), ...data }),
+    })
+  }
+
+  async deleteAccountingEntry(organizationId: string, id: string) {
+    return this.request('/deleteAccountingEntry', {
+      method: 'POST',
+      body: JSON.stringify({ organizationId, id, actorId: await this.getActorId() }),
+    })
+  }
+
+  async getPayroll(organizationId: string): Promise<PayrollResponse> {
+    const params = new URLSearchParams({ organizationId, actorId: await this.getActorId() })
+    return this.request<PayrollResponse>(`/getPayroll?${params.toString()}`)
   }
 
   // Card Attachments

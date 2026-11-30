@@ -139,37 +139,97 @@
   },
   "accounting": {
     "title": "Księgowość",
-    "description": "Faktury i płatności",
-    "subscription": "Subskrypcja",
-    "invoices": "Faktury",
-    "payments": "Płatności",
-    "expenses": "Wydatki",
-    "salaries": "Wynagrodzenia",
-    "reports": "Raporty",
-    "monthlyReport": "Raport miesięczny",
-    "revenue": "Przychody",
-    "outstanding": "Zaległe płatności",
-    "totalExpenses": "Łączne wydatki",
-    "netProfit": "Zysk netto",
-    "payNow": "Zapłać teraz",
+    "description": "Przychody, wydatki i wynagrodzenia",
+    "back": "Powrót do panelu",
+    "loading": "Ładowanie księgowości...",
+    "loadFailed": "Nie udało się wczytać danych księgowych",
+    "forbidden": "Nie masz uprawnień do księgowości",
+    "retry": "Spróbuj ponownie",
+    "type": "Typ",
+    "income": "Przychód",
+    "expense": "Wydatek",
+    "amount": "Kwota",
+    "currency": "Waluta",
+    "date": "Data",
+    "status": "Status",
+    "pending": "Oczekuje",
     "paid": "Opłacone",
-    "pending": "Oczekujące",
-    "overdue": "Przeterminowane",
-    "cancelled": "Anulowane",
-    "cardHistory": {
-      "title": "Historia kart",
-      "description": "Wpisy utworzone z kart o zakresie księgowości",
-      "loading": "Ładowanie historii kart...",
-      "forbidden": "Nie masz uprawnień do przeglądania historii kart",
-      "loadFailed": "Nie udało się wczytać historii kart",
-      "retry": "Spróbuj ponownie",
-      "empty": "Brak wpisów księgowych",
-      "date": "Data",
-      "entryTitle": "Tytuł",
-      "amount": "Kwota",
-      "status": "Status",
-      "statusActive": "Aktywny",
-      "statusRemoved": "Usunięty"
+    "titleLabel": "Tytuł",
+    "note": "Notatka",
+    "save": "Zapisz",
+    "cancel": "Anuluj",
+    "edit": "Edytuj",
+    "delete": "Usuń",
+    "amountInvalid": "Podaj prawidłową kwotę (maks. 2 miejsca po przecinku)",
+    "period": {
+      "label": "Okres",
+      "month": "Miesiąc",
+      "year": "Rok",
+      "all": "Cały czas"
+    },
+    "kpi": {
+      "incomePaid": "Przychód (opłacony)",
+      "incomePending": "Oczekujący przychód",
+      "expenses": "Wydatki",
+      "payroll": "Wynagrodzenia",
+      "net": "Wynik netto"
+    },
+    "tables": {
+      "incomeTitle": "Przychody",
+      "expenseTitle": "Wydatki",
+      "source": "Źródło",
+      "manual": "Ręcznie",
+      "emptyIncome": "Brak przychodów w tym okresie",
+      "emptyExpense": "Brak wydatków w tym okresie",
+      "amountMissing": "Brak kwoty",
+      "removed": "Usunięto",
+      "payroll": "Lista płac",
+      "payrollSource": "Wynagrodzenia",
+      "employees": "{count, plural, one {# pracownik} few {# pracowników} many {# pracowników} other {# pracownika}}"
+    },
+    "filters": {
+      "search": "Szukaj po tytule",
+      "allTypes": "Wszystkie typy",
+      "allStatuses": "Wszystkie statusy",
+      "allSources": "Wszystkie źródła",
+      "sourceCard": "Karta",
+      "board": "Tablica",
+      "allBoards": "Wszystkie tablice",
+      "showRemoved": "Pokaż usunięte"
+    },
+    "actions": {
+      "addIncome": "Dodaj przychód",
+      "addExpense": "Dodaj wydatek"
+    },
+    "entryDialog": {
+      "addIncome": "Dodaj przychód",
+      "addExpense": "Dodaj wydatek",
+      "edit": "Edytuj wpis",
+      "invalid": "Podaj tytuł, prawidłową kwotę i datę",
+      "saveFailed": "Nie udało się zapisać wpisu"
+    },
+    "deleteDialog": {
+      "title": "Usuń wpis",
+      "description": "Usunąć „{title}”? Tej operacji nie można cofnąć."
+    },
+    "messages": {
+      "saved": "Wpis zapisany",
+      "statusFailed": "Nie udało się zmienić statusu płatności",
+      "deleted": "Wpis usunięty",
+      "deleteFailed": "Nie udało się usunąć wpisu"
+    },
+    "cardBox": {
+      "loading": "Ładowanie księgowości...",
+      "loadFailed": "Nie udało się wczytać wpisu księgowego",
+      "noEntry": "Brak wpisu księgowego dla tej karty",
+      "saved": "Księgowość zapisana",
+      "saveFailed": "Nie udało się zapisać księgowości"
+    },
+    "salary": {
+      "label": "Miesięczne wynagrodzenie",
+      "currency": "Waluta wynagrodzenia",
+      "placeholder": "Kwota",
+      "invalid": "Podaj prawidłowe miesięczne wynagrodzenie"
     }
   },
   "organization": {
@@ -299,9 +359,6 @@
     "removeMember": "Usuń członka",
     "scope": "Zakres",
     "accounting": "Księgowość",
-    "amount": "Kwota",
-    "currency": "Waluta",
-    "amountInvalid": "Wpisz prawidłową kwotę",
     "addToCard": "Dodaj do karty",
     "searchMembers": "Szukaj członków...",
     "availableMembers": "Dostępni członkowie",

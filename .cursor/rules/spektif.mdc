@@ -27,3 +27,6 @@ alwaysApply: true
 - `cd apps/web && npx tsc --noEmit` passes.
 - Report the real results of these commands. If you could not run something, say so explicitly. Never claim something works without checking it.
 - End with: list of changed files, what you verified and how, and open issues you noticed but did not fix.
+
+
+- Never use browser automation / browser tools. Verify with builds, type checks and curl/scripts against the emulators. The user tests the UI manually; list in the summary exactly what they should click through.

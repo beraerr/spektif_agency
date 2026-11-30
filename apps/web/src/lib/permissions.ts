@@ -16,6 +16,16 @@ export function canManageAdministrative(user: PermissionSubject | undefined): bo
   return role === 'admin' || user?.level === 'director'
 }
 
+/**
+ * Mirror of `assertCanAccessAccounting`: money (entries, amounts, salaries) is
+ * only for administrators and accountants. The backend enforces it; this only
+ * decides what the UI offers.
+ */
+export function canAccessAccounting(user: PermissionSubject | undefined): boolean {
+  const role = (user?.role ?? '').toLowerCase().trim()
+  return role === 'admin' || role === 'accountant'
+}
+
 /** Mirror of `assertCanEditCard`: an administrative card is read-only for everyone else. */
 export function canEditCard(user: PermissionSubject | undefined, card: { scopes?: Scope[] }): boolean {
   const role = (user?.role ?? '').toLowerCase().trim()

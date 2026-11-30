@@ -139,37 +139,97 @@
   },
   "accounting": {
     "title": "Muhasebe",
-    "description": "Faturalar ve ödemeler",
-    "subscription": "Abonelik",
-    "invoices": "Faturalar",
-    "payments": "Ödemeler",
-    "expenses": "Giderler",
-    "salaries": "Maaşlar",
-    "reports": "Raporlar",
-    "monthlyReport": "Aylık Rapor",
-    "revenue": "Gelir",
-    "outstanding": "Bekleyen Ödemeler",
-    "totalExpenses": "Toplam Giderler",
-    "netProfit": "Net Kar",
-    "payNow": "Şimdi Öde",
-    "paid": "Ödendi",
+    "description": "Gelir, gider ve maaşlar",
+    "back": "Panele dön",
+    "loading": "Muhasebe yükleniyor...",
+    "loadFailed": "Muhasebe verileri yüklenemedi",
+    "forbidden": "Muhasebeyi görüntüleme yetkiniz yok",
+    "retry": "Tekrar dene",
+    "type": "Tür",
+    "income": "Gelir",
+    "expense": "Gider",
+    "amount": "Tutar",
+    "currency": "Para birimi",
+    "date": "Tarih",
+    "status": "Durum",
     "pending": "Bekliyor",
-    "overdue": "Gecikmiş",
-    "cancelled": "İptal Edildi",
-    "cardHistory": {
-      "title": "Kart geçmişi",
-      "description": "Muhasebe kapsamlı kartlardan oluşturulan kayıtlar",
-      "loading": "Kart geçmişi yükleniyor...",
-      "forbidden": "Kart geçmişini görüntüleme yetkiniz yok",
-      "loadFailed": "Kart geçmişi yüklenemedi",
-      "retry": "Tekrar dene",
-      "empty": "Henüz muhasebe kaydı yok",
-      "date": "Tarih",
-      "entryTitle": "Başlık",
-      "amount": "Tutar",
-      "status": "Durum",
-      "statusActive": "Aktif",
-      "statusRemoved": "Kaldırıldı"
+    "paid": "Ödendi",
+    "titleLabel": "Başlık",
+    "note": "Not",
+    "save": "Kaydet",
+    "cancel": "İptal",
+    "edit": "Düzenle",
+    "delete": "Sil",
+    "amountInvalid": "Geçerli bir tutar girin (en fazla 2 ondalık)",
+    "period": {
+      "label": "Dönem",
+      "month": "Ay",
+      "year": "Yıl",
+      "all": "Tüm zamanlar"
+    },
+    "kpi": {
+      "incomePaid": "Gelir (ödenen)",
+      "incomePending": "Bekleyen gelir",
+      "expenses": "Giderler",
+      "payroll": "Maaşlar",
+      "net": "Net"
+    },
+    "tables": {
+      "incomeTitle": "Gelirler",
+      "expenseTitle": "Giderler",
+      "source": "Kaynak",
+      "manual": "Manuel",
+      "emptyIncome": "Bu dönemde gelir yok",
+      "emptyExpense": "Bu dönemde gider yok",
+      "amountMissing": "Tutar eksik",
+      "removed": "Kaldırıldı",
+      "payroll": "Maaş bordrosu",
+      "payrollSource": "Maaşlar",
+      "employees": "{count, plural, one {# çalışan} other {# çalışan}}"
+    },
+    "filters": {
+      "search": "Başlığa göre ara",
+      "allTypes": "Tüm türler",
+      "allStatuses": "Tüm durumlar",
+      "allSources": "Tüm kaynaklar",
+      "sourceCard": "Kart",
+      "board": "Pano",
+      "allBoards": "Tüm panolar",
+      "showRemoved": "Kaldırılanları göster"
+    },
+    "actions": {
+      "addIncome": "Gelir ekle",
+      "addExpense": "Gider ekle"
+    },
+    "entryDialog": {
+      "addIncome": "Gelir ekle",
+      "addExpense": "Gider ekle",
+      "edit": "Kaydı düzenle",
+      "invalid": "Başlık, geçerli bir tutar ve tarih girin",
+      "saveFailed": "Kayıt kaydedilemedi"
+    },
+    "deleteDialog": {
+      "title": "Kaydı sil",
+      "description": "\"{title}\" silinsin mi? Bu işlem geri alınamaz."
+    },
+    "messages": {
+      "saved": "Kayıt kaydedildi",
+      "statusFailed": "Ödeme durumu güncellenemedi",
+      "deleted": "Kayıt silindi",
+      "deleteFailed": "Kayıt silinemedi"
+    },
+    "cardBox": {
+      "loading": "Muhasebe yükleniyor...",
+      "loadFailed": "Muhasebe kaydı yüklenemedi",
+      "noEntry": "Bu kart için muhasebe kaydı bulunamadı",
+      "saved": "Muhasebe kaydedildi",
+      "saveFailed": "Muhasebe kaydedilemedi"
+    },
+    "salary": {
+      "label": "Aylık maaş",
+      "currency": "Maaş para birimi",
+      "placeholder": "Tutar",
+      "invalid": "Geçerli bir aylık maaş girin"
     }
   },
   "organization": {
@@ -299,9 +359,6 @@
     "removeMember": "Üyeyi kaldır",
     "scope": "Kapsam",
     "accounting": "Muhasebe",
-    "amount": "Tutar",
-    "currency": "Para birimi",
-    "amountInvalid": "Geçerli bir tutar girin",
     "addToCard": "Karta ekle",
     "searchMembers": "Üye ara...",
     "availableMembers": "Uygun üyeler",

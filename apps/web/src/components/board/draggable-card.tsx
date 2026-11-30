@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { MessageSquare, Paperclip, Clock, Users } from 'lucide-react'
 import { canEditCard } from '@/lib/permissions'
-import type { CardStatus, ChecklistItem, Currency, Scope } from '@/types/board'
+import type { CardStatus, ChecklistItem, Scope } from '@/types/board'
 
 export interface Attachment {
   id: string
@@ -28,8 +28,6 @@ export interface CardData {
   listId?: string // List ID to track which list the card belongs to
   scopes?: Scope[]
   status?: CardStatus
-  amount?: number
-  currency?: Currency
   memberIds?: string[] // User document IDs (employees and clients)
   attachments?: Attachment[] // Changed from number to array
   checklist?: ChecklistItem[]

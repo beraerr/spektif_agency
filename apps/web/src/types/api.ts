@@ -2,7 +2,7 @@
  * API request/response types and DTOs
  */
 import type { Attachment, CardStatus, ChecklistItem, Currency, Scope } from './board'
-import type { EmployeeLevel } from './user'
+import type { EmployeeLevel, Salary } from './user'
 
 // Generic API Response wrapper
 export interface ApiResponse<T> {
@@ -77,8 +77,6 @@ export interface UpdateCardDto {
   checklist?: ChecklistItem[]
   scopes?: Scope[]
   status?: CardStatus | null
-  amount?: number | null
-  currency?: Currency | null
 }
 
 export interface CreateEmployeeDto {
@@ -91,6 +89,8 @@ export interface CreateEmployeeDto {
   role: string
   level?: EmployeeLevel
   password?: string
+  // Only accepted from ADMIN and ACCOUNTANT
+  salary?: Salary
 }
 
 export interface CreateClientDto {
@@ -150,17 +150,57 @@ export interface ClientWorkLogEntry {
   attachments: ClientWorkLogAttachment[]
 }
 
-export type AccountingEntryStatus = 'active' | 'removed'
+export const ACCOUNTING_TYPES = ['income', 'expense'] as const
+export type AccountingType = typeof ACCOUNTING_TYPES[number]
 
-// Card history entry (see functions: getAccountingEntries)
+export const ACCOUNTING_STATUSES = ['pending', 'paid'] as const
+export type AccountingStatus = typeof ACCOUNTING_STATUSES[number]
+
+// Accounting entry (see functions: getAccountingEntries). A card entry without an amount is "Amount missing".
 export interface AccountingEntry {
   id: string
-  cardId: string
-  boardId: string
+  type: AccountingType
   title: string
   amount: number | null
-  currency: Currency | null
-  status: AccountingEntryStatus
+  currency: Currency
+  date: string | null
+  status: AccountingStatus
+  source: 'card' | 'manual'
+  cardId: string | null
+  boardId: string | null
+  boardTitle: string | null
+  note: string | null
   createdAt: string | null
   createdBy: string
+  updatedAt: string | null
+  removed: boolean
+}
+
+export interface AccountingEntriesResponse {
+  baseCurrency: Currency
+  entries: AccountingEntry[]
+}
+
+// Editable fields of an entry (title only for manual entries; amount null clears a card entry's amount)
+export interface AccountingEntryInput {
+  title?: string
+  type?: AccountingType
+  amount?: number | null
+  currency?: Currency
+  date?: string
+  status?: AccountingStatus
+  note?: string | null
+}
+
+export interface PayrollEmployee {
+  id: string
+  name: string
+  surname: string
+  position: string
+  salary: Salary
+}
+
+export interface PayrollResponse {
+  baseCurrency: Currency
+  employees: PayrollEmployee[]
 }

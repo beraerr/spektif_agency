@@ -14,7 +14,7 @@
 
 export type DemoScope = 'administrative' | 'accounting';
 export type DemoStatus = 'planned' | 'in_progress' | 'done';
-export type DemoCurrency = 'EUR';
+export type DemoCurrency = 'EUR' | 'TRY' | 'PLN';
 export type DemoLevel = 'director' | 'manager' | 'staff';
 export type DemoStaffRole = 'ADMIN' | 'EMPLOYEE' | 'ACCOUNTANT';
 export type WeekdayName = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun';
@@ -30,6 +30,7 @@ export interface DemoDate {
 export interface DemoOrganization {
   id: string;
   name: string;
+  baseCurrency: DemoCurrency;
 }
 
 export interface DemoStaff {
@@ -42,6 +43,8 @@ export interface DemoStaff {
   position: string;
   level?: DemoLevel;
   team?: string;
+  /** Monthly gross salary in EUR. */
+  monthlySalaryEur: number;
 }
 
 export interface DemoClient {
@@ -52,6 +55,30 @@ export interface DemoClient {
   password: string;
   brandColor: string;
   website: string;
+}
+
+/** A point in a month: `monthsAgo` 0 = the current month. */
+export interface DemoMonthDay {
+  monthsAgo: number;
+  /** 1-28, so it exists in every month. */
+  day: number;
+}
+
+export interface DemoCardEntry extends DemoMonthDay {
+  type: 'income' | 'expense';
+  amount: number;
+  currency?: DemoCurrency;
+  status: 'pending' | 'paid';
+}
+
+export interface DemoManualEntry extends DemoMonthDay {
+  id: string;
+  title: string;
+  type: 'income' | 'expense';
+  amount: number;
+  currency: DemoCurrency;
+  status: 'pending' | 'paid';
+  note?: string;
 }
 
 export interface DemoComment {
@@ -72,8 +99,8 @@ export interface DemoCard {
   memberIds: (StaffId | ClientId)[];
   scopes?: DemoScope[];
   status?: DemoStatus;
-  amount?: number;
-  currency?: DemoCurrency;
+  /** Accounting entries linked to this card (needs the 'accounting' scope). Cards without any show "Amount missing". */
+  accounting?: DemoCardEntry[];
   /** Items of the card's checklist, all unchecked. */
   checklist?: string[];
   /** One SVG mock post per caption is uploaded and attached. */
@@ -120,7 +147,7 @@ export const DEMO_PASSWORDS = {
   client: 'client123'
 } as const;
 
-export const DEMO_ORGANIZATION: DemoOrganization = { id: 'spektif', name: 'Spektif Agency' };
+export const DEMO_ORGANIZATION: DemoOrganization = { id: 'spektif', name: 'Spektif Agency', baseCurrency: 'EUR' };
 
 const at = (week: number, day: WeekdayName, time: string = DEFAULT_DUE_TIME): DemoDate => ({ week, day, time });
 
@@ -167,6 +194,7 @@ function employee(
   position: string,
   level: DemoLevel,
   team: string,
+  monthlySalaryEur: number,
   role: DemoStaffRole = 'EMPLOYEE'
 ): DemoStaff {
   return {
@@ -178,7 +206,8 @@ function employee(
     role,
     position,
     level,
-    team
+    team,
+    monthlySalaryEur
   };
 }
 
@@ -189,25 +218,26 @@ export const DEMO_ADMIN: DemoStaff = {
   email: `admin@${DEMO_EMAIL_DOMAIN}`,
   password: DEMO_PASSWORDS.admin,
   role: 'ADMIN',
-  position: 'Administrator'
+  position: 'Administrator',
+  monthlySalaryEur: 7200
 };
 
 export const DEMO_EMPLOYEES: DemoStaff[] = [
-  employee(S.elena, 'Elena', 'Novak', 'Operations Director', 'director', 'Management'),
-  employee(S.marcus, 'Marcus', 'Hale', 'Finance Director', 'director', 'Management', 'ACCOUNTANT'),
-  employee(S.sofia, 'Sofia', 'Reyes', 'Design Team Manager', 'manager', 'Creative'),
-  employee(S.daniel, 'Daniel', 'Brooks', 'Production Team Manager', 'manager', 'Production'),
-  employee(S.arjun, 'Arjun', 'Mehta', 'Software Team Manager', 'manager', 'Software'),
-  employee(S.lena, 'Lena', 'Fischer', 'Senior Graphic Designer', 'staff', 'Creative'),
-  employee(S.tom, 'Tom', 'Becker', 'Retoucher & Graphic Designer', 'staff', 'Creative'),
-  employee(S.ayla, 'Ayla', 'Demir', 'Social Media Designer', 'staff', 'Creative'),
-  employee(S.jonas, 'Jonas', 'Weber', 'Lead Videographer', 'staff', 'Production'),
-  employee(S.chris, 'Chris', 'Morgan', 'Camera Operator', 'staff', 'Production'),
-  employee(S.leo, 'Leo', 'Martins', 'Photographer', 'staff', 'Production'),
-  employee(S.nina, 'Nina', 'Kowalski', 'Video Editor', 'staff', 'Production'),
-  employee(S.emma, 'Emma', 'Clarke', 'Frontend Developer', 'staff', 'Software'),
-  employee(S.ryan, 'Ryan', 'Park', 'Full-stack Developer', 'staff', 'Software'),
-  employee(S.mila, 'Mila', 'Ivanova', 'Mobile Developer', 'staff', 'Software')
+  employee(S.elena, 'Elena', 'Novak', 'Operations Director', 'director', 'Management', 7000),
+  employee(S.marcus, 'Marcus', 'Hale', 'Finance Director', 'director', 'Management', 6500, 'ACCOUNTANT'),
+  employee(S.sofia, 'Sofia', 'Reyes', 'Design Team Manager', 'manager', 'Creative', 5200),
+  employee(S.daniel, 'Daniel', 'Brooks', 'Production Team Manager', 'manager', 'Production', 5400),
+  employee(S.arjun, 'Arjun', 'Mehta', 'Software Team Manager', 'manager', 'Software', 4800),
+  employee(S.lena, 'Lena', 'Fischer', 'Senior Graphic Designer', 'staff', 'Creative', 4000),
+  employee(S.tom, 'Tom', 'Becker', 'Retoucher & Graphic Designer', 'staff', 'Creative', 3100),
+  employee(S.ayla, 'Ayla', 'Demir', 'Social Media Designer', 'staff', 'Creative', 2900),
+  employee(S.jonas, 'Jonas', 'Weber', 'Lead Videographer', 'staff', 'Production', 4200),
+  employee(S.chris, 'Chris', 'Morgan', 'Camera Operator', 'staff', 'Production', 3000),
+  employee(S.leo, 'Leo', 'Martins', 'Photographer', 'staff', 'Production', 3200),
+  employee(S.nina, 'Nina', 'Kowalski', 'Video Editor', 'staff', 'Production', 3300),
+  employee(S.emma, 'Emma', 'Clarke', 'Frontend Developer', 'staff', 'Software', 3400),
+  employee(S.ryan, 'Ryan', 'Park', 'Full-stack Developer', 'staff', 'Software', 3600),
+  employee(S.mila, 'Mila', 'Ivanova', 'Mobile Developer', 'staff', 'Software', 3000)
 ];
 
 export const DEMO_CLIENTS: DemoClient[] = [
@@ -441,7 +471,7 @@ const creativeStudio: DemoBoard = {
   title: 'Creative Studio',
   description: 'Design, photo and video work for all clients',
   color: '#8B5CF6',
-  memberIds: [S.admin, S.elena, S.sofia, S.daniel, S.lena, S.tom, S.ayla, S.jonas, S.chris, S.leo, S.nina],
+  memberIds: [S.admin, S.elena, S.marcus, S.sofia, S.daniel, S.lena, S.tom, S.ayla, S.jonas, S.chris, S.leo, S.nina],
   lists: [
     {
       id: 'todo',
@@ -589,12 +619,19 @@ const creativeStudio: DemoBoard = {
 // Board 2 - Software Development
 // ----------------------------------------------------------------------------
 
+/** Monthly maintenance retainer: paid for the past months, pending for the current one. */
+const MONTHLY_MAINTENANCE: DemoCardEntry[] = [
+  { type: 'income', amount: 450, status: 'pending', monthsAgo: 0, day: 5 },
+  { type: 'income', amount: 450, status: 'paid', monthsAgo: 1, day: 5 },
+  { type: 'income', amount: 450, status: 'paid', monthsAgo: 2, day: 5 }
+];
+
 const softwareDevelopment: DemoBoard = {
   id: 'software-development',
   title: 'Software Development',
   description: 'Websites, apps and maintenance for clients',
   color: '#3B82F6',
-  memberIds: [S.admin, S.elena, S.arjun, S.emma, S.ryan, S.mila],
+  memberIds: [S.admin, S.elena, S.marcus, S.arjun, S.emma, S.ryan, S.mila],
   lists: [
     {
       id: 'todo',
@@ -640,6 +677,8 @@ const softwareDevelopment: DemoBoard = {
           id: 'maintenance-glow',
           title: 'Monthly maintenance - glowbeauty.example',
           description: 'Monthly maintenance of the live Glow Beauty Studio website.',
+          scopes: ['accounting'],
+          accounting: MONTHLY_MAINTENANCE,
           memberIds: [S.emma, C.glow],
           checklist: ['Updates', 'Backups', 'Uptime report'],
           comments: [{ by: S.emma, text: 'Updates and backups done, uptime report goes out on Friday.' }]
@@ -648,6 +687,8 @@ const softwareDevelopment: DemoBoard = {
           id: 'maintenance-velora',
           title: 'Monthly maintenance - veloramotors.example',
           description: 'Monthly maintenance of the live Velora Motors website: dependency updates, backups and uptime report.',
+          scopes: ['accounting'],
+          accounting: MONTHLY_MAINTENANCE,
           memberIds: [S.ryan, C.velora]
         }
       ]
@@ -661,6 +702,8 @@ const softwareDevelopment: DemoBoard = {
           id: 'done-site-mira',
           title: 'Official website - Mira Lane',
           description: 'Official artist website with tour dates, music, gallery and newsletter signup. Launched.',
+          scopes: ['accounting'],
+          accounting: [{ type: 'income', amount: 8500, status: 'paid', monthsAgo: 2, day: 14 }],
           memberIds: [S.emma, S.ryan, C.mira],
           liveUrl: 'https://miralane.example'
         },
@@ -668,6 +711,8 @@ const softwareDevelopment: DemoBoard = {
           id: 'done-site-glow',
           title: 'Booking website - Glow Beauty Studio',
           description: 'Website with online appointment booking for Glow Beauty Studio. Launched.',
+          scopes: ['accounting'],
+          accounting: [{ type: 'income', amount: 6200, status: 'paid', monthsAgo: 1, day: 14 }],
           memberIds: [S.emma, S.ryan, C.glow],
           liveUrl: 'https://glowbeauty.example'
         },
@@ -675,6 +720,8 @@ const softwareDevelopment: DemoBoard = {
           id: 'done-site-velora',
           title: 'Corporate website - Velora Motors',
           description: 'Corporate website for Velora Motors with model pages, dealer finder and press area. Launched.',
+          scopes: ['accounting'],
+          accounting: [{ type: 'income', amount: 12800, status: 'paid', monthsAgo: 0, day: 14 }],
           memberIds: [S.emma, S.ryan, S.arjun, C.velora],
           liveUrl: 'https://veloramotors.example'
         }
@@ -744,8 +791,6 @@ const management: DemoBoard = {
           due: at(0, 'Fri', '14:00'),
           memberIds: [S.admin, S.marcus, S.elena],
           scopes: ['administrative', 'accounting'],
-          amount: 18400,
-          currency: 'EUR',
           comments: [{ by: S.marcus, text: 'Open invoices are listed in the finance sheet. Two payments are overdue.' }]
         },
         {
@@ -755,8 +800,6 @@ const management: DemoBoard = {
           due: at(1, 'Tue'),
           memberIds: [S.admin, S.marcus],
           scopes: ['administrative', 'accounting'],
-          amount: 52000,
-          currency: 'EUR'
         },
         {
           id: 'meeting-client-review-velora',
@@ -790,8 +833,7 @@ const management: DemoBoard = {
           description: 'Invoice for the EV launch event shoot, including crew, equipment and post-production.',
           memberIds: [S.marcus],
           scopes: ['accounting'],
-          amount: 6500,
-          currency: 'EUR'
+          accounting: [{ type: 'income', amount: 6500, status: 'paid', monthsAgo: 0, day: 3 }]
         },
         {
           id: 'purchase-gimbal-lenses',
@@ -799,8 +841,7 @@ const management: DemoBoard = {
           description: 'New gimbal and two prime lenses for the production team, to be capitalised as equipment.',
           memberIds: [S.marcus, S.daniel],
           scopes: ['administrative', 'accounting'],
-          amount: 2350,
-          currency: 'EUR'
+          accounting: [{ type: 'expense', amount: 2350, status: 'paid', monthsAgo: 0, day: 2 }]
         },
         {
           id: 'invoice-retainers',
@@ -808,8 +849,7 @@ const management: DemoBoard = {
           description: 'Monthly retainer invoices for Bella Vista Trattoria, Glow Beauty Studio and Harbor Hotel.',
           memberIds: [S.marcus],
           scopes: ['accounting'],
-          amount: 9600,
-          currency: 'EUR'
+          accounting: [{ type: 'income', amount: 9600, status: 'pending', monthsAgo: 0, day: 25 }]
         }
       ]
     }
@@ -817,3 +857,36 @@ const management: DemoBoard = {
 };
 
 export const DEMO_BOARDS: DemoBoard[] = [creativeStudio, softwareDevelopment, management];
+
+// ----------------------------------------------------------------------------
+// Manual accounting entries (not linked to a card)
+// ----------------------------------------------------------------------------
+
+const MONTHS_OF_HISTORY = [0, 1, 2];
+
+export const DEMO_MANUAL_ENTRIES: DemoManualEntry[] = [
+  ...MONTHS_OF_HISTORY.map((monthsAgo): DemoManualEntry => ({
+    id: `office-rent-${monthsAgo}`, title: 'Office rent', type: 'expense', amount: 2400, currency: 'EUR',
+    status: 'paid', monthsAgo, day: 1
+  })),
+  ...MONTHS_OF_HISTORY.map((monthsAgo): DemoManualEntry => ({
+    id: `software-subscriptions-${monthsAgo}`, title: 'Software subscriptions', type: 'expense', amount: 380, currency: 'EUR',
+    status: 'paid', monthsAgo, day: 3
+  })),
+  {
+    id: 'istanbul-shoot-crew', title: 'Istanbul shoot crew', type: 'expense', amount: 18000, currency: 'TRY',
+    status: 'paid', monthsAgo: 1, day: 12, note: 'Local crew and transport for the Istanbul shoot.'
+  },
+  {
+    id: 'warsaw-workshop', title: 'Warsaw workshop', type: 'income', amount: 7500, currency: 'PLN',
+    status: 'paid', monthsAgo: 2, day: 18, note: 'Social media workshop for a Warsaw agency network.'
+  },
+  {
+    id: 'brand-audit-northwind', title: 'Brand audit - Northwind Fitness', type: 'income', amount: 3200, currency: 'EUR',
+    status: 'pending', monthsAgo: 0, day: 20
+  },
+  {
+    id: 'photo-licensing', title: 'Photo licensing - Harbor Hotel', type: 'income', amount: 1850, currency: 'EUR',
+    status: 'pending', monthsAgo: 1, day: 27, note: 'Invoice sent, payment overdue.'
+  }
+];

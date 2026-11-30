@@ -9,7 +9,7 @@ import { randomUUID } from "crypto";
 import { mondayOfWeek } from "./seed/dates";
 import { renderMockPost } from "./seed/mock-image";
 import { composeDescription, resolveDemoDate, resolveTitle, validateDemoData, weekStart } from "./seed/compose";
-import { DEMO_ADMIN, DEMO_BOARDS, DEMO_CLIENTS, DEMO_EMPLOYEES, DEMO_ORGANIZATION, DEMO_TIME_ZONE } from "./seed/demo-data";
+import { DEMO_ADMIN, DEMO_BOARDS, DEMO_CLIENTS, DEMO_EMPLOYEES, DEMO_MANUAL_ENTRIES, DEMO_ORGANIZATION, DEMO_TIME_ZONE, DemoMonthDay } from "./seed/demo-data";
 
 // Initialize Firebase Admin.
 // The project ID comes from the runtime: the emulator sets GCLOUD_PROJECT from
@@ -69,7 +69,8 @@ function parseDueDate(value: unknown): Timestamp | null | undefined {
 
 /** Converts a stored card into its API shape (dueDate as ISO string). */
 function serializeCard(id: string, data: FirebaseFirestore.DocumentData) {
-  const { dueDate, archivedAt, ...rest } = data;
+  // Money lives in accountingEntries only; strip it even if an old document still carries it.
+  const { dueDate, archivedAt, amount: _amount, currency: _currency, ...rest } = data;
   let isoDueDate: string | null = null;
   if (dueDate instanceof Timestamp) {
     isoDueDate = dueDate.toDate().toISOString();
@@ -303,58 +304,167 @@ function seesAdministrativeCards(actor: Actor | null): boolean {
 // ACCOUNTING ENTRIES
 // ============================================================================
 
-function accountingEntryRef(organizationId: string, cardId: string) {
-  return db.collection('organizations').doc(organizationId).collection('accountingEntries').doc(cardId);
+const ACCOUNTING_TYPES = ['income', 'expense'] as const;
+type AccountingType = typeof ACCOUNTING_TYPES[number];
+
+const ACCOUNTING_STATUSES = ['pending', 'paid'] as const;
+type AccountingStatus = typeof ACCOUNTING_STATUSES[number];
+
+function accountingEntries(organizationId: string) {
+  return db.collection('organizations').doc(organizationId).collection('accountingEntries');
+}
+
+/** Entries that belong to a card (a card may own several, e.g. a monthly retainer). */
+async function loadCardEntries(organizationId: string, cardId: string) {
+  const snapshot = await accountingEntries(organizationId).where('cardId', '==', cardId).get();
+  return snapshot.docs.filter(doc => doc.data().source === 'card');
+}
+
+/** Reads the organization's base currency (documented default: EUR). */
+async function loadBaseCurrency(organizationId: string): Promise<Currency> {
+  const organizationDoc = await db.collection('organizations').doc(organizationId).get();
+  if (!organizationDoc.exists) {
+    throw new HttpError(404, 'Organization not found');
+  }
+  const baseCurrency = organizationDoc.data()?.baseCurrency;
+  if (baseCurrency === undefined) return DEFAULT_CURRENCY;
+  if (!isOneOf(CURRENCIES, baseCurrency)) {
+    throw new Error(`Organization ${organizationId} has an invalid baseCurrency: ${String(baseCurrency)}`);
+  }
+  return baseCurrency;
 }
 
 /**
- * Keeps organizations/{orgId}/accountingEntries/{cardId} in line with the card.
- * One entry per card (the card id is the entry id), so this is idempotent.
- * Entries are never deleted: losing the scope (or the card) marks them 'removed'.
+ * Hides the accounting entries of a card from the totals (history is kept).
+ * Called when the card loses its scope, is archived or is deleted.
+ */
+async function removeCardAccountingEntries(organizationId: string, cardId: string): Promise<void> {
+  const entries = (await loadCardEntries(organizationId, cardId)).filter(doc => doc.data().removed !== true);
+  if (entries.length === 0) return;
+  const batch = db.batch();
+  entries.forEach(doc => batch.update(doc.ref, { removed: true, updatedAt: FieldValue.serverTimestamp() }));
+  await batch.commit();
+}
+
+/**
+ * Keeps the accounting entries of a card in line with the card. Money is never
+ * stored on the card: this only creates an empty entry (no amount yet) when the
+ * card gets the 'accounting' scope, keeps the title and board name current, and
+ * un-removes the entries when the scope comes back or the card is restored.
+ * Losing the scope, archiving or deleting the card marks the entries 'removed'.
  */
 async function syncAccountingEntry(
   cardId: string,
   boardId: string,
   card: FirebaseFirestore.DocumentData,
   actorId: string,
-  options: { cardDeleted?: boolean } = {}
+  options: { cardInactive?: boolean } = {}
 ): Promise<void> {
-  if (!card.organizationId) return;
-  const entryRef = accountingEntryRef(card.organizationId, cardId);
-  const wantsEntry = !options.cardDeleted && cardScopes(card).includes('accounting');
+  const organizationId: unknown = card.organizationId;
+  if (typeof organizationId !== 'string' || !organizationId) return;
 
-  await db.runTransaction(async tx => {
-    const snapshot = await tx.get(entryRef);
+  const wantsEntries = !options.cardInactive && card.archived !== true && cardScopes(card).includes('accounting');
+  if (!wantsEntries) {
+    await removeCardAccountingEntries(organizationId, cardId);
+    return;
+  }
 
-    if (wantsEntry) {
-      const data: Record<string, unknown> = {
-        cardId,
-        boardId,
-        title: card.title,
-        status: 'active',
-        amount: typeof card.amount === 'number' ? card.amount : FieldValue.delete(),
-        currency: isOneOf(CURRENCIES, card.currency) ? card.currency : FieldValue.delete(),
-        removedAt: FieldValue.delete(),
-        updatedAt: FieldValue.serverTimestamp()
-      };
-      if (!snapshot.exists) {
-        data.createdAt = FieldValue.serverTimestamp();
-        data.createdBy = actorId;
-      }
-      tx.set(entryRef, data, { merge: true });
-    } else if (snapshot.exists && snapshot.data()?.status === 'active') {
-      tx.update(entryRef, {
-        status: 'removed',
-        removedAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp()
-      });
-    }
+  const [existing, boardDoc] = await Promise.all([
+    loadCardEntries(organizationId, cardId),
+    db.collection('boards').doc(boardId).get()
+  ]);
+  const boardTitle: string = boardDoc.data()?.title ?? '';
+  const common = { title: card.title, boardId, boardTitle, removed: false, updatedAt: FieldValue.serverTimestamp() };
+
+  if (existing.length > 0) {
+    const batch = db.batch();
+    existing.forEach(doc => batch.update(doc.ref, common));
+    await batch.commit();
+    return;
+  }
+
+  await accountingEntries(organizationId).doc(cardId).set({
+    ...common,
+    source: 'card',
+    cardId,
+    type: 'income' satisfies AccountingType,
+    currency: await loadBaseCurrency(organizationId),
+    status: 'pending' satisfies AccountingStatus,
+    date: card.dueDate instanceof Timestamp ? card.dueDate : Timestamp.now(),
+    createdAt: FieldValue.serverTimestamp(),
+    createdBy: actorId
   });
 }
 
 const NON_CLIENT_ROLES = ['admin', 'employee', 'accountant'];
 /** Roles that may read the accounting history. */
 const ACCOUNTING_ROLES = ['admin', 'accountant'];
+
+/**
+ * The single place that decides who may see or change money (entries, amounts,
+ * salaries): administrators and accountants. Every accounting endpoint and
+ * every response that could carry a salary goes through it.
+ */
+function assertCanAccessAccounting(actor: Actor): void {
+  if (!ACCOUNTING_ROLES.includes(actor.role)) {
+    throw new HttpError(403, 'Accounting is only available to administrators and accountants');
+  }
+}
+
+function canAccessAccounting(actor: Actor | null, organizationId: string): boolean {
+  return actor !== null && ACCOUNTING_ROLES.includes(actor.role) && actor.organizationId === organizationId;
+}
+
+/** Accounting access plus membership of the organization whose data is requested. */
+function assertAccountingOrganization(actor: Actor, organizationId: string): void {
+  assertCanAccessAccounting(actor);
+  if (actor.organizationId !== organizationId) {
+    throw new HttpError(403, 'Resource belongs to another organization');
+  }
+}
+
+interface Salary {
+  amount: number;
+  currency: Currency;
+}
+
+/** Monthly gross salary of an employee, or null to clear it. */
+function parseSalary(value: unknown): Salary | null {
+  if (value === null) return null;
+  const candidate = value as Partial<Record<keyof Salary, unknown>> | undefined;
+  if (typeof value !== 'object' || !candidate || !isOneOf(CURRENCIES, candidate.currency)) {
+    throw new HttpError(400, `salary must be null or { amount, currency } with currency one of: ${CURRENCIES.join(', ')}`);
+  }
+  return { amount: parseAmount(candidate.amount, 'salary.amount'), currency: candidate.currency };
+}
+
+/** Positive amount with at most 2 decimals. */
+function parseAmount(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new HttpError(400, `${field} must be a number greater than 0`);
+  }
+  if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) {
+    throw new HttpError(400, `${field} must have at most 2 decimals`);
+  }
+  return Math.round(value * 100) / 100;
+}
+
+/** A stored salary in its API shape; invalid data is reported, never invented. */
+function readSalary(userId: string, value: unknown): Salary | null {
+  if (value === undefined) return null;
+  const salary = value as Partial<Record<keyof Salary, unknown>> | null;
+  if (!salary || typeof salary.amount !== 'number' || !isOneOf(CURRENCIES, salary.currency)) {
+    logger.error(`User ${userId} has an invalid salary`, { salary: value });
+    throw new Error(`User ${userId} has an invalid salary`);
+  }
+  return { amount: salary.amount, currency: salary.currency };
+}
+
+/** User data for a response: never the password, and the salary only when the caller may see money. */
+function toUserResponse(data: FirebaseFirestore.DocumentData, includeSalary: boolean) {
+  const { password: _password, salary, ...rest } = data;
+  return includeSalary && salary !== undefined ? { ...rest, salary } : rest;
+}
 
 /** Users are never returned with their password; only create endpoints hand out a one-time tempPassword. */
 function withoutPassword<T extends { password?: unknown }>(user: T): Omit<T, 'password'> {
@@ -707,12 +817,18 @@ export const createBoard = onRequest(
         return res.status(400).json({ error: 'Organization ID is required' });
       }
 
+      // Accountants work on every board like employees, so new boards stay visible to them.
+      const orgUsers = await db.collection('users').where('organizationId', '==', organizationId).get();
+      const accountantIds = orgUsers.docs
+        .filter(doc => normalizeRole(doc.data().role) === 'accountant')
+        .map(doc => doc.id);
+
       const boardData = {
         title,
         description: description || '',
         organizationId,
         color: color || '#3B82F6',
-        members: [userId],
+        members: Array.from(new Set([userId, ...accountantIds])),
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp()
       };
@@ -751,6 +867,13 @@ export const updateBoard = onRequest(
         try {
           // Delete all cards (cards are directly under board)
           const cardsSnapshot = await boardRef.collection('cards').get();
+          // Accounting history is kept: the entries of the deleted cards are only hidden.
+          for (const cardDoc of cardsSnapshot.docs) {
+            const organizationId: unknown = cardDoc.data().organizationId;
+            if (typeof organizationId === 'string' && organizationId) {
+              await removeCardAccountingEntries(organizationId, cardDoc.id);
+            }
+          }
           const cardDeletePromises = cardsSnapshot.docs.map(cardDoc => cardDoc.ref.delete());
           await Promise.all(cardDeletePromises);
           
@@ -986,7 +1109,7 @@ export const createCard = onRequest(
 
 const UPDATABLE_CARD_FIELDS = [
   'title', 'description', 'dueDate', 'listId', 'position', 'attachments',
-  'scopes', 'status', 'amount', 'currency', 'checklist'
+  'scopes', 'status', 'checklist'
 ];
 
 export const updateCard = onRequest(
@@ -1063,25 +1186,6 @@ export const updateCard = onRequest(
         }
         changes.status = updateData.status === null ? FieldValue.delete() : updateData.status;
       }
-      if (updateData.amount !== undefined) {
-        if (updateData.amount !== null
-            && (typeof updateData.amount !== 'number' || !Number.isFinite(updateData.amount) || updateData.amount < 0)) {
-          throw new HttpError(400, 'amount must be null or a non-negative number');
-        }
-        changes.amount = updateData.amount === null ? FieldValue.delete() : updateData.amount;
-      }
-      if (updateData.currency !== undefined) {
-        if (updateData.currency !== null && !isOneOf(CURRENCIES, updateData.currency)) {
-          throw new HttpError(400, `currency must be null or one of: ${CURRENCIES.join(', ')}`);
-        }
-        changes.currency = updateData.currency === null ? FieldValue.delete() : updateData.currency;
-      }
-      // An amount always carries a currency.
-      if (typeof updateData.amount === 'number' && updateData.currency === undefined
-          && !isOneOf(CURRENCIES, located.data.currency)) {
-        changes.currency = DEFAULT_CURRENCY;
-      }
-
       await located.ref.update({
         ...changes,
         updatedAt: FieldValue.serverTimestamp()
@@ -1442,6 +1546,10 @@ export const getEmployees = onRequest(
         return res.status(400).json({ error: 'Organization ID is required' });
       }
 
+      // Salaries are part of the response only for administrators and accountants.
+      const actor = await resolveOptionalActor(req);
+      const includeSalary = canAccessAccounting(actor, String(organizationId));
+
       // Get all users from organization
       const usersSnapshot = await db.collection('users')
         .where('organizationId', '==', organizationId)
@@ -1453,7 +1561,7 @@ export const getEmployees = onRequest(
           const data = doc.data();
           return {
             id: doc.id,
-            ...withoutPassword(data),
+            ...toUserResponse(data, includeSalary),
             level: isOneOf(EMPLOYEE_LEVELS, data.level) ? data.level : DEFAULT_EMPLOYEE_LEVEL
           };
         })
@@ -1477,8 +1585,7 @@ export const getEmployees = onRequest(
 
       return res.json(employees);
     } catch (error) {
-      logger.error('Get employees error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Get employees', error);
     }
   });
 });
@@ -1491,12 +1598,22 @@ export const createEmployee = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { organizationId, email, name, surname, position, phone, role, password, level } = req.body;
+      const { organizationId, email, name, surname, position, phone, role, password, level, salary } = req.body;
 
       if (!organizationId || !email || !name || !surname) {
         return res.status(400).json({ error: 'Missing required fields' });
       }
       const employeeLevel = level === undefined ? DEFAULT_EMPLOYEE_LEVEL : parseEmployeeLevel(level);
+
+      // Setting a salary is only for administrators and accountants.
+      let employeeSalary: Salary | null = null;
+      let includeSalary = false;
+      if (salary !== undefined && salary !== null) {
+        const actor = await resolveActor(req);
+        assertAccountingOrganization(actor, organizationId);
+        employeeSalary = parseSalary(salary);
+        includeSalary = true;
+      }
 
       // Generate a random password if not provided
       const generatedPassword = password || `emp${Math.random().toString(36).substring(2, 8)}`;
@@ -1511,6 +1628,7 @@ export const createEmployee = onRequest(
         role: role || 'employee',
         level: employeeLevel,
         organizationId,
+        ...(employeeSalary ? { salary: employeeSalary } : {}),
         createdAt: new Date(),
         updatedAt: new Date()
       };
@@ -1520,7 +1638,7 @@ export const createEmployee = onRequest(
       return res.json({
         id: employeeRef.id,
         tempPassword: generatedPassword, // Return password so admin can share it
-        ...withoutPassword(employeeData)
+        ...toUserResponse(employeeData, includeSalary)
       });
     } catch (error) {
       return respondWithError(res, 'Create employee', error);
@@ -1536,18 +1654,30 @@ export const updateEmployee = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { id, ...updateData } = req.body;
+      const { id, actorId: _actorId, ...updateData } = req.body;
       
       if (!id) {
         return res.status(400).json({ error: 'Employee ID is required' });
       }
 
-      const changes = { ...updateData };
+      const { salary, ...otherChanges } = updateData;
+      const changes: Record<string, unknown> = { ...otherChanges };
       if (changes.level !== undefined) {
         changes.level = parseEmployeeLevel(changes.level);
       }
 
       const employeeRef = db.collection('users').doc(id);
+      if (salary !== undefined) {
+        // Salaries are only for administrators and accountants of the employee's organization.
+        const actor = await resolveActor(req);
+        const employeeDoc = await employeeRef.get();
+        if (!employeeDoc.exists) {
+          throw new HttpError(404, 'Employee not found');
+        }
+        assertAccountingOrganization(actor, employeeDoc.data()?.organizationId);
+        const parsedSalary = parseSalary(salary);
+        changes.salary = parsedSalary === null ? FieldValue.delete() : parsedSalary;
+      }
       await employeeRef.update({
         ...changes,
         updatedAt: new Date()
@@ -1888,6 +2018,11 @@ const HOUR_MS = 60 * MINUTE_MS;
 /** Weekly work-log and report cards are created on Monday morning of their week. */
 const WEEK_CARD_CREATED_HOUR = 9;
 
+/** Noon (UTC) on the given day of the month `monthsAgo` months before the current month. */
+function monthDayToDate(thisMonday: { year: number; month: number }, entry: DemoMonthDay): Date {
+  return new Date(Date.UTC(thisMonday.year, thisMonday.month - 1 - entry.monthsAgo, entry.day, 12));
+}
+
 /** Writes the demo dataset (seed/demo-data.ts) and returns what was written. */
 async function writeDemoData() {
   const organizationId = DEMO_ORGANIZATION.id;
@@ -1907,15 +2042,17 @@ async function writeDemoData() {
   await db.collection('organizations').doc(organizationId).set({
     id: organizationId,
     name: DEMO_ORGANIZATION.name,
+    baseCurrency: DEMO_ORGANIZATION.baseCurrency,
     members: staff.map(user => user.id),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp()
   });
 
   for (const user of staff) {
-    const { level, team, ...rest } = user;
+    const { level, team, monthlySalaryEur, ...rest } = user;
     await db.collection('users').doc(user.id).set({
       ...rest,
+      salary: { amount: monthlySalaryEur, currency: DEMO_ORGANIZATION.baseCurrency },
       ...(level ? { level } : {}),
       ...(team ? { team } : {}),
       organizationId,
@@ -1980,7 +2117,6 @@ async function writeDemoData() {
         const cardRef = boardRef.collection('cards').doc(card.id);
         const scopes: Scope[] = card.scopes ?? [];
         const status: CardStatus | undefined = card.status;
-        const currency: Currency | undefined = card.currency;
 
         // Mock post images: generated here, uploaded, then attached like any other file.
         const attachments: Record<string, unknown>[] = [];
@@ -2049,14 +2185,43 @@ async function writeDemoData() {
           updatedAt: FieldValue.serverTimestamp()
         };
         if (status) cardData.status = status;
-        if (card.amount !== undefined) cardData.amount = card.amount;
-        if (currency) cardData.currency = currency;
         await cardRef.set(cardData);
         counts.cards++;
 
         if (scopes.includes('accounting')) {
+          // Same helper the card endpoints use; it creates the (still empty) entry of the card.
           await syncAccountingEntry(card.id, board.id, cardData, DEMO_ADMIN.id);
-          counts.accountingEntries++;
+          const cardEntries = card.accounting ?? [];
+          for (const [entryIndex, entry] of cardEntries.entries()) {
+            // The first entry is the one the sync created; further ones (e.g. months of a retainer) are linked copies.
+            const entryRef = entryIndex === 0
+              ? accountingEntries(organizationId).doc(card.id)
+              : accountingEntries(organizationId).doc(`${card.id}-${entryIndex + 1}`);
+            const entryData = {
+              type: entry.type,
+              amount: entry.amount,
+              currency: entry.currency ?? DEMO_ORGANIZATION.baseCurrency,
+              status: entry.status,
+              date: Timestamp.fromDate(monthDayToDate(thisMonday, entry)),
+              updatedAt: FieldValue.serverTimestamp()
+            };
+            if (entryIndex === 0) {
+              await entryRef.update(entryData);
+            } else {
+              await entryRef.set({
+                ...entryData,
+                source: 'card',
+                cardId: card.id,
+                boardId: board.id,
+                boardTitle: board.title,
+                title: cardData.title,
+                removed: false,
+                createdAt: FieldValue.serverTimestamp(),
+                createdBy: DEMO_ADMIN.id
+              });
+            }
+          }
+          counts.accountingEntries += Math.max(cardEntries.length, 1);
         }
 
         const comments = card.comments ?? [];
@@ -2080,6 +2245,20 @@ async function writeDemoData() {
         }
       }
     }
+  }
+
+  for (const entry of DEMO_MANUAL_ENTRIES) {
+    const { monthsAgo: _monthsAgo, day: _day, id, ...fields } = entry;
+    await accountingEntries(organizationId).doc(id).set({
+      ...fields,
+      date: Timestamp.fromDate(monthDayToDate(thisMonday, entry)),
+      source: 'manual',
+      removed: false,
+      createdAt: FieldValue.serverTimestamp(),
+      createdBy: DEMO_ADMIN.id,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    counts.accountingEntries++;
   }
 
   const logins = [
@@ -2170,7 +2349,7 @@ export const deleteList = onRequest(
         cardsSnapshot.docs.forEach(doc => assertCanEditCard(actor, doc.data()));
 
         for (const cardDoc of cardsSnapshot.docs) {
-          await syncAccountingEntry(cardDoc.id, list.boardId, cardDoc.data(), actor.id, { cardDeleted: true });
+          await syncAccountingEntry(cardDoc.id, list.boardId, cardDoc.data(), actor.id, { cardInactive: true });
         }
 
         // Firestore batches are limited to 500 operations.
@@ -2202,7 +2381,7 @@ export const deleteCard = onRequest(
         assertCanEditCard(actor, located.data);
 
         // Accounting history is never deleted, the entry is only marked as removed.
-        await syncAccountingEntry(located.cardId, located.boardId, located.data, actor.id, { cardDeleted: true });
+        await syncAccountingEntry(located.cardId, located.boardId, located.data, actor.id, { cardInactive: true });
         await located.ref.delete();
 
         return res.json({ success: true });
@@ -2231,6 +2410,7 @@ export const archiveCard = onRequest(
           archivedBy: actor.id,
           updatedAt: FieldValue.serverTimestamp()
         });
+        await syncAccountingEntry(located.cardId, located.boardId, located.data, actor.id, { cardInactive: true });
 
         return res.json({ success: true });
       } catch (error) {
@@ -2258,6 +2438,7 @@ export const restoreCard = onRequest(
           archivedBy: FieldValue.delete(),
           updatedAt: FieldValue.serverTimestamp()
         });
+        await syncAccountingEntry(located.cardId, located.boardId, { ...located.data, archived: false }, actor.id);
 
         return res.json({ success: true });
       } catch (error) {
@@ -2751,53 +2932,257 @@ export const getClientWorkLog = onRequest(
 });
 
 // ============================================================================
-// ACCOUNTING ENTRIES (card history)
+// ACCOUNTING ENDPOINTS (administrators and accountants only)
 // ============================================================================
 
-export const getAccountingEntries = onRequest(
-  { 
-    cors: true,
-    invoker: "public"
-  },
-  async (req: Request, res: Response) => {
-  return cors(req, res, async () => {
-    try {
-      const { organizationId } = req.query;
-      if (typeof organizationId !== 'string' || !organizationId) {
-        throw new HttpError(400, 'organizationId is required');
-      }
+/** An entry in its API shape (dates as ISO strings, missing amount as null). */
+function serializeAccountingEntry(id: string, data: FirebaseFirestore.DocumentData) {
+  if (!isOneOf(ACCOUNTING_TYPES, data.type) || !isOneOf(ACCOUNTING_STATUSES, data.status)
+      || !isOneOf(CURRENCIES, data.currency)) {
+    logger.error(`Accounting entry ${id} has invalid type, status or currency`, { data });
+    throw new Error(`Accounting entry ${id} is invalid`);
+  }
+  return {
+    id,
+    type: data.type as AccountingType,
+    title: String(data.title ?? ''),
+    amount: typeof data.amount === 'number' ? data.amount : null,
+    currency: data.currency as Currency,
+    date: toIsoString(data.date),
+    status: data.status as AccountingStatus,
+    source: data.source === 'card' ? 'card' as const : 'manual' as const,
+    cardId: typeof data.cardId === 'string' ? data.cardId : null,
+    boardId: typeof data.boardId === 'string' ? data.boardId : null,
+    boardTitle: typeof data.boardTitle === 'string' ? data.boardTitle : null,
+    note: typeof data.note === 'string' ? data.note : null,
+    createdAt: toIsoString(data.createdAt),
+    createdBy: String(data.createdBy ?? ''),
+    updatedAt: toIsoString(data.updatedAt),
+    removed: data.removed === true
+  };
+}
 
-      const actor = await resolveActor(req);
-      if (actor.organizationId !== organizationId || !ACCOUNTING_ROLES.includes(actor.role)) {
-        throw new HttpError(403, 'Accounting entries are only available to administrators and accountants');
-      }
+const MANUAL_ENTRY_FIELDS = ['title', 'type', 'amount', 'currency', 'date', 'status', 'note'];
+/** The title of a card entry follows its card. */
+const CARD_ENTRY_FIELDS = MANUAL_ENTRY_FIELDS.filter(field => field !== 'title');
+const REQUIRED_MANUAL_ENTRY_FIELDS = ['title', 'type', 'amount', 'currency', 'date', 'status'];
 
-      const entriesSnapshot = await db.collection('organizations')
-        .doc(organizationId)
-        .collection('accountingEntries')
-        .orderBy('createdAt', 'desc')
-        .get();
-
-      const entries = entriesSnapshot.docs.map(doc => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          cardId: data.cardId,
-          boardId: data.boardId,
-          title: data.title,
-          amount: typeof data.amount === 'number' ? data.amount : null,
-          currency: isOneOf(CURRENCIES, data.currency) ? data.currency : null,
-          status: data.status,
-          createdAt: toIsoString(data.createdAt),
-          createdBy: data.createdBy
-        };
-      });
-
-      return res.json(entries);
-    } catch (error) {
-      return respondWithError(res, 'Get accounting entries', error);
+/**
+ * Validates the fields of an entry and returns the Firestore changes.
+ * Manual entries need every required field on create; card entries may have no
+ * amount yet (it can be sent as null to clear it).
+ */
+function parseEntryChanges(
+  input: Record<string, unknown>,
+  source: 'manual' | 'card',
+  mode: 'create' | 'update'
+): Record<string, unknown> {
+  const allowed = source === 'manual' ? MANUAL_ENTRY_FIELDS : CARD_ENTRY_FIELDS;
+  const unknown = Object.keys(input).filter(key => !allowed.includes(key));
+  if (unknown.length > 0) {
+    throw new HttpError(400, `Unsupported accounting field(s): ${unknown.join(', ')}`);
+  }
+  if (mode === 'create') {
+    const missing = REQUIRED_MANUAL_ENTRY_FIELDS.filter(field => input[field] === undefined);
+    if (missing.length > 0) {
+      throw new HttpError(400, `Missing required field(s): ${missing.join(', ')}`);
     }
+  }
+
+  const changes: Record<string, unknown> = {};
+  if (input.title !== undefined) {
+    if (typeof input.title !== 'string' || !input.title.trim()) {
+      throw new HttpError(400, 'title must be a non-empty string');
+    }
+    changes.title = input.title.trim();
+  }
+  if (input.type !== undefined) {
+    if (!isOneOf(ACCOUNTING_TYPES, input.type)) {
+      throw new HttpError(400, `type must be one of: ${ACCOUNTING_TYPES.join(', ')}`);
+    }
+    changes.type = input.type;
+  }
+  if (input.amount !== undefined) {
+    if (input.amount === null && source === 'card') {
+      changes.amount = FieldValue.delete();
+    } else {
+      changes.amount = parseAmount(input.amount, 'amount');
+    }
+  }
+  if (input.currency !== undefined) {
+    if (!isOneOf(CURRENCIES, input.currency)) {
+      throw new HttpError(400, `currency must be one of: ${CURRENCIES.join(', ')}`);
+    }
+    changes.currency = input.currency;
+  }
+  if (input.date !== undefined) {
+    const date = parseDueDate(input.date);
+    if (!date) {
+      throw new HttpError(400, 'date must be a valid ISO date string');
+    }
+    changes.date = date;
+  }
+  if (input.status !== undefined) {
+    if (!isOneOf(ACCOUNTING_STATUSES, input.status)) {
+      throw new HttpError(400, `status must be one of: ${ACCOUNTING_STATUSES.join(', ')}`);
+    }
+    changes.status = input.status;
+  }
+  if (input.note !== undefined) {
+    const note = input.note;
+    if (note === null) {
+      changes.note = FieldValue.delete();
+    } else if (typeof note === 'string') {
+      changes.note = note.trim() === '' ? FieldValue.delete() : note.trim();
+    } else {
+      throw new HttpError(400, 'note must be a string or null');
+    }
+  }
+  return changes;
+}
+
+/** Body of an entry request without the fields that identify the call. */
+function entryFieldsOf(body: Record<string, unknown>): Record<string, unknown> {
+  const { actorId: _actorId, organizationId: _organizationId, id: _id, ...fields } = body;
+  return fields;
+}
+
+/** Loads an entry of the actor's organization (404 when it does not exist). */
+async function requireAccountingEntry(actor: Actor, organizationId: unknown, entryId: unknown) {
+  if (typeof organizationId !== 'string' || !organizationId || typeof entryId !== 'string' || !entryId) {
+    throw new HttpError(400, 'organizationId and id are required');
+  }
+  assertAccountingOrganization(actor, organizationId);
+  const ref = accountingEntries(organizationId).doc(entryId);
+  const doc = await ref.get();
+  if (!doc.exists) {
+    throw new HttpError(404, 'Accounting entry not found');
+  }
+  return { ref, data: doc.data() as FirebaseFirestore.DocumentData };
+}
+
+/** An accounting endpoint: identifies the caller and rejects everyone but administrators and accountants. */
+function accountingEndpoint(
+  context: string,
+  handler: (req: Request, res: Response, actor: Actor) => Promise<unknown>
+) {
+  return onRequest(
+    { cors: true, invoker: "public" },
+    (req: Request, res: Response) => cors(req, res, async () => {
+      try {
+        const actor = await resolveActor(req);
+        assertCanAccessAccounting(actor);
+        await handler(req, res, actor);
+      } catch (error) {
+        respondWithError(res, context, error);
+      }
+    })
+  );
+}
+
+export const getAccountingEntries = accountingEndpoint('Get accounting entries', async (req, res, actor) => {
+  const { organizationId } = req.query;
+  if (typeof organizationId !== 'string' || !organizationId) {
+    throw new HttpError(400, 'organizationId is required');
+  }
+  assertAccountingOrganization(actor, organizationId);
+
+  const [baseCurrency, snapshot] = await Promise.all([
+    loadBaseCurrency(organizationId),
+    accountingEntries(organizationId).orderBy('date', 'desc').get()
+  ]);
+  res.json({
+    baseCurrency,
+    entries: snapshot.docs.map(doc => serializeAccountingEntry(doc.id, doc.data()))
   });
+});
+
+/** The entries of one card, for the accounting box of the card modal. */
+export const getCardAccounting = accountingEndpoint('Get card accounting', async (req, res, actor) => {
+  const located = await requireCard(req.query.cardId, req.query.boardId);
+  assertAccountingOrganization(actor, located.data.organizationId);
+
+  const [baseCurrency, entries] = await Promise.all([
+    loadBaseCurrency(located.data.organizationId),
+    loadCardEntries(located.data.organizationId, located.cardId)
+  ]);
+  res.json({
+    baseCurrency,
+    entries: entries
+      .filter(doc => doc.data().removed !== true)
+      .map(doc => serializeAccountingEntry(doc.id, doc.data()))
+  });
+});
+
+export const createAccountingEntry = accountingEndpoint('Create accounting entry', async (req, res, actor) => {
+  const { organizationId } = req.body;
+  if (typeof organizationId !== 'string' || !organizationId) {
+    throw new HttpError(400, 'organizationId is required');
+  }
+  assertAccountingOrganization(actor, organizationId);
+
+  const changes = parseEntryChanges(entryFieldsOf(req.body), 'manual', 'create');
+  const ref = accountingEntries(organizationId).doc();
+  await ref.set({
+    ...changes,
+    source: 'manual',
+    removed: false,
+    createdAt: FieldValue.serverTimestamp(),
+    createdBy: actor.id,
+    updatedAt: FieldValue.serverTimestamp()
+  });
+  res.status(201).json(serializeAccountingEntry(ref.id, (await ref.get()).data() as FirebaseFirestore.DocumentData));
+});
+
+/** Manual entries are fully editable; card entries keep their title and link, everything else may change. */
+export const updateAccountingEntry = accountingEndpoint('Update accounting entry', async (req, res, actor) => {
+  const entry = await requireAccountingEntry(actor, req.body.organizationId, req.body.id);
+  if (entry.data.removed === true) {
+    throw new HttpError(409, 'Removed entries cannot be changed');
+  }
+  const source = entry.data.source === 'card' ? 'card' : 'manual';
+  const changes = parseEntryChanges(entryFieldsOf(req.body), source, 'update');
+  await entry.ref.update({ ...changes, updatedAt: FieldValue.serverTimestamp() });
+  res.json(serializeAccountingEntry(entry.ref.id, (await entry.ref.get()).data() as FirebaseFirestore.DocumentData));
+});
+
+/** Only manual entries can be deleted; card entries follow their card. */
+export const deleteAccountingEntry = accountingEndpoint('Delete accounting entry', async (req, res, actor) => {
+  const entry = await requireAccountingEntry(actor, req.body.organizationId, req.body.id);
+  if (entry.data.source === 'card') {
+    throw new HttpError(400, 'Card entries cannot be deleted; remove the accounting scope from the card instead');
+  }
+  await entry.ref.delete();
+  res.json({ success: true });
+});
+
+/** Current monthly salaries of the active employees. Payroll rows are derived from them, never stored. */
+export const getPayroll = accountingEndpoint('Get payroll', async (req, res, actor) => {
+  const { organizationId } = req.query;
+  if (typeof organizationId !== 'string' || !organizationId) {
+    throw new HttpError(400, 'organizationId is required');
+  }
+  assertAccountingOrganization(actor, organizationId);
+
+  const [baseCurrency, usersSnapshot] = await Promise.all([
+    loadBaseCurrency(organizationId),
+    db.collection('users').where('organizationId', '==', organizationId).get()
+  ]);
+  const employees = usersSnapshot.docs.flatMap(doc => {
+    const data = doc.data();
+    if (!NON_CLIENT_ROLES.includes(normalizeRole(data.role)) || data.deleted === true) return [];
+    const salary = readSalary(doc.id, data.salary);
+    if (!salary) return [];
+    return [{
+      id: doc.id,
+      name: String(data.name ?? ''),
+      surname: String(data.surname ?? ''),
+      position: String(data.position ?? ''),
+      salary
+    }];
+  });
+  employees.sort((a, b) => `${a.name} ${a.surname}`.localeCompare(`${b.name} ${b.surname}`));
+  res.json({ baseCurrency, employees });
 });
 
 // ============================================================================

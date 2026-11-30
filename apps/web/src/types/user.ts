@@ -2,6 +2,8 @@
  * User and organization-related types
  */
 
+import type { Currency } from './board'
+
 export type UserRole = 'ADMIN' | 'EMPLOYEE' | 'CLIENT' | 'ACCOUNTANT'
 export type MemberRole = 'ADMIN' | 'EDITOR' | 'VIEWER' | 'CLIENT_VIEW'
 
@@ -9,6 +11,12 @@ export type MemberRole = 'ADMIN' | 'EDITOR' | 'VIEWER' | 'CLIENT_VIEW'
 export const EMPLOYEE_LEVELS = ['director', 'manager', 'staff'] as const
 export type EmployeeLevel = typeof EMPLOYEE_LEVELS[number]
 export const DEFAULT_EMPLOYEE_LEVEL: EmployeeLevel = 'staff'
+
+// Monthly gross salary. Only present in responses for ADMIN and ACCOUNTANT.
+export interface Salary {
+  amount: number
+  currency: Currency
+}
 
 // User Entity
 export interface User {
@@ -36,6 +44,7 @@ export interface Employee {
   phone?: string
   role: UserRole
   level: EmployeeLevel
+  salary?: Salary
   organizationId: string
   createdAt?: string
   updatedAt?: string

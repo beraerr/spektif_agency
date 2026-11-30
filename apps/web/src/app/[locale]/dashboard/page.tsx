@@ -3,17 +3,20 @@
 import { useSession, signOut } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { EMPLOYEE_LEVELS, DEFAULT_EMPLOYEE_LEVEL, type EmployeeLevel } from '@/types/user'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Calendar, MessageSquare, Users, BarChart3, Home, UserCheck, Building2, LogOut, Sparkles, Folder, MoreVertical, Image, Upload, X, Loader2, Edit, Save, Trash2, Pin, PinOff } from 'lucide-react'
+import { Calendar, MessageSquare, Users, BarChart3, Home, UserCheck, Building2, LogOut, Sparkles, Folder, Wallet, MoreVertical, Image, Upload, X, Loader2, Edit, Save, Trash2, Pin, PinOff } from 'lucide-react'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { apiClient } from '@/lib/api'
 import { cache, cacheKeys } from '@/lib/cache'
 import { toast } from 'sonner'
+import { SalaryFields, formToSalary, salaryToForm, type SalaryForm } from '@/components/employee/salary-fields'
+import { DEFAULT_CURRENCY } from '@/types/board'
+import type { Salary } from '@/types/user'
 import { CreateEmployeeModal } from '@/components/employee/create-employee-modal'
 import { CreateClientModal } from '@/components/client/create-client-modal'
 import EmployeeDashboardPage from '@/app/[locale]/employee/dashboard/page'
@@ -25,6 +28,7 @@ export default function DashboardPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
   const t = useTranslations()
+  const locale = useLocale()
   const [activeView, setActiveView] = useState('home')
 
   useEffect(() => {
@@ -143,6 +147,15 @@ export default function DashboardPage() {
               >
                 <Building2 className="w-4 h-4 mr-3" />
                 Müşteriler
+              </Button>
+
+              <Button
+                variant="ghost"
+                className="w-full justify-start"
+                onClick={() => router.push(`/${locale}/org/${session.user.organizationId}/accounting`)}
+              >
+                <Wallet className="w-4 h-4 mr-3" />
+                {t('nav.accounting')}
               </Button>
             </>
           )}
@@ -1013,12 +1026,17 @@ interface Member {
   phone: string
   role: string
   level?: EmployeeLevel
+  /** Only present when the viewer is an administrator or accountant. */
+  salary?: Salary
   avatar: string
   joinDate: string
 }
 
 function MembersView({ session }: { session: any }) {
   const tLevel = useTranslations('employeeLevel')
+  const tSalary = useTranslations('accounting.salary')
+  const locale = useLocale()
+  const [salaryForm, setSalaryForm] = useState<SalaryForm>({ amount: '', currency: DEFAULT_CURRENCY })
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [members, setMembers] = useState<Member[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -1078,18 +1096,31 @@ function MembersView({ session }: { session: any }) {
       role: member.role,
       level: member.level ?? DEFAULT_EMPLOYEE_LEVEL
     })
+    setSalaryForm(salaryToForm(member.salary, DEFAULT_CURRENCY))
   }
 
   const handleSaveEdit = async (memberId: string) => {
     try {
       // Only send password if it's provided (not empty)
-      const updateData = { ...editForm }
+      const { salary: _ignoredSalary, ...updateData } = editForm
       if (!updateData.password || updateData.password.trim() === '') {
         delete updateData.password
       }
+
+      let salary: Salary | null | undefined
+      try {
+        salary = formToSalary(salaryForm, members.find(member => member.id === memberId)?.salary !== undefined)
+      } catch (salaryError) {
+        console.error('Invalid salary:', salaryError)
+        toast.error(tSalary('invalid'))
+        return
+      }
       
       // API call to update member
-      await apiClient.updateEmployee(organizationId, memberId, updateData)
+      await apiClient.updateEmployee(organizationId, memberId, {
+        ...updateData,
+        ...(salary !== undefined ? { salary } : {})
+      })
       
       // Reload members to get fresh data from backend
       await loadMembers()
@@ -1302,6 +1333,18 @@ function MembersView({ session }: { session: any }) {
                       <span className="text-sm">{tLevel(member.level ?? DEFAULT_EMPLOYEE_LEVEL)}</span>
                     )}
                   </div>
+                  {(editingMember === member.id || member.salary) && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-muted-foreground">{tSalary('label')}:</span>
+                      {editingMember === member.id ? (
+                        <SalaryFields id={`salary-${member.id}`} value={salaryForm} onChange={setSalaryForm} className="h-6 text-xs w-24" />
+                      ) : member.salary && (
+                        <span className="text-sm">
+                          {new Intl.NumberFormat(locale, { style: 'currency', currency: member.salary.currency }).format(member.salary.amount)}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">Katılım:</span>
                     <span className="text-sm">
