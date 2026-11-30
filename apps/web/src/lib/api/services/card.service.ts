@@ -59,26 +59,17 @@ export class CardService extends BaseApiService {
     })
   }
 
-  async addCardMember(cardId: string, boardId: string, memberName: string, memberEmail?: string): Promise<void> {
+  async addCardMember(cardId: string, boardId: string, userId: string): Promise<void> {
     return this.request('/addCardMember', {
       method: 'POST',
-      body: JSON.stringify({
-        cardId,
-        boardId,
-        memberName,
-        memberEmail
-      }),
+      body: JSON.stringify({ cardId, boardId, userId }),
     })
   }
 
-  async removeCardMember(cardId: string, boardId: string, memberName: string): Promise<void> {
+  async removeCardMember(cardId: string, boardId: string, userId: string): Promise<void> {
     return this.request('/removeCardMember', {
       method: 'POST',
-      body: JSON.stringify({
-        cardId,
-        boardId,
-        memberName
-      }),
+      body: JSON.stringify({ cardId, boardId, userId }),
     })
   }
 

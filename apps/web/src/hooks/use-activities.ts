@@ -14,7 +14,7 @@ export interface Activity {
   metadata?: Record<string, any>
 }
 
-export function useActivities(organizationId: string = 'spektif', maxItems: number = 10) {
+export function useActivities(organizationId: string | undefined, maxItems: number = 10) {
   const [activities, setActivities] = useState<Activity[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<Error | null>(null)

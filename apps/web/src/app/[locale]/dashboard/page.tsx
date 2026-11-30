@@ -18,7 +18,7 @@ import { CreateClientModal } from '@/components/client/create-client-modal'
 import EmployeeDashboardPage from '@/app/[locale]/employee/dashboard/page'
 import ClientDashboardPage from '@/app/[locale]/client/dashboard/page'
 import { useActivities, formatActivityTime, createActivity } from '@/hooks/use-activities'
-import { useDeadlines, formatDeadline, getDeadlineUrgency } from '@/hooks/use-deadlines'
+import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 
 export default function DashboardPage() {
   const { data: session, status } = useSession()
@@ -205,17 +205,18 @@ function HomeView({ session }: { session: any }) {
   const [stats, setStats] = useState({ projects: 0, completed: 0, pending: 0, members: 0 })
   
   // Real-time hooks
-  const { activities, loading: activitiesLoading } = useActivities('spektif', 10)
-  const { deadlines, loading: deadlinesLoading } = useDeadlines('spektif')
+  const organizationId: string | undefined = session.user?.organizationId
+  const { activities, loading: activitiesLoading } = useActivities(organizationId, 10)
 
   useEffect(() => {
     const loadStats = async () => {
+      const userId = session?.user?.id
+      if (!userId || !organizationId) return
       try {
-        const userId = (session?.user as any)?.id || 'admin'
         const [boardsData, employeesData, clientsData] = await Promise.all([
           apiClient.getBoards(userId) as Promise<any[]>,
-          apiClient.getEmployees('spektif') as Promise<any[]>,
-          apiClient.getClients('spektif') as Promise<any[]>
+          apiClient.getEmployees(organizationId) as Promise<any[]>,
+          apiClient.getClients(organizationId) as Promise<any[]>
         ])
         
         let projectCount = 0
@@ -248,7 +249,7 @@ function HomeView({ session }: { session: any }) {
     loadStats()
     const interval = setInterval(loadStats, 10000)
     return () => clearInterval(interval)
-  }, [session])
+  }, [session, organizationId])
 
   return (
     <div className="space-y-6">
@@ -353,50 +354,10 @@ function HomeView({ session }: { session: any }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>Yaklaşan Deadline'lar</CardTitle>
+            <CardTitle>{t('dashboard.upcomingDeadlines')}</CardTitle>
           </CardHeader>
           <CardContent>
-            {deadlinesLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="w-5 h-5 animate-spin" />
-              </div>
-            ) : deadlines.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                <p className="text-sm">Yaklaşan deadline yok</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {deadlines.slice(0, 5).map((deadline) => {
-                  const urgency = getDeadlineUrgency(deadline.dueDate)
-                  const bgColor = 
-                    urgency === 'red' ? 'bg-red-50 dark:bg-red-950' :
-                    urgency === 'orange' ? 'bg-orange-50 dark:bg-orange-950' :
-                    urgency === 'yellow' ? 'bg-yellow-50 dark:bg-yellow-950' :
-                    'bg-green-50 dark:bg-green-950'
-                  const textColor = 
-                    urgency === 'red' ? 'text-red-600' :
-                    urgency === 'orange' ? 'text-orange-600' :
-                    urgency === 'yellow' ? 'text-yellow-600' :
-                    'text-green-600'
-                  
-                  return (
-                    <div key={deadline.id} className={`flex items-center justify-between p-3 ${bgColor} rounded-lg`}>
-                      <div>
-                        <p className="text-sm font-medium">{deadline.title}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {deadline.projectType || 'Proje'}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className={`text-sm font-medium ${textColor}`}>
-                          {formatDeadline(deadline.dueDate)}
-                        </p>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+            <UpcomingDeadlines />
           </CardContent>
         </Card>
       </div>
@@ -405,6 +366,7 @@ function HomeView({ session }: { session: any }) {
 }
 
 function TemplatesView({ session }: { session: any }) {
+  const organizationId: string | undefined = session.user?.organizationId
   const [boards, setBoards] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [showBoardSettings, setShowBoardSettings] = useState<string | null>(null)
@@ -426,9 +388,10 @@ function TemplatesView({ session }: { session: any }) {
     const loadMembers = async () => {
       try {
         setLoadingMembers(true)
+        if (!organizationId) return
         const [employees, clients] = await Promise.all([
-          apiClient.getEmployees('spektif') as Promise<any[]>,
-          apiClient.getClients('spektif') as Promise<any[]>
+          apiClient.getEmployees(organizationId) as Promise<any[]>,
+          apiClient.getClients(organizationId) as Promise<any[]>
         ])
         
         // Combine employees and clients
@@ -580,14 +543,19 @@ function TemplatesView({ session }: { session: any }) {
     try {
       setIsCreating(true)
       const user = session as any
-      const userId = user?.user?.id || 'admin'
+      const userId = user?.user?.id
       const userName = user?.user?.name || 'Admin'
+      if (!userId || !organizationId) {
+        console.error('Cannot create board: session has no user or organization')
+        toast.error('Board oluşturulurken hata oluştu')
+        return
+      }
       
       const newBoard = await apiClient.createBoard({
         title: 'Yeni Board',
         description: 'Board açıklaması...',
         color: '#4ADE80',
-        organizationId: 'spektif', // Default organization
+        organizationId,
         userId: userId // Use actual user ID
       })
       
@@ -613,7 +581,7 @@ function TemplatesView({ session }: { session: any }) {
       // Create activity log
       try {
         await createActivity(
-          'spektif',
+          organizationId,
           'project_created',
           `<span class="font-medium">${userName}</span> yeni board oluşturdu: <span class="font-medium">Yeni Board</span>`,
           {
@@ -744,7 +712,7 @@ function TemplatesView({ session }: { session: any }) {
               <div
                 className="rounded-lg overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer transform hover:-translate-y-1 relative"
                 onClick={() => {
-                  window.location.href = `/tr/org/spektif/board/${board.id}`
+                  window.location.href = `/tr/org/${organizationId}/board/${board.id}`
                 }}
               >
                 {/* Cover Image - Large like Trello */}
@@ -1059,8 +1027,7 @@ function MembersView({ session }: { session: any }) {
   const [editingMember, setEditingMember] = useState<string | null>(null)
   const [editForm, setEditForm] = useState<Partial<Member & { password?: string }>>({})
 
-  // Use hardcoded organization ID since session doesn't have org info
-  const organizationId = 'spektif'
+  const organizationId: string = session.user?.organizationId
 
   // Load members function - ONLY employees, NOT clients
   const loadMembers = async () => {
@@ -1366,7 +1333,7 @@ function ClientsView({ session }: { session: any }) {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingClient, setEditingClient] = useState<string | null>(null)
   const [editForm, setEditForm] = useState<Partial<any>>({})
-  const organizationId = 'spektif' // Same as employees section
+  const organizationId: string = session.user?.organizationId
 
   useEffect(() => {
     loadClients()

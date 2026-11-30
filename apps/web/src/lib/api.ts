@@ -1,5 +1,6 @@
 import { getSession } from 'next-auth/react'
 import { cache, cacheKeys, cacheTTL } from './cache'
+import type { UpcomingDeadline, ClientCard } from '@/types/api'
 import { config } from './config'
 
 class ApiClient {
@@ -373,7 +374,6 @@ class ApiClient {
     dueDate: string
     listId: string
     position: number
-    members: string[]
     attachments: any[]
     labels: string[]
   }>) {
@@ -430,27 +430,30 @@ class ApiClient {
   }
 
   // Card Members
-  async addCardMember(cardId: string, boardId: string, memberName: string, memberEmail?: string) {
+  async addCardMember(cardId: string, boardId: string, userId: string) {
     return this.request('/addCardMember', {
       method: 'POST',
-      body: JSON.stringify({
-        cardId,
-        boardId,
-        memberName,
-        memberEmail
-      }),
+      body: JSON.stringify({ cardId, boardId, userId }),
     })
   }
 
-  async removeCardMember(cardId: string, boardId: string, memberName: string) {
+  async removeCardMember(cardId: string, boardId: string, userId: string) {
     return this.request('/removeCardMember', {
       method: 'POST',
-      body: JSON.stringify({
-        cardId,
-        boardId,
-        memberName
-      }),
+      body: JSON.stringify({ cardId, boardId, userId }),
     })
+  }
+
+  // Deadlines and client cards
+  async getUpcomingDeadlines(organizationId: string, userId: string, days?: number): Promise<UpcomingDeadline[]> {
+    const params = new URLSearchParams({ organizationId, userId })
+    if (days !== undefined) params.append('days', String(days))
+    return this.request<UpcomingDeadline[]>(`/getUpcomingDeadlines?${params.toString()}`)
+  }
+
+  async getClientCards(organizationId: string, clientId: string): Promise<ClientCard[]> {
+    const params = new URLSearchParams({ organizationId, clientId })
+    return this.request<ClientCard[]>(`/getClientCards?${params.toString()}`)
   }
 
   // Card Attachments

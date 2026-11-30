@@ -68,7 +68,11 @@
     "activeProjects": "Aktywne projekty",
     "completedTasks": "Ukończone zadania",
     "pendingTasks": "Oczekujące zadania",
-    "teamMembers": "Członkowie zespołu"
+    "teamMembers": "Członkowie zespołu",
+    "upcomingDeadlines": "Nadchodzące terminy",
+    "noUpcomingDeadlines": "Brak nadchodzących terminów",
+    "deadlinesError": "Nie udało się załadować terminów",
+    "noInvoices": "Brak faktur"
   },
   "boards": {
     "title": "Tablice",

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,7 @@ import { CardModal } from '@/components/board/card-modal'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { apiClient } from '@/lib/api'
+import { invalidateDeadlines } from '@/hooks/use-deadlines'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +38,8 @@ export default function BoardPage() {
   const boardId = params.boardId as string
   const locale = params.locale as string
   const t = useTranslations()
+  const searchParams = useSearchParams()
+  const requestedCardId = searchParams.get('card')
 
   // Use real API hook instead of mock data
   const { 
@@ -205,12 +208,25 @@ export default function BoardPage() {
       dueDate: card.dueDate,
       listId: (card as any).listId || list.id, // Preserve listId
       labels: (card as any).labels || [],
-      members: card.members?.map(member => 
-        typeof member === 'string' ? member : (member as any).name || (member as any).user?.name || 'Unknown'
-      ) || [],
+      memberIds: (card as any).memberIds || [],
       attachments: (card.attachments || []) as any[]
     })) || []
   })) || []
+
+  // Open the card named in ?card= (used by deadline links) once the board has loaded
+  const [openedRequestedCardId, setOpenedRequestedCardId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!requestedCardId || openedRequestedCardId === requestedCardId) return
+    for (const list of lists) {
+      const card = list.cards.find(c => c.id === requestedCardId)
+      if (card) {
+        setSelectedCard(card)
+        setIsCardModalOpen(true)
+        setOpenedRequestedCardId(requestedCardId)
+        return
+      }
+    }
+  }, [requestedCardId, openedRequestedCardId, lists])
 
   const handleListsChange = async (newLists: ListData[]) => {
     try {
@@ -257,13 +273,12 @@ export default function BoardPage() {
       // Update local state immediately for real-time UI
       setSelectedCard({ ...updatedCard, listId: cardListId })
       
-      // Update card in database (all fields including members and attachments)
+      // Update card in database (membership is changed through add/remove member endpoints)
       // This also updates the board state automatically via the hook
       await updateCard(updatedCard.id, {
         title: updatedCard.title,
         description: updatedCard.description,
         dueDate: updatedCard.dueDate,
-        members: updatedCard.members,
         attachments: updatedCard.attachments,
         listId: cardListId // Preserve listId
       })
@@ -275,10 +290,11 @@ export default function BoardPage() {
           title: updatedCard.title,
           description: updatedCard.description,
           dueDate: updatedCard.dueDate,
-          members: updatedCard.members,
           attachments: updatedCard.attachments
         }
       })
+      
+      invalidateDeadlines()
       
       // Don't call fetchBoard() here - the hook already updated the state
       // Only refresh if there's a real-time update from another user

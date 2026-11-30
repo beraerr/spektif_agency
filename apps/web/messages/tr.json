@@ -68,7 +68,11 @@
     "activeProjects": "Aktif Projeler",
     "completedTasks": "Tamamlanan Görevler",
     "pendingTasks": "Bekleyen Görevler",
-    "teamMembers": "Ekip Üyeleri"
+    "teamMembers": "Ekip Üyeleri",
+    "upcomingDeadlines": "Yaklaşan Deadline'lar",
+    "noUpcomingDeadlines": "Yaklaşan deadline yok",
+    "deadlinesError": "Deadline'lar yüklenemedi",
+    "noInvoices": "Henüz fatura yok"
   },
   "boards": {
     "title": "Boards",

@@ -2,7 +2,7 @@ import { setGlobalOptions } from "firebase-functions";
 import { onRequest } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { Request, Response } from "express";
 
@@ -27,6 +27,122 @@ setGlobalOptions({
 const cors = require('cors')({ origin: true });
 
 // ============================================================================
+// SHARED HELPERS
+// ============================================================================
+
+/** Error that carries the HTTP status the endpoint should answer with. */
+class HttpError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+/** Sends the right response for an error thrown inside an endpoint handler. */
+function respondWithError(res: Response, context: string, error: unknown) {
+  if (error instanceof HttpError) {
+    return res.status(error.status).json({ error: error.message });
+  }
+  logger.error(`${context} error:`, error);
+  return res.status(500).json({ error: 'Internal server error' });
+}
+
+/**
+ * Normalizes a due date coming from a request into a Firestore Timestamp.
+ * undefined = field not sent, null/'' = clear the due date.
+ */
+function parseDueDate(value: unknown): Timestamp | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  if (typeof value === 'string' || value instanceof Date) {
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) {
+      return Timestamp.fromDate(date);
+    }
+  }
+  throw new HttpError(400, 'dueDate must be a valid ISO date string or null');
+}
+
+/** Converts a stored card into its API shape (dueDate as ISO string). */
+function serializeCard(id: string, data: FirebaseFirestore.DocumentData) {
+  const { dueDate, ...rest } = data;
+  let isoDueDate: string | null = null;
+  if (dueDate instanceof Timestamp) {
+    isoDueDate = dueDate.toDate().toISOString();
+  } else if (dueDate !== null && dueDate !== undefined) {
+    logger.warn(`Card ${id} has a dueDate that is not a Timestamp; ignoring it`);
+  }
+  return { id, ...rest, dueDate: isoDueDate, memberIds: data.memberIds || [] };
+}
+
+/** Finds a card; uses the direct path when boardId is known, scans boards otherwise. */
+async function locateCard(cardId: string, boardId?: string) {
+  if (boardId) {
+    const cardDoc = await db.collection('boards').doc(boardId).collection('cards').doc(cardId).get();
+    return cardDoc.exists ? { ref: cardDoc.ref, boardId } : null;
+  }
+  const boardsSnapshot = await db.collection('boards').get();
+  for (const boardDoc of boardsSnapshot.docs) {
+    const cardDoc = await boardDoc.ref.collection('cards').doc(cardId).get();
+    if (cardDoc.exists) {
+      return { ref: cardDoc.ref, boardId: boardDoc.id };
+    }
+  }
+  return null;
+}
+
+const DONE_LIST_TITLES = ['tamamlandı', 'tamamlandi', 'done', 'completed', 'ukończone'];
+
+/** A list counts as "done" when flagged isDone, or when its title is a known done name. */
+function isDoneList(list: FirebaseFirestore.DocumentData | undefined): boolean {
+  if (!list) return false;
+  if (list.isDone === true) return true;
+  return DONE_LIST_TITLES.includes(String(list.title || '').trim().toLowerCase());
+}
+
+const NON_CLIENT_ROLES = ['admin', 'employee', 'accountant'];
+
+function normalizeRole(role: unknown): string {
+  return String(role || '').toLowerCase().trim();
+}
+
+/** Loads a user and verifies it belongs to the given organization. */
+async function requireOrgUser(userId: string, organizationId: string) {
+  const userDoc = await db.collection('users').doc(userId).get();
+  if (!userDoc.exists) {
+    throw new HttpError(400, 'User not found');
+  }
+  const user = userDoc.data() as FirebaseFirestore.DocumentData;
+  if (user.organizationId !== organizationId) {
+    throw new HttpError(400, 'User does not belong to this organization');
+  }
+  const result: FirebaseFirestore.DocumentData = { ...user, id: userDoc.id };
+  return result;
+}
+
+/** Resolves board and list titles for a set of cards (one read per board / list). */
+async function loadBoardAndListContext(cardDocs: FirebaseFirestore.QueryDocumentSnapshot[]) {
+  const boardIds = Array.from(new Set(cardDocs.map(doc => doc.ref.parent.parent?.id as string)));
+  const boards = new Map<string, FirebaseFirestore.DocumentData>();
+  const lists = new Map<string, FirebaseFirestore.DocumentData>();
+
+  const listRefs = Array.from(new Set(cardDocs.map(doc => `${doc.ref.parent.parent?.id}/${doc.data().listId}`)));
+  const [boardDocs, listDocs] = await Promise.all([
+    boardIds.length ? db.getAll(...boardIds.map(id => db.collection('boards').doc(id))) : Promise.resolve([]),
+    listRefs.length
+      ? db.getAll(...listRefs.map(key => {
+          const [boardId, listId] = key.split('/');
+          return db.collection('boards').doc(boardId).collection('lists').doc(listId);
+        }))
+      : Promise.resolve([])
+  ]);
+  boardDocs.forEach(doc => { if (doc.exists) boards.set(doc.id, doc.data() as FirebaseFirestore.DocumentData); });
+  listDocs.forEach(doc => {
+    if (doc.exists) lists.set(`${doc.ref.parent.parent?.id}/${doc.id}`, doc.data() as FirebaseFirestore.DocumentData);
+  });
+  return { boards, lists };
+}
+
+// ============================================================================
 // AUTHENTICATION ENDPOINTS
 // ============================================================================
 
@@ -44,24 +160,7 @@ export const login = onRequest(
         return res.status(400).json({ error: 'Email and password are required' });
       }
 
-      // Handle demo credentials
-      if (email === 'admin@spektif.com' && password === 'admin123') {
-        // Generate a simple token
-        const token = `firebase-token-${Date.now()}`;
-        
-        return res.json({
-          token,
-          user: {
-            id: 'admin',
-            email: 'admin@spektif.com',
-            name: 'Admin User',
-            role: 'ADMIN',
-            backendToken: token
-          }
-        });
-      }
-
-      // For other users, check Firestore
+      // Look the user up in Firestore
       const userDoc = await db.collection('users').where('email', '==', email).get();
       
       if (userDoc.empty) {
@@ -145,10 +244,7 @@ export const getBoard = onRequest(
           if (!cardsByListId.has(listId)) {
             cardsByListId.set(listId, []);
           }
-          cardsByListId.get(listId).push({
-            id: cardDoc.id,
-            ...cardData
-          });
+          cardsByListId.get(listId).push(serializeCard(cardDoc.id, cardData));
         });
 
         // Sort cards by position
@@ -300,10 +396,7 @@ export const getBoards = onRequest(
           if (!cardsByListId.has(listId)) {
             cardsByListId.set(listId, []);
           }
-          cardsByListId.get(listId).push({
-            id: cardDoc.id,
-            ...cardData
-          });
+          cardsByListId.get(listId).push(serializeCard(cardDoc.id, cardData));
         });
 
         // Sort cards by position
@@ -558,14 +651,20 @@ export const createCard = onRequest(
         return res.status(400).json({ error: 'Board ID, List ID, and title are required' });
       }
 
-      const now = new Date().toISOString();
+      const boardDoc = await db.collection('boards').doc(boardId).get();
+      if (!boardDoc.exists) {
+        throw new HttpError(404, 'Board not found');
+      }
+
       const cardData = {
         title,
         description: description || '',
-        dueDate: dueDate || null,
+        dueDate: parseDueDate(dueDate) ?? null,
         listId,
+        boardId,
+        organizationId: boardDoc.data()?.organizationId || '',
         position: position || 0,
-        members: [],
+        memberIds: [] as string[],
         labels: [],
         attachments: [],
         comments: [],
@@ -578,24 +677,10 @@ export const createCard = onRequest(
         .collection('cards')
         .add(cardData);
 
-      // Return with serializable timestamps
-      return res.json({
-        id: docRef.id,
-        title,
-        description: description || '',
-        dueDate: dueDate || null,
-        listId,
-        position: position || 0,
-        members: [],
-        labels: [],
-        attachments: [],
-        comments: [],
-        createdAt: now,
-        updatedAt: now
-      });
+      const created = await docRef.get();
+      return res.json(serializeCard(docRef.id, created.data() as FirebaseFirestore.DocumentData));
     } catch (error) {
-      logger.error('Create card error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Create card', error);
     }
   });
 });
@@ -608,143 +693,42 @@ export const updateCard = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { id: cardId, ...updateData } = req.body;
+      const { id: cardId, boardId: requestedBoardId, ...updateData } = req.body;
 
       if (!cardId) {
         return res.status(400).json({ error: 'Card ID is required' });
       }
 
-      // Find the card by searching all boards
-      const boardsSnapshot = await db.collection('boards').get();
-      let cardRef = null;
-      let boardId = null;
-      
-      for (const boardDoc of boardsSnapshot.docs) {
-        const cardDoc = await boardDoc.ref.collection('cards').doc(cardId).get();
-        if (cardDoc.exists) {
-          cardRef = cardDoc.ref;
-          boardId = boardDoc.id;
-          break;
-        }
-      }
-
-      if (!cardRef || !boardId) {
+      const located = await locateCard(cardId, requestedBoardId);
+      if (!located) {
         return res.status(404).json({ error: 'Card not found' });
       }
-      // Log the update data for debugging
-      logger.info('Updating card with data:', updateData);
 
-      // Get current card data to check labels
-      const currentCardData = (await cardRef.get()).data();
-      const cardLabels = updateData.labels || currentCardData?.labels || [];
-      const hasProjectLabel = cardLabels.some((label: string) => 
-        label.toLowerCase().includes('proje') || label.toLowerCase() === 'project'
-      );
+      // Membership is managed only through addCardMember / removeCardMember,
+      // and the denormalized ids are never client-writable.
+      const {
+        members: _legacyMembers,
+        memberIds: _memberIds,
+        _memberIds: _legacyMemberIds,
+        organizationId: _organizationId,
+        ...writableData
+      } = updateData;
 
-      // When members are being updated, always add them to the board
-      if (updateData.members) {
-        const newMembers = updateData.members;
-        const oldMembers = currentCardData?.members || [];
-        const memberIds = (updateData as any)._memberIds || [];
-        
-        // Find newly added members (handle both string names and objects)
-        const addedMembers = newMembers.filter((member: any, index: number) => {
-          const memberName = typeof member === 'string' ? member : member.name || '';
-          return !oldMembers.some((oldMember: any) => {
-            const oldMemberName = typeof oldMember === 'string' ? oldMember : oldMember.name || '';
-            return oldMemberName === memberName;
-          });
-        });
-        
-        if (addedMembers.length > 0) {
-          // Get board data
-          const boardDoc = await db.collection('boards').doc(boardId).get();
-          const boardData = boardDoc.data();
-          
-          // For each newly added member, find their user ID and add board to their assigned boards
-          for (let i = 0; i < addedMembers.length; i++) {
-            const member = addedMembers[i];
-            const memberName = typeof member === 'string' ? member : member.name || '';
-            if (!memberName) continue;
-            
-            let userId: string | null = null;
-            
-            // First, try to use member ID if provided
-            if (memberIds[i]) {
-              userId = memberIds[i];
-            } else {
-              // Fallback: Find user by name (could be "John Doe" format)
-              const nameParts = memberName.split(' ');
-              const firstName = nameParts[0];
-              const lastName = nameParts.slice(1).join(' ');
-              
-              // Search for user by name
-              const usersSnapshot = await db.collection('users')
-                .where('name', '==', firstName)
-                .get();
-              
-              for (const userDoc of usersSnapshot.docs) {
-                const userData = userDoc.data();
-                if ((lastName && userData.surname === lastName) || (!lastName && !userData.surname)) {
-                  userId = userDoc.id;
-                  break;
-                }
-              }
-            }
-            
-            if (userId) {
-              // Add board to user's assignedBoards if not already there
-              const userDoc = await db.collection('users').doc(userId).get();
-              if (userDoc.exists) {
-                const userData = userDoc.data();
-                const userBoards = userData?.assignedBoards || [];
-                if (!userBoards.includes(boardId)) {
-                  await db.collection('users').doc(userId).update({
-                    assignedBoards: [...userBoards, boardId],
-                    updatedAt: FieldValue.serverTimestamp()
-                  });
-                  logger.info(`Added board ${boardId} to user ${userId} assignedBoards (${memberName})`);
-                }
-              }
-              
-              // Also add user to board's members if not already there
-              const boardMembers = boardData?.members || [];
-              if (!boardMembers.includes(userId)) {
-                await db.collection('boards').doc(boardId).update({
-                  members: [...boardMembers, userId],
-                  updatedAt: FieldValue.serverTimestamp()
-                });
-                logger.info(`Added user ${userId} to board ${boardId} members`);
-              }
-            } else {
-              logger.warn(`Could not find user for member: ${memberName}`);
-            }
-          }
-        }
+      const dueDate = parseDueDate(writableData.dueDate);
+      const changes: Record<string, unknown> = { ...writableData };
+      if (dueDate !== undefined) {
+        changes.dueDate = dueDate;
       }
 
-      await cardRef.update({
-        ...updateData,
+      await located.ref.update({
+        ...changes,
         updatedAt: FieldValue.serverTimestamp()
       });
 
-      const updatedDoc = await cardRef.get();
-      const updatedData = updatedDoc.data();
-
-      // Log the updated data for debugging
-      logger.info('Card updated successfully:', {
-        id: updatedDoc.id,
-        members: updatedData?.members,
-        attachments: updatedData?.attachments
-      });
-
-      return res.json({
-        id: updatedDoc.id,
-        ...updatedData
-      });
+      const updatedDoc = await located.ref.get();
+      return res.json(serializeCard(updatedDoc.id, updatedDoc.data() as FirebaseFirestore.DocumentData));
     } catch (error) {
-      logger.error('Update card error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Update card', error);
     }
   });
 });
@@ -841,10 +825,7 @@ export const getCards = onRequest(
           .collection('cards')
           .get();
 
-        const cards = cardsSnapshot.docs.map((doc: any) => ({
-          id: doc.id,
-          ...doc.data()
-        }));
+        const cards = cardsSnapshot.docs.map((doc) => serializeCard(doc.id, doc.data()));
 
         return res.json(cards);
       } else if (listId) {
@@ -1513,6 +1494,7 @@ export const seedDatabase = onRequest(
         id: 'admin',
         email: 'admin@spektif.com',
         name: 'Admin User',
+        password: 'admin123',
         role: 'ADMIN',
         organizationId: 'spektif',
         createdAt: FieldValue.serverTimestamp(),
@@ -1576,81 +1558,69 @@ export const seedDatabase = onRequest(
       }
       console.log('Sample boards created');
 
-      // Create sample lists
-      const lists = [
-        {
-          id: 'list-1',
-          title: 'Yapılacaklar',
-          position: 0,
-          boardId: 'sample-board-1',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        {
-          id: 'list-2',
-          title: 'Devam Eden',
-          position: 1,
-          boardId: 'sample-board-1',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        {
-          id: 'list-3',
-          title: 'Tamamlandı',
-          position: 2,
-          boardId: 'sample-board-1',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        }
+      // Create sample lists for every board (the last one is the "done" list)
+      const listTemplates = [
+        { key: 'todo', title: 'Yapılacaklar', isDone: false },
+        { key: 'doing', title: 'Devam Eden', isDone: false },
+        { key: 'done', title: 'Tamamlandı', isDone: true }
       ];
-
-      for (const list of lists) {
-        await db.collection('boards').doc('sample-board-1').collection('lists').doc(list.id).set(list);
+      let listCount = 0;
+      for (const board of boards) {
+        for (let position = 0; position < listTemplates.length; position++) {
+          const template = listTemplates[position];
+          await db.collection('boards').doc(board.id).collection('lists').doc(`${board.id}-${template.key}`).set({
+            title: template.title,
+            position,
+            boardId: board.id,
+            isDone: template.isDone,
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp()
+          });
+          listCount++;
+        }
       }
       console.log('✅ Sample lists created');
 
-      // Create sample cards
+      // Create sample cards. memberIds are user document IDs (employees and clients).
+      // Due dates are spread over the past and next 3 weeks.
+      const daysFromNow = (days: number) => Timestamp.fromMillis(Date.now() + days * DAY_MS);
       const cards = [
-        {
-          id: 'card-1',
-          title: 'Web sitesi tasarımı',
-          description: 'Ana sayfa ve iç sayfaların tasarımı',
-          listId: 'list-1',
-          boardId: 'sample-board-1',
-          position: 0,
-          members: ['admin'],
-          dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        {
-          id: 'card-2',
-          title: 'Veritabanı kurulumu',
-          description: 'Firebase Firestore veritabanı yapılandırması',
-          listId: 'list-2',
-          boardId: 'sample-board-1',
-          position: 0,
-          members: ['admin'],
-          dueDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        {
-          id: 'card-3',
-          title: 'Test ve deploy',
-          description: 'Uygulamanın test edilmesi ve production\'a deploy edilmesi',
-          listId: 'list-3',
-          boardId: 'sample-board-1',
-          position: 0,
-          members: ['admin'],
-          dueDate: new Date().toISOString(),
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        }
+        // Board 1 - Proje Yonetimi (employees: emp-1, emp-2; client: client-1)
+        { board: 'sample-board-1', list: 'todo', title: 'Web sitesi tasarımı', description: 'Ana sayfa ve iç sayfaların tasarımı', due: 7, memberIds: ['emp-1', 'client-1'] },
+        { board: 'sample-board-1', list: 'doing', title: 'Veritabanı kurulumu', description: 'Firebase Firestore veritabanı yapılandırması', due: 3, memberIds: ['emp-1'] },
+        { board: 'sample-board-1', list: 'done', title: 'Test ve deploy', description: 'Uygulamanın test edilmesi ve production\'a deploy edilmesi', due: -2, memberIds: ['emp-2'] },
+        { board: 'sample-board-1', list: 'todo', title: 'İçerik planı', description: 'Sayfa içeriklerinin hazırlanması', due: -5, memberIds: ['emp-2', 'client-1'] },
+        { board: 'sample-board-1', list: 'doing', title: 'Müşteri sunumu', description: 'Tasarım sunumunun hazırlanması', due: 14, memberIds: ['client-1'] },
+        // Board 2 - Mobil Uygulama (employees: emp-1; client: client-2)
+        { board: 'sample-board-2', list: 'todo', title: 'Uygulama prototipi', description: 'Ana ekranların etkileşimli prototipi', due: 10, memberIds: ['emp-1', 'client-2'] },
+        { board: 'sample-board-2', list: 'doing', title: 'API entegrasyonu', description: 'Mobil uygulamanın backend ile bağlanması', due: 1, memberIds: ['emp-1'] },
+        { board: 'sample-board-2', list: 'todo', title: 'Mağaza hazırlığı', description: 'App Store ve Play Store kayıtları', due: 20, memberIds: [] },
+        { board: 'sample-board-2', list: 'done', title: 'Kullanıcı testleri', description: 'İlk kullanıcı test oturumları', due: -10, memberIds: ['emp-1', 'client-2'] },
+        // Board 3 - Tasarim Projesi (employees: emp-2; client: client-3). emp-1 is NOT on this board.
+        { board: 'sample-board-3', list: 'todo', title: 'Logo taslakları', description: 'Üç farklı logo yönü', due: 5, memberIds: ['emp-2', 'client-3'] },
+        { board: 'sample-board-3', list: 'doing', title: 'Marka rehberi', description: 'Renk, tipografi ve kullanım kuralları', due: -3, memberIds: ['emp-2'] },
+        { board: 'sample-board-3', list: 'done', title: 'Renk paleti', description: 'Onaylanan renk paleti', due: -14, memberIds: ['client-3'] },
+        { board: 'sample-board-3', list: 'todo', title: 'Kartvizit tasarımı', description: 'Basıma hazır kartvizit dosyaları', due: 18, memberIds: [] }
       ];
 
+      let position = 0;
       for (const card of cards) {
-        await db.collection('boards').doc('sample-board-1').collection('cards').doc(card.id).set(card);
+        const board = boards.find(b => b.id === card.board);
+        await db.collection('boards').doc(card.board).collection('cards').add({
+          title: card.title,
+          description: card.description,
+          listId: `${card.board}-${card.list}`,
+          boardId: card.board,
+          organizationId: board?.organizationId,
+          position: position++,
+          memberIds: card.memberIds,
+          dueDate: daysFromNow(card.due),
+          labels: [],
+          attachments: [],
+          comments: [],
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp()
+        });
       }
       console.log('✅ Sample cards created');
 
@@ -1750,11 +1720,11 @@ export const seedDatabase = onRequest(
         success: true,
         message: 'Database seeded successfully!',
         data: {
-          users: 3, // admin + 2 employees
+          users: 6, // admin + 2 employees + 3 clients
           organizations: 1,
-          boards: 1,
-          lists: 3,
-          cards: 3,
+          boards: boards.length,
+          lists: listCount,
+          cards: cards.length,
           clients: 3
         }
       });
@@ -1861,38 +1831,30 @@ export const moveCard = onRequest(
   async (req: Request, res: Response) => {
     return cors(req, res, async () => {
       try {
-        const { id: cardId, listId, position, boardId } = req.body;
+        const { id: cardId, listId, position, boardId: requestedBoardId } = req.body;
 
         if (!cardId || !listId || position === undefined) {
           return res.status(400).json({ error: 'Card ID, List ID, and position are required' });
         }
 
-        // Find the card by searching all boards
-        const boardsSnapshot = await db.collection('boards').get();
-        let cardRef = null;
-        
-        for (const boardDoc of boardsSnapshot.docs) {
-          const cardDoc = await boardDoc.ref.collection('cards').doc(cardId).get();
-          if (cardDoc.exists) {
-            cardRef = cardDoc.ref;
-            break;
-          }
-        }
-
-        if (!cardRef) {
+        const located = await locateCard(cardId, requestedBoardId);
+        if (!located) {
           return res.status(404).json({ error: 'Card not found' });
         }
 
-        await cardRef.update({
+        const boardDoc = await db.collection('boards').doc(located.boardId).get();
+
+        await located.ref.update({
           listId,
           position,
+          boardId: located.boardId,
+          organizationId: boardDoc.data()?.organizationId || '',
           updatedAt: FieldValue.serverTimestamp()
         });
 
         return res.json({ success: true });
       } catch (error) {
-        console.error('Move card error:', error);
-        return res.status(500).json({ error: 'Internal server error' });
+        return respondWithError(res, 'Move card', error);
       }
     });
   }
@@ -1987,10 +1949,10 @@ export const getCalendarEvents = onRequest(
           id: doc.id,
           title: data.title,
           description: data.description,
-          dueDate: data.dueDate,
+          dueDate: serializeCard(doc.id, data).dueDate,
           listId: data.listId,
           boardId: boardId,
-          members: data.members || [],
+          memberIds: data.memberIds || [],
           priority: data.priority || 'medium'
         };
       });
@@ -2007,6 +1969,31 @@ export const getCalendarEvents = onRequest(
 // CARD MEMBER MANAGEMENT ENDPOINTS
 // ============================================================================
 
+/**
+ * Shared validation for add/remove member: card is looked up directly under the
+ * board, and the user must exist in the same organization as the board.
+ */
+async function loadCardMembershipContext(boardId: unknown, cardId: unknown, userId: unknown) {
+  if (typeof boardId !== 'string' || typeof cardId !== 'string' || typeof userId !== 'string'
+      || !boardId || !cardId || !userId) {
+    throw new HttpError(400, 'boardId, cardId and userId are required');
+  }
+
+  const boardRef = db.collection('boards').doc(boardId);
+  const cardRef = boardRef.collection('cards').doc(cardId);
+  const [boardDoc, cardDoc] = await Promise.all([boardRef.get(), cardRef.get()]);
+
+  if (!boardDoc.exists) {
+    throw new HttpError(404, 'Board not found');
+  }
+  if (!cardDoc.exists) {
+    throw new HttpError(404, 'Card not found');
+  }
+
+  const user = await requireOrgUser(userId, boardDoc.data()?.organizationId);
+  return { boardRef, cardRef, user };
+}
+
 export const addCardMember = onRequest(
   { 
     cors: true,
@@ -2015,62 +2002,26 @@ export const addCardMember = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { cardId, boardId, memberName, memberEmail } = req.body;
-
-      if (!cardId || !boardId || !memberName) {
-        return res.status(400).json({ error: 'Card ID, Board ID, and member name are required' });
-      }
-
-      // Find the card
-      const boardsSnapshot = await db.collection('boards').get();
-      let cardRef = null;
-      
-      for (const boardDoc of boardsSnapshot.docs) {
-        const cardDoc = await boardDoc.ref.collection('cards').doc(cardId).get();
-        if (cardDoc.exists) {
-          cardRef = cardDoc.ref;
-          break;
-        }
-      }
-
-      if (!cardRef) {
-        return res.status(404).json({ error: 'Card not found' });
-      }
-
-      const cardData = (await cardRef.get()).data();
-      const currentMembers = cardData?.members || [];
-      
-      // Check if member already exists
-      const memberExists = currentMembers.some((member: any) => 
-        member.name === memberName || member.email === memberEmail
-      );
-
-      if (memberExists) {
-        return res.status(400).json({ error: 'Member already exists on this card' });
-      }
-
-      // Add new member
-      const newMember = {
-        name: memberName,
-        email: memberEmail || '',
-        addedAt: FieldValue.serverTimestamp()
-      };
-
-      const updatedMembers = [...currentMembers, newMember];
+      const { boardId, cardId, userId } = req.body;
+      const { boardRef, cardRef, user } = await loadCardMembershipContext(boardId, cardId, userId);
 
       await cardRef.update({
-        members: updatedMembers,
+        memberIds: FieldValue.arrayUnion(userId),
         updatedAt: FieldValue.serverTimestamp()
       });
 
-      return res.json({ 
-        success: true, 
-        member: newMember,
-        totalMembers: updatedMembers.length
-      });
+      // Employees get access to the board; clients only see the cards they are on.
+      if (NON_CLIENT_ROLES.includes(normalizeRole(user.role))) {
+        await boardRef.update({
+          members: FieldValue.arrayUnion(userId),
+          updatedAt: FieldValue.serverTimestamp()
+        });
+      }
+
+      const updated = await cardRef.get();
+      return res.json({ success: true, memberIds: updated.data()?.memberIds || [] });
     } catch (error) {
-      logger.error('Add card member error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Add card member', error);
     }
   });
 });
@@ -2083,46 +2034,142 @@ export const removeCardMember = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { cardId, boardId, memberName } = req.body;
+      const { boardId, cardId, userId } = req.body;
+      const { cardRef } = await loadCardMembershipContext(boardId, cardId, userId);
 
-      if (!cardId || !boardId || !memberName) {
-        return res.status(400).json({ error: 'Card ID, Board ID, and member name are required' });
-      }
-
-      // Find the card
-      const boardsSnapshot = await db.collection('boards').get();
-      let cardRef = null;
-      
-      for (const boardDoc of boardsSnapshot.docs) {
-        const cardDoc = await boardDoc.ref.collection('cards').doc(cardId).get();
-        if (cardDoc.exists) {
-          cardRef = cardDoc.ref;
-          break;
-        }
-      }
-
-      if (!cardRef) {
-        return res.status(404).json({ error: 'Card not found' });
-      }
-
-      const cardData = (await cardRef.get()).data();
-      const currentMembers = cardData?.members || [];
-      
-      // Remove member
-      const updatedMembers = currentMembers.filter((member: any) => member.name !== memberName);
-
+      // Board access is intentionally kept when someone is removed from a card.
       await cardRef.update({
-        members: updatedMembers,
+        memberIds: FieldValue.arrayRemove(userId),
         updatedAt: FieldValue.serverTimestamp()
       });
 
-      return res.json({ 
-        success: true, 
-        totalMembers: updatedMembers.length
-      });
+      const updated = await cardRef.get();
+      return res.json({ success: true, memberIds: updated.data()?.memberIds || [] });
     } catch (error) {
-      logger.error('Remove card member error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Remove card member', error);
+    }
+  });
+});
+
+// ============================================================================
+// DEADLINES AND CLIENT CARDS
+// ============================================================================
+
+const DEFAULT_DEADLINE_DAYS = 14;
+const MAX_DEADLINE_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const getUpcomingDeadlines = onRequest(
+  { 
+    cors: true,
+    invoker: "public"
+  },
+  async (req: Request, res: Response) => {
+  return cors(req, res, async () => {
+    try {
+      const { organizationId, userId } = req.query;
+      if (typeof organizationId !== 'string' || typeof userId !== 'string' || !organizationId || !userId) {
+        throw new HttpError(400, 'organizationId and userId are required');
+      }
+
+      let days = DEFAULT_DEADLINE_DAYS;
+      if (req.query.days !== undefined) {
+        days = Number(req.query.days);
+        if (!Number.isInteger(days) || days < 1 || days > MAX_DEADLINE_DAYS) {
+          throw new HttpError(400, `days must be an integer between 1 and ${MAX_DEADLINE_DAYS}`);
+        }
+      }
+
+      const user = await requireOrgUser(userId, organizationId);
+      const role = normalizeRole(user.role);
+      if (!NON_CLIENT_ROLES.includes(role)) {
+        throw new HttpError(403, 'Deadlines are only available to staff users');
+      }
+
+      const now = Date.now();
+      const windowEnd = Timestamp.fromMillis(now + days * DAY_MS);
+
+      // Everything due up to the end of the window (this includes overdue cards).
+      const cardsSnapshot = await db.collectionGroup('cards')
+        .where('organizationId', '==', organizationId)
+        .where('dueDate', '<=', windowEnd)
+        .get();
+
+      const { boards, lists } = await loadBoardAndListContext(cardsSnapshot.docs);
+
+      const deadlines = cardsSnapshot.docs.flatMap(doc => {
+        const data = doc.data();
+        const boardId = doc.ref.parent.parent?.id as string;
+        const list = lists.get(`${boardId}/${data.listId}`);
+        const dueDate = (data.dueDate as Timestamp).toDate();
+        const overdue = dueDate.getTime() < now;
+
+        if (overdue && isDoneList(list)) return [];
+        if (role !== 'admin' && !(data.memberIds || []).includes(userId)) return [];
+
+        return [{
+          cardId: doc.id,
+          title: data.title,
+          boardId,
+          boardTitle: boards.get(boardId)?.title || '',
+          listTitle: list?.title || '',
+          dueDate: dueDate.toISOString(),
+          memberIds: data.memberIds || [],
+          overdue
+        }];
+      });
+
+      deadlines.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+      return res.json(deadlines);
+    } catch (error) {
+      return respondWithError(res, 'Get upcoming deadlines', error);
+    }
+  });
+});
+
+export const getClientCards = onRequest(
+  { 
+    cors: true,
+    invoker: "public"
+  },
+  async (req: Request, res: Response) => {
+  return cors(req, res, async () => {
+    try {
+      const { organizationId, clientId } = req.query;
+      if (typeof organizationId !== 'string' || typeof clientId !== 'string' || !organizationId || !clientId) {
+        throw new HttpError(400, 'organizationId and clientId are required');
+      }
+
+      const client = await requireOrgUser(clientId, organizationId);
+      if (normalizeRole(client.role) !== 'client') {
+        throw new HttpError(403, 'Only clients can use this endpoint');
+      }
+
+      const cardsSnapshot = await db.collectionGroup('cards')
+        .where('organizationId', '==', organizationId)
+        .where('memberIds', 'array-contains', clientId)
+        .get();
+
+      const { boards, lists } = await loadBoardAndListContext(cardsSnapshot.docs);
+
+      // Internal data (comments, member list, labels) is deliberately not returned.
+      const cards = cardsSnapshot.docs.map(doc => {
+        const data = doc.data();
+        const boardId = doc.ref.parent.parent?.id as string;
+        return {
+          cardId: doc.id,
+          title: data.title,
+          description: data.description || '',
+          boardTitle: boards.get(boardId)?.title || '',
+          listTitle: lists.get(`${boardId}/${data.listId}`)?.title || '',
+          dueDate: serializeCard(doc.id, data).dueDate,
+          attachmentCount: Array.isArray(data.attachments) ? data.attachments.length : 0
+        };
+      });
+
+      return res.json(cards);
+    } catch (error) {
+      return respondWithError(res, 'Get client cards', error);
     }
   });
 });

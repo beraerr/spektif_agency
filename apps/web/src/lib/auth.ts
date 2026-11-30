@@ -55,6 +55,7 @@ export const authOptions: NextAuthOptions = {
               image: null,
               // Store additional data
               role: data.user.role || 'ADMIN', // Add role with fallback
+              organizationId: data.user.organizationId,
               organizations: data.organizations || [],
               token: data.token,
               backendToken: data.user.backendToken || data.token
@@ -76,6 +77,7 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id
+        token.organizationId = user.organizationId
         token.role = (user as any).role || 'ADMIN' // Add fallback
         token.organizations = (user as any).organizations
         token.backendToken = (user as any).token
@@ -87,7 +89,8 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).id = token.id as string
         (session.user as any).role = token.role as string
         (session.user as any).organizations = token.organizations as any
-        (session.user as any).backendToken = token.backendToken as string
+        (session.user as any).backendToken = token.backendToken as string;
+        session.user.organizationId = token.organizationId
       }
       return session
     },

@@ -68,7 +68,11 @@
     "activeProjects": "Active Projects",
     "completedTasks": "Completed Tasks",
     "pendingTasks": "Pending Tasks",
-    "teamMembers": "Team Members"
+    "teamMembers": "Team Members",
+    "upcomingDeadlines": "Upcoming Deadlines",
+    "noUpcomingDeadlines": "No upcoming deadlines",
+    "deadlinesError": "Could not load deadlines",
+    "noInvoices": "No invoices yet"
   },
   "boards": {
     "title": "Boards",

@@ -68,7 +68,6 @@ export interface UpdateCardDto {
   dueDate?: string
   listId?: string
   position?: number
-  members?: string[]
   attachments?: any[]
   labels?: string[]
 }
@@ -93,4 +92,26 @@ export interface CreateClientDto {
   address?: string
   notes?: string
   password?: string
+}
+
+// Deadlines and client cards (see functions: getUpcomingDeadlines, getClientCards)
+export interface UpcomingDeadline {
+  cardId: string
+  title: string
+  boardId: string
+  boardTitle: string
+  listTitle: string
+  dueDate: string
+  memberIds: string[]
+  overdue: boolean
+}
+
+export interface ClientCard {
+  cardId: string
+  title: string
+  description: string
+  boardTitle: string
+  listTitle: string
+  dueDate: string | null
+  attachmentCount: number
 }

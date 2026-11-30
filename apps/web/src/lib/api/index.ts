@@ -132,12 +132,12 @@ export const apiClient = {
     return userService.deleteClient(organizationId, clientId)
   },
 
-  async addCardMember(cardId: string, boardId: string, memberName: string, memberEmail?: string) {
-    return cardService.addCardMember(cardId, boardId, memberName, memberEmail)
+  async addCardMember(cardId: string, boardId: string, userId: string) {
+    return cardService.addCardMember(cardId, boardId, userId)
   },
 
-  async removeCardMember(cardId: string, boardId: string, memberName: string) {
-    return cardService.removeCardMember(cardId, boardId, memberName)
+  async removeCardMember(cardId: string, boardId: string, userId: string) {
+    return cardService.removeCardMember(cardId, boardId, userId)
   },
 
   async getCardAttachments(cardId: string, boardId: string) {
@@ -272,12 +272,12 @@ class LegacyApiClient extends BaseApiService {
     return userService.deleteClient(organizationId, clientId)
   }
 
-  async addCardMember(cardId: string, boardId: string, memberName: string, memberEmail?: string) {
-    return cardService.addCardMember(cardId, boardId, memberName, memberEmail)
+  async addCardMember(cardId: string, boardId: string, userId: string) {
+    return cardService.addCardMember(cardId, boardId, userId)
   }
 
-  async removeCardMember(cardId: string, boardId: string, memberName: string) {
-    return cardService.removeCardMember(cardId, boardId, memberName)
+  async removeCardMember(cardId: string, boardId: string, userId: string) {
+    return cardService.removeCardMember(cardId, boardId, userId)
   }
 
   async getCardAttachments(cardId: string, boardId: string) {

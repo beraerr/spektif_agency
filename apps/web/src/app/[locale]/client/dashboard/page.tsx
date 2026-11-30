@@ -7,47 +7,33 @@ import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Progress } from '@/components/ui/progress'
 import { 
   Building2,
   LogOut,
   FileText,
-  Clock,
   CheckCircle2,
   TrendingUp,
   Calendar,
   MessageSquare,
-  Folder
+  Folder,
+  Paperclip
 } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
+import type { ClientCard } from '@/types/api'
 
-interface Project {
-  id: string
-  name: string
-  description?: string
-  color?: string
-  status: 'active' | 'completed' | 'on_hold'
-  progress: number
-  dueDate: string
-  tasksCompleted: number
-  totalTasks: number
-}
-
-interface Invoice {
-  id: string
-  number: string
-  amount: number
-  status: 'paid' | 'pending' | 'overdue'
-  dueDate: string
+function isDoneListTitle(title: string): boolean {
+  const normalized = title.toLowerCase()
+  return normalized.includes('tamamlan') || normalized.includes('done')
 }
 
 export default function ClientDashboardPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
-  const [projects, setProjects] = useState<Project[]>([])
-  const [invoices, setInvoices] = useState<Invoice[]>([])
+  const t = useTranslations('dashboard')
+  const [projects, setProjects] = useState<ClientCard[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -57,63 +43,16 @@ export default function ClientDashboardPage() {
   }, [status, router])
 
   useEffect(() => {
-    // Load client's projects and invoices
+    // Load the cards this client is a member of
     const loadData = async () => {
       try {
-        const user = session?.user as any
-        if (!user?.id) {
+        const user = session?.user
+        if (!user?.id || !user.organizationId) {
           setLoading(false)
           return
         }
 
-        // Fetch boards assigned to this client (these are the projects)
-        const boardsData = await apiClient.getBoards(user.id, 'client', user.id) as any[]
-        
-        // Convert boards to projects with progress calculation
-        const projectsData: Project[] = boardsData.map((board: any) => {
-          const totalTasks = board.lists?.reduce((sum: number, list: any) => 
-            sum + (list.cards?.length || 0), 0) || 0
-          const completedTasks = board.lists?.reduce((sum: number, list: any) => {
-            if (list.title.toLowerCase().includes('tamamlan') || list.title.toLowerCase().includes('done')) {
-              return sum + (list.cards?.length || 0)
-            }
-            return sum
-          }, 0) || 0
-          
-          const progress = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
-          
-          return {
-            id: board.id,
-            name: board.title,
-            description: board.description || '',
-            color: board.color || '#8B5CF6',
-            status: progress === 100 ? 'completed' : 'active',
-            progress,
-            dueDate: board.lists?.[0]?.cards?.[0]?.dueDate || new Date().toISOString(),
-            tasksCompleted: completedTasks,
-            totalTasks
-          }
-        })
-        
-        setProjects(projectsData)
-
-        // Mock invoices for now (would come from accounting system)
-        setInvoices([
-          {
-            id: '1',
-            number: 'INV-2024-001',
-            amount: 15000,
-            status: 'paid',
-            dueDate: new Date(Date.now() - 604800000).toISOString()
-          },
-          {
-            id: '2',
-            number: 'INV-2024-002',
-            amount: 8500,
-            status: 'pending',
-            dueDate: new Date(Date.now() + 604800000).toISOString()
-          }
-        ])
+        setProjects(await apiClient.getClientCards(user.organizationId, user.id))
       } catch (error) {
         console.error('Error loading data:', error)
         toast.error('Veriler yuklenirken hata olustu')
@@ -143,10 +82,8 @@ export default function ClientDashboardPage() {
   }
 
   const user = session?.user as any
-  const activeProjects = projects.filter(p => p.status === 'active').length
-  const completedProjects = projects.filter(p => p.status === 'completed').length
-  const pendingInvoices = invoices.filter(i => i.status === 'pending')
-  const totalPending = pendingInvoices.reduce((sum, inv) => sum + inv.amount, 0)
+  const completedProjects = projects.filter(p => isDoneListTitle(p.listTitle)).length
+  const activeProjects = projects.length - completedProjects
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-900 to-indigo-900">
@@ -177,7 +114,7 @@ export default function ClientDashboardPage() {
 
       <main className="max-w-7xl mx-auto px-6 py-8">
         {/* Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
           <Card className="bg-purple-800/50 border-purple-700">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
@@ -201,32 +138,6 @@ export default function ClientDashboardPage() {
               </div>
             </CardContent>
           </Card>
-          
-          <Card className="bg-purple-800/50 border-purple-700">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-purple-300">Bekleyen Odeme</p>
-                  <p className="text-2xl font-bold text-yellow-400">
-                    {totalPending.toLocaleString('tr-TR')} TL
-                  </p>
-                </div>
-                <Clock className="w-10 h-10 text-yellow-400/50" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-purple-800/50 border-purple-700">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-purple-300">Fatura Sayisi</p>
-                  <p className="text-3xl font-bold text-white">{invoices.length}</p>
-                </div>
-                <FileText className="w-10 h-10 text-purple-400" />
-              </div>
-            </CardContent>
-          </Card>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -244,40 +155,41 @@ export default function ClientDashboardPage() {
               ) : (
                 <div className="space-y-4">
                   {projects.map((project) => (
-                    <Link 
-                      key={project.id}
-                      href={`/tr/org/spektif/board/${project.id}`}
+                    <div
+                      key={project.cardId}
+                      className="p-4 bg-purple-700/50 rounded-lg"
                     >
-                      <div 
-                        className="p-4 bg-purple-700/50 rounded-lg hover:bg-purple-600/50 cursor-pointer transition-colors"
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <h3 className="text-white font-medium">{project.name}</h3>
-                          <Badge className={
-                            project.status === 'completed' ? 'bg-green-500/20 text-green-400' :
-                            project.status === 'active' ? 'bg-blue-500/20 text-blue-400' : 
-                            'bg-yellow-500/20 text-yellow-400'
-                          }>
-                            {project.status === 'completed' ? 'Tamamlandi' :
-                             project.status === 'active' ? 'Aktif' : 'Beklemede'}
-                          </Badge>
-                        </div>
-                        {project.description && (
-                          <p className="text-sm text-purple-300 mb-2">{project.description}</p>
-                        )}
-                        <div className="mb-2">
-                          <div className="flex items-center justify-between text-sm text-purple-300 mb-1">
-                            <span>{project.tasksCompleted}/{project.totalTasks} gorev</span>
-                            <span>%{project.progress}</span>
-                          </div>
-                          <Progress value={project.progress} className="h-2" />
-                        </div>
-                        <div className="flex items-center text-sm text-purple-300">
-                          <Calendar className="w-4 h-4 mr-1" />
-                          Teslim: {new Date(project.dueDate).toLocaleDateString('tr-TR')}
+                      <div className="flex items-center justify-between mb-2">
+                        <h3 className="text-white font-medium">{project.title}</h3>
+                        <Badge className={
+                          isDoneListTitle(project.listTitle)
+                            ? 'bg-green-500/20 text-green-400'
+                            : 'bg-blue-500/20 text-blue-400'
+                        }>
+                          {project.listTitle}
+                        </Badge>
+                      </div>
+                      {project.description && (
+                        <p className="text-sm text-purple-300 mb-2">{project.description}</p>
+                      )}
+                      <div className="flex items-center justify-between text-sm text-purple-300">
+                        <span>{project.boardTitle}</span>
+                        <div className="flex items-center space-x-3">
+                          {project.attachmentCount > 0 && (
+                            <span className="flex items-center">
+                              <Paperclip className="w-4 h-4 mr-1" />
+                              {project.attachmentCount}
+                            </span>
+                          )}
+                          {project.dueDate && (
+                            <span className="flex items-center">
+                              <Calendar className="w-4 h-4 mr-1" />
+                              Teslim: {new Date(project.dueDate).toLocaleDateString('tr-TR')}
+                            </span>
+                          )}
                         </div>
                       </div>
-                    </Link>
+                    </div>
                   ))}
                 </div>
               )}
@@ -289,42 +201,11 @@ export default function ClientDashboardPage() {
             <CardHeader>
               <CardTitle className="text-white flex items-center">
                 <FileText className="w-5 h-5 mr-2" />
-                Faturalarim ({invoices.length})
+                Faturalarim
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {invoices.length === 0 ? (
-                <p className="text-purple-300 text-center py-4">Henuz fatura yok</p>
-              ) : (
-                <div className="space-y-4">
-                  {invoices.map((invoice) => (
-                    <div 
-                      key={invoice.id}
-                      className="flex items-center justify-between p-4 bg-purple-700/50 rounded-lg"
-                    >
-                      <div>
-                        <p className="text-white font-medium">{invoice.number}</p>
-                        <p className="text-sm text-purple-300">
-                          Son Odeme: {new Date(invoice.dueDate).toLocaleDateString('tr-TR')}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-white font-bold">
-                          {invoice.amount.toLocaleString('tr-TR')} TL
-                        </p>
-                        <Badge className={
-                          invoice.status === 'paid' ? 'bg-green-500/20 text-green-400' :
-                          invoice.status === 'pending' ? 'bg-yellow-500/20 text-yellow-400' : 
-                          'bg-red-500/20 text-red-400'
-                        }>
-                          {invoice.status === 'paid' ? 'Odendi' :
-                           invoice.status === 'pending' ? 'Bekliyor' : 'Gecikti'}
-                        </Badge>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <p className="text-purple-300 text-center py-4">{t('noInvoices')}</p>
             </CardContent>
           </Card>
         </div>

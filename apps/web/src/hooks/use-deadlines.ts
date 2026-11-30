@@ -1,108 +1,55 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { collection, query, where, onSnapshot, getDocs } from 'firebase/firestore'
-import { db } from '@/lib/firebase'
+import { useCallback, useEffect, useState } from 'react'
+import { useSession } from 'next-auth/react'
+import { apiClient } from '@/lib/api'
+import type { UpcomingDeadline } from '@/types/api'
 
-export interface Deadline {
-  id: string
-  cardId: string
-  boardId: string
-  listId: string
-  title: string
+export interface Deadline extends Omit<UpcomingDeadline, 'dueDate'> {
   dueDate: Date
-  projectType?: string
-  labels?: string[]
-  isProject: boolean
 }
 
-export function useDeadlines(organizationId: string = 'spektif') {
+const DEADLINES_INVALIDATED_EVENT = 'spektif:deadlines-invalidated'
+
+/** Tells every mounted useDeadlines hook to refetch (call after changing a due date or membership). */
+export function invalidateDeadlines() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(DEADLINES_INVALIDATED_EVENT))
+  }
+}
+
+/** Upcoming (and overdue) deadlines for the logged-in user's organization. */
+export function useDeadlines(days?: number) {
+  const { data: session } = useSession()
+  const userId = session?.user?.id
+  const organizationId = session?.user?.organizationId
+
   const [deadlines, setDeadlines] = useState<Deadline[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<Error | null>(null)
 
-  useEffect(() => {
-    if (!organizationId) return
+  const fetchDeadlines = useCallback(async () => {
+    if (!userId || !organizationId) return
 
     try {
-      // Get all boards for the organization
-      const boardsRef = collection(db, 'boards')
-      const q = query(boardsRef, where('organizationId', '==', organizationId))
-
-      const unsubscribe = onSnapshot(
-        q,
-        async (boardsSnapshot) => {
-          const allDeadlines: Deadline[] = []
-
-          // Process each board
-          for (const boardDoc of boardsSnapshot.docs) {
-            const boardId = boardDoc.id
-            const boardData = boardDoc.data()
-
-            // Get all lists in this board
-            const listsRef = collection(db, 'boards', boardId, 'lists')
-            const listsSnapshot = await getDocs(listsRef)
-
-            // Process each list
-            for (const listDoc of listsSnapshot.docs) {
-              const listId = listDoc.id
-              const listData = listDoc.data()
-
-              // Get all cards in this list
-              const cardsRef = collection(db, 'boards', boardId, 'lists', listId, 'cards')
-              const cardsSnapshot = await getDocs(cardsRef)
-
-              // Process each card
-              cardsSnapshot.forEach((cardDoc) => {
-                const cardData = cardDoc.data()
-                
-                // Check if card has "proje" label and has a due date
-                const labels = cardData.labels || []
-                const isProject = labels.some((label: string) => 
-                  label.toLowerCase().includes('proje') || label.toLowerCase() === 'project'
-                )
-
-                if (isProject && cardData.dueDate) {
-                  const dueDate = cardData.dueDate?.toDate() || new Date(cardData.dueDate)
-                  
-                  allDeadlines.push({
-                    id: cardDoc.id,
-                    cardId: cardDoc.id,
-                    boardId,
-                    listId,
-                    title: cardData.title || 'Untitled',
-                    dueDate,
-                    projectType: cardData.projectType || labels[0],
-                    labels,
-                    isProject
-                  })
-                }
-              })
-            }
-          }
-
-          // Sort by due date (soonest first)
-          allDeadlines.sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())
-
-          setDeadlines(allDeadlines)
-          setLoading(false)
-        },
-        (err) => {
-          console.error('Error fetching deadlines:', err)
-          setError(err as Error)
-          setLoading(false)
-        }
-      )
-
-      return () => unsubscribe()
+      const items = await apiClient.getUpcomingDeadlines(organizationId, userId, days)
+      setDeadlines(items.map(item => ({ ...item, dueDate: new Date(item.dueDate) })))
+      setError(null)
     } catch (err) {
-      console.error('Error setting up deadlines listener:', err)
-      setError(err as Error)
+      console.error('Error fetching deadlines:', err)
+      setError(err instanceof Error ? err : new Error('Failed to fetch deadlines'))
+    } finally {
       setLoading(false)
     }
-  }, [organizationId])
+  }, [userId, organizationId, days])
 
-  return { deadlines, loading, error }
+  useEffect(() => {
+    fetchDeadlines()
+    window.addEventListener(DEADLINES_INVALIDATED_EVENT, fetchDeadlines)
+    return () => window.removeEventListener(DEADLINES_INVALIDATED_EVENT, fetchDeadlines)
+  }, [fetchDeadlines])
+
+  return { deadlines, loading, error, refetch: fetchDeadlines }
 }
 
 // Format deadline to Turkish relative time

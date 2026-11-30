@@ -37,7 +37,7 @@ export interface Card {
   position: number
   archived: boolean
   createdBy: string
-  members: CardMember[]
+  memberIds: string[] // User document IDs (employees and clients)
   attachments: Attachment[]
   labels?: string[]
   _count?: {

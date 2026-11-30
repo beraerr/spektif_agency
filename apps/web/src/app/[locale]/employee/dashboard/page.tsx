@@ -20,6 +20,8 @@ import {
 import { signOut } from 'next-auth/react'
 import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
+import { useTranslations } from 'next-intl'
+import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 
 interface Board {
   id: string
@@ -41,6 +43,7 @@ interface Task {
 export default function EmployeeDashboardPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
+  const t = useTranslations('dashboard')
   const [boards, setBoards] = useState<Board[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
@@ -95,20 +98,12 @@ export default function EmployeeDashboardPage() {
         boardsData?.forEach((board: any) => {
           board.lists?.forEach((list: any) => {
             list.cards?.forEach((card: any) => {
-              const memberName = typeof card.members?.[0] === 'string' 
-                ? card.members[0] 
-                : card.members?.[0]?.name || ''
-              const userFullName = `${user.name} ${user.surname || ''}`.trim()
-              
-              if (card.members?.includes(user.name) || 
-                  card.members?.includes(userFullName) ||
-                  memberName === user.name ||
-                  memberName === userFullName) {
+              if (card.memberIds?.includes(user.id)) {
                 allTasks.push({
                   id: card.id,
                   title: card.title,
                   dueDate: card.dueDate || '',
-                  status: list.title.toLowerCase().includes('tamamlan') ? 'completed' :
+                  status: list.isDone || list.title.toLowerCase().includes('tamamlan') ? 'completed' :
                           list.title.toLowerCase().includes('devam') ? 'in_progress' : 'pending',
                   boardName: board.title,
                   boardId: board.id
@@ -236,7 +231,7 @@ export default function EmployeeDashboardPage() {
                 {boards.map((board) => (
                   <Link 
                     key={board.id}
-                    href={`/tr/org/spektif/board/${board.id}`}
+                    href={`/tr/org/${user?.organizationId}/board/${board.id}`}
                   >
                     <div 
                       className="p-4 rounded-lg cursor-pointer hover:opacity-80 transition-opacity border border-slate-600"
@@ -260,6 +255,19 @@ export default function EmployeeDashboardPage() {
           </CardContent>
         </Card>
 
+        {/* Upcoming deadlines */}
+        <Card className="bg-slate-800/50 border-slate-700 mb-8 text-white">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center">
+              <Calendar className="w-5 h-5 mr-2" />
+              {t('upcomingDeadlines')}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <UpcomingDeadlines tone="dark" />
+          </CardContent>
+        </Card>
+
         {/* Tasks */}
         <Card className="bg-slate-800/50 border-slate-700">
           <CardHeader>
@@ -276,7 +284,7 @@ export default function EmployeeDashboardPage() {
               {tasks.map((task) => (
                 <Link
                   key={task.id}
-                  href={`/tr/org/spektif/board/${task.boardId}`}
+                  href={`/tr/org/${user?.organizationId}/board/${task.boardId}?card=${task.id}`}
                 >
                   <div 
                     className="flex items-center justify-between p-4 bg-slate-700/50 rounded-lg hover:bg-slate-600/50 cursor-pointer"

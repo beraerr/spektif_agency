@@ -42,6 +42,7 @@ import { apiClient } from '@/lib/api'
 import { cardService } from '@/lib/api/services/card.service'
 import type { Comment } from '@/types/board'
 import { toast } from 'sonner'
+import { invalidateDeadlines } from '@/hooks/use-deadlines'
 
 interface CardModalProps {
   card: CardData | null
@@ -92,8 +93,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
   const [isAddingMember, setIsAddingMember] = useState(false)
   const [availableMembers, setAvailableMembers] = useState<AvailableMember[]>([])
   const [isLoadingMembers, setIsLoadingMembers] = useState(false)
-  // Track member IDs for backend processing
-  const [memberIdMap, setMemberIdMap] = useState<Map<string, string>>(new Map())
+  const organizationId = session?.user?.organizationId
 
   // Fetch comments when card opens
   useEffect(() => {
@@ -118,34 +118,17 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
     }
   }, [card?.id, boardId, isOpen])
 
-  // Initialize member ID map from card data
-  useEffect(() => {
-    if (card?.members) {
-      const initialMap = new Map<string, string>()
-      // Try to reconstruct member ID map from available members
-      card.members.forEach((memberName: string) => {
-        const member = availableMembers.find(m => 
-          `${m.name} ${m.surname}`.trim() === memberName
-        )
-        if (member) {
-          initialMap.set(memberName, member.id)
-        }
-      })
-      setMemberIdMap(initialMap)
-    }
-  }, [card?.members, availableMembers])
-
   // Fetch available members when card changes
   useEffect(() => {
     const fetchAvailableMembers = async () => {
-      if (!card?.id) return
+      if (!card?.id || !organizationId) return
       
       try {
         setIsLoadingMembers(true)
         // Get employees AND clients from the organization
         const [employees, clients] = await Promise.all([
-          apiClient.getEmployees('spektif') as Promise<any[]>,
-          apiClient.getClients('spektif') as Promise<any[]>
+          apiClient.getEmployees(organizationId) as Promise<any[]>,
+          apiClient.getClients(organizationId) as Promise<any[]>
         ])
         
         const employeeMembers: AvailableMember[] = (employees || []).map(member => ({
@@ -176,10 +159,10 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
       }
     }
 
-    if (card?.id) {
+    if (card?.id && organizationId) {
       fetchAvailableMembers()
     }
-  }, [card?.id])
+  }, [card?.id, organizationId])
 
   // Helper function to format time ago
   const getTimeAgo = (date: Date): string => {
@@ -205,6 +188,35 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
   }
 
   const availableLabels = ['Priority', 'Design', 'Strategy', 'Research', 'Review', 'Important']
+
+  const memberIds = card.memberIds || []
+  const membersById = new Map(availableMembers.map(member => [member.id, member]))
+
+  const handleAddMember = async (userId: string) => {
+    if (!boardId) return
+    try {
+      await apiClient.addCardMember(card.id, boardId, userId)
+      invalidateDeadlines()
+      onUpdate?.({ ...card, memberIds: [...memberIds, userId] })
+      toast.success('Member added successfully!')
+    } catch (error) {
+      console.error('Failed to add member:', error)
+      toast.error('Failed to add member')
+    }
+  }
+
+  const handleRemoveMember = async (userId: string) => {
+    if (!boardId) return
+    try {
+      await apiClient.removeCardMember(card.id, boardId, userId)
+      invalidateDeadlines()
+      onUpdate?.({ ...card, memberIds: memberIds.filter(id => id !== userId) })
+      toast.success('Member removed successfully!')
+    } catch (error) {
+      console.error('Failed to remove member:', error)
+      toast.error('Failed to remove member')
+    }
+  }
 
   const handleAddComment = async () => {
     if (!newComment.trim() || !card?.id || !boardId || !session?.user) {
@@ -590,55 +602,34 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
             {/* Sidebar - Current members and Add to card */}
             <div className="space-y-4">
               {/* Current Members */}
-              {card.members && card.members.length > 0 && (
+              {memberIds.length > 0 && (
                 <div>
                   <h3 className="font-semibold text-foreground mb-3">Members</h3>
                   <div className="space-y-2">
-                    {card.members.map((member, index) => (
-                      <div key={index} className="flex items-center justify-between border border-transparent rounded-lg p-2 hover:border-border/50 transition-all duration-200">
-                        <div className="flex items-center space-x-2">
-                          <Avatar className="w-6 h-6">
-                            <AvatarFallback className="bg-blue-500 text-white text-xs">
-                              {member.charAt(0).toUpperCase()}
-                            </AvatarFallback>
-                          </Avatar>
-                          <span className="text-sm font-medium text-foreground">{member}</span>
+                    {memberIds.map((memberId) => {
+                      const member = membersById.get(memberId)
+                      const displayName = member ? `${member.name} ${member.surname}`.trim() : '—'
+                      return (
+                        <div key={memberId} className="flex items-center justify-between border border-transparent rounded-lg p-2 hover:border-border/50 transition-all duration-200">
+                          <div className="flex items-center space-x-2">
+                            <Avatar className="w-6 h-6">
+                              <AvatarFallback className="bg-blue-500 text-white text-xs">
+                                {displayName.charAt(0).toUpperCase()}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="text-sm font-medium text-foreground">{displayName}</span>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 w-6 p-0 hover:bg-muted-foreground/20"
+                            onClick={() => handleRemoveMember(memberId)}
+                          >
+                            <X className="w-3 h-3" />
+                          </Button>
                         </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 w-6 p-0 hover:bg-muted-foreground/20"
-                          onClick={async () => {
-                            try {
-                              const memberToRemove = card.members?.[index]
-                              if (!memberToRemove) return
-                              const newMembers = (card.members || []).filter((_, i) => i !== index)
-                              const newMemberIdMap = new Map(memberIdMap)
-                              newMemberIdMap.delete(memberToRemove)
-                              setMemberIdMap(newMemberIdMap)
-                              
-                              const updatedCard = { ...card, members: newMembers }
-                              
-                              // Update UI immediately
-                              onUpdate?.(updatedCard)
-                              
-                              // Save to backend
-                              await apiClient.updateCard(card.id, {
-                                members: newMembers
-                              })
-                              toast.success('Member removed successfully!')
-                            } catch (error) {
-                              console.error('Failed to remove member:', error)
-                              toast.error('Failed to remove member')
-                              // Revert UI change on error
-                              onUpdate?.(card)
-                            }
-                          }}
-                        >
-                          <X className="w-3 h-3" />
-                        </Button>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 </div>
               )}
@@ -668,44 +659,14 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
                           </div>
                         ) : (
                           availableMembers.map((member) => {
-                            const memberName = `${member.name} ${member.surname}`.trim()
-                            const currentMembers = card.members || []
-                            const isAlreadyMember = currentMembers.some((m: string) => 
-                              m === memberName || m === member.id
-                            )
-                            
+                            const isAlreadyMember = memberIds.includes(member.id)
+
                             return (
                               <DropdownMenuItem 
                                 key={member.id} 
                                 className="flex items-center space-x-2"
                                 disabled={isAlreadyMember}
-                                onClick={async () => {
-                                  try {
-                                    if (!isAlreadyMember) {
-                                      // Store both name (for display) and ID (for backend)
-                                      const newMembers = [...currentMembers, memberName]
-                                      const newMemberIdMap = new Map(memberIdMap)
-                                      newMemberIdMap.set(memberName, member.id)
-                                      setMemberIdMap(newMemberIdMap)
-                                      
-                                      const updatedCard = { ...card, members: newMembers }
-                                      
-                                      // Update UI immediately
-                                      onUpdate?.(updatedCard)
-                                      
-                                      // Save to backend
-                                      await apiClient.updateCard(card.id, {
-                                        members: newMembers
-                                      })
-                                      toast.success('Member added successfully!')
-                                    }
-                                  } catch (error) {
-                                    console.error('Failed to add member:', error)
-                                    toast.error('Failed to add member')
-                                    // Revert UI change on error
-                                    onUpdate?.(card)
-                                  }
-                                }}
+                                onClick={() => handleAddMember(member.id)}
                               >
                                 <Avatar className="w-6 h-6">
                                   <AvatarFallback className="bg-blue-500 text-white text-xs">
