@@ -24,6 +24,7 @@ import EmployeeDashboardPage from '@/app/[locale]/employee/dashboard/page'
 import ClientDashboardPage from '@/app/[locale]/client/dashboard/page'
 import { useActivities, formatActivityTime } from '@/hooks/use-activities'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
+import { ChatUnreadBadge } from '@/components/chat/chat-unread-badge'
 
 export default function DashboardPage() {
   const { data: session, status } = useSession()
@@ -160,6 +161,16 @@ export default function DashboardPage() {
               </Button>
             </>
           )}
+
+          <Button
+            variant="ghost"
+            className="w-full justify-start"
+            onClick={() => router.push(`/${locale}/org/${session.user.organizationId}/chat`)}
+          >
+            <MessageSquare className="w-4 h-4 mr-3" />
+            {t('nav.chat')}
+            <ChatUnreadBadge className="ml-auto" />
+          </Button>
 
           {/* Logout Button */}
           <div className="pt-4 border-t border-border mt-4">

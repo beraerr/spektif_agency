@@ -1,4 +1,5 @@
 import { setGlobalOptions } from "firebase-functions";
+import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onRequest } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
@@ -9,6 +10,11 @@ import { randomBytes, randomUUID } from "crypto";
 import { mondayOfWeek } from "./seed/dates";
 import { renderMockPost } from "./seed/mock-image";
 import { composeDescription, resolveDemoDate, resolveTitle, validateDemoData, weekStart } from "./seed/compose";
+import {
+  applyLastMessage, clearLastMessageText, closeBoardChannel, closeClientChannel, ensureDirectChannel, LAST_MESSAGE_PREVIEW_LENGTH,
+  LastMessage, removeUserFromChannels, syncBoardChannel, syncClientChannel, syncStaffChannels
+} from "./chat/channels";
+import { writeDemoChat } from "./seed/chat";
 import { DEMO_ADMIN, DEMO_BOARDS, DEMO_CLIENTS, DEMO_EMPLOYEES, DEMO_MANUAL_ENTRIES, DEMO_ORGANIZATION, DEMO_TIME_ZONE, DemoMonthDay } from "./seed/demo-data";
 
 // Initialize Firebase Admin.
@@ -337,6 +343,7 @@ async function addAccountantToOrganizationBoards(uid: string, organizationId: st
       batch.update(board.ref, { members: FieldValue.arrayUnion(uid) }));
     await batch.commit();
   }
+  await Promise.all(boards.docs.map(board => syncBoardChannel(organizationId, board.id)));
 }
 
 /** Administrative work may be managed by admins and by anyone with level 'director', whatever their role. */
@@ -707,6 +714,7 @@ export const createBoard = endpoint('Create board', async (req, res, actor) => {
     updatedAt: FieldValue.serverTimestamp()
   };
   const docRef = await db.collection('boards').add(boardData);
+  await syncBoardChannel(actor.organizationId, docRef.id);
   res.json({ id: docRef.id, ...boardData });
 });
 
@@ -732,6 +740,8 @@ export const updateBoard = endpoint('Update board', async (req, res, actor) => {
       }
     }
     await db.recursiveDelete(board.ref);
+    // The conversation stays readable, but nobody can write to it any more.
+    await closeBoardChannel(actor.organizationId, board.id);
     logger.info(`Board ${board.id} and all nested data deleted successfully`);
     res.json({ success: true, message: 'Board and all nested data deleted' });
     return;
@@ -773,6 +783,9 @@ export const updateBoard = endpoint('Update board', async (req, res, actor) => {
   }
 
   await board.ref.update({ ...changes, updatedAt: FieldValue.serverTimestamp() });
+  if (changes.members !== undefined || changes.title !== undefined) {
+    await syncBoardChannel(actor.organizationId, board.id);
+  }
   const updatedDoc = await board.ref.get();
   res.json({ id: updatedDoc.id, ...updatedDoc.data() });
 });
@@ -1360,6 +1373,7 @@ export const createEmployee = endpoint('Create employee', async (req, res, actor
   if (normalizeRole(employee.role) === 'accountant') {
     await addAccountantToOrganizationBoards(uid, actor.organizationId);
   }
+  await syncStaffChannels(actor.organizationId);
 
   // The temporary password is returned this once; it is not stored anywhere else.
   res.json({ id: uid, tempPassword, ...toUserResponse(employee, true) });
@@ -1421,6 +1435,10 @@ export const updateEmployee = endpoint('Update employee', async (req, res, actor
   if (becomesAccountant) {
     await addAccountantToOrganizationBoards(employee.ref.id, actor.organizationId);
   }
+  if (changes.role !== undefined) {
+    // A new administrator joins every client channel.
+    await syncStaffChannels(actor.organizationId);
+  }
 
   logger.info(`Employee ${employee.ref.id} updated by ${actor.id}`);
   res.json({ success: true, message: 'Employee updated successfully' });
@@ -1444,6 +1462,7 @@ export const deleteEmployee = endpoint('Delete employee', async (req, res, actor
     throw new HttpError(400, 'You cannot delete your own account');
   }
   await disableUser(employee.ref);
+  await removeUserFromChannels(actor.organizationId, employee.ref.id);
   logger.info(`Employee ${employee.ref.id} deleted by ${actor.id}`);
   res.status(200).json({ success: true, message: 'Employee deleted successfully' });
 });
@@ -1497,6 +1516,7 @@ export const createClient = endpoint('Create client', async (req, res, actor) =>
       await db.collection('users').doc(uidToUse).set({ id: uidToUse, ...clientData });
     }
   );
+  await syncClientChannel(actor.organizationId, { id: uid, name: clientName });
   res.status(201).json({ id: uid, tempPassword, ...clientData });
 });
 
@@ -1544,6 +1564,9 @@ export const updateClient = endpoint('Update client', async (req, res, actor) =>
     client.ref.update(fields),
     db.collection('clients').doc(client.ref.id).set(fields, { merge: true })
   ]);
+  if (changes.name !== undefined) {
+    await syncClientChannel(actor.organizationId, { id: client.ref.id, name: changes.name });
+  }
   res.json({ success: true, message: 'Client updated successfully' });
 });
 
@@ -1551,6 +1574,7 @@ export const deleteClient = endpoint('Delete client', async (req, res, actor) =>
   assertAdmin(actor);
   const client = await requireManagedUser(actor, req.body.id, 'client');
   await disableUser(client.ref, [db.collection('clients').doc(client.ref.id)]);
+  await closeClientChannel(actor.organizationId, client.ref.id);
   logger.info(`Client ${client.ref.id} deleted by ${actor.id}`);
   res.status(200).json({ success: true, message: 'Client deleted successfully' });
 });
@@ -1696,7 +1720,7 @@ async function writeDemoData() {
   // Auth users of the demo accounts are removed too, even when no Firestore document points to them anymore.
   await deleteOrganizationData(organizationId, [...staff, ...DEMO_CLIENTS].map(user => user.id));
 
-  const counts = { users: 0, clients: 0, organizations: 1, boards: 0, lists: 0, cards: 0, comments: 0, files: 0, accountingEntries: 0 };
+  const counts = { users: 0, clients: 0, organizations: 1, boards: 0, lists: 0, cards: 0, comments: 0, files: 0, accountingEntries: 0, channels: 0, messages: 0 };
 
   await db.collection('organizations').doc(organizationId).set({
     id: organizationId,
@@ -1934,6 +1958,10 @@ async function writeDemoData() {
     });
     counts.accountingEntries++;
   }
+
+  const chat = await writeDemoChat(organizationId, now);
+  counts.channels = chat.channels;
+  counts.messages = chat.messages;
 
   const logins = [
     ...staff.map(user => ({ role: user.role, name: `${user.name} ${user.surname}`, email: user.email, password: user.password })),
@@ -2275,6 +2303,7 @@ export const addCardMember = onRequest(
           members: FieldValue.arrayUnion(userId),
           updatedAt: FieldValue.serverTimestamp()
         });
+        await syncBoardChannel(actor.organizationId, boardRef.id);
       }
 
       const updated = await cardRef.get();
@@ -2906,4 +2935,89 @@ export const removeCardAttachment = onRequest(
       return respondWithError(res, 'Remove card attachment', error);
     }
   });
+});
+
+// ============================================================================
+// CHAT
+// ============================================================================
+// Channels are created and changed here (Admin SDK). The browser only reads
+// channels and writes messages, read markers and typing markers (firestore.rules).
+
+/** Opens (or returns) the direct channel between the caller and another staff member. */
+export const createDirectChannel = endpoint('Create direct channel', async (req, res, actor) => {
+  assertStaffOfOrganization(actor, actor.organizationId);
+  const { userId } = req.body;
+  if (typeof userId !== 'string' || !userId) {
+    throw new HttpError(400, 'userId is required');
+  }
+  if (userId === actor.id) {
+    throw new HttpError(400, 'You cannot start a direct message with yourself');
+  }
+  const other = await requireOrgUser(userId, actor.organizationId);
+  if (other.deleted === true || !NON_CLIENT_ROLES.includes(normalizeRole(other.role))) {
+    throw new HttpError(400, 'Direct messages are only possible between staff members');
+  }
+  const channelId = await ensureDirectChannel(actor.organizationId, actor.id, userId);
+  res.json({ id: channelId });
+});
+
+/** Creates the channel of a client that has none yet (new clients get theirs automatically). */
+export const createClientChannel = endpoint('Create client channel', async (req, res, actor) => {
+  assertAdmin(actor);
+  const client = await requireManagedUser(actor, req.body.clientId, 'client');
+  const memberIds = await syncClientChannel(actor.organizationId, { id: client.ref.id, name: String(client.data.name) });
+  res.json({ id: `client-${client.ref.id}`, memberIds });
+});
+
+/** Replaces the staff of a client channel. The client and the administrators always stay in it. */
+export const updateClientChannelMembers = endpoint('Update client channel members', async (req, res, actor) => {
+  assertAdmin(actor);
+  const client = await requireManagedUser(actor, req.body.clientId, 'client');
+  const { staffIds } = req.body;
+  if (!Array.isArray(staffIds) || !staffIds.every((id: unknown) => typeof id === 'string' && id !== '')) {
+    throw new HttpError(400, 'staffIds must be an array of user IDs');
+  }
+  for (const staffId of new Set<string>(staffIds)) {
+    const member = await requireOrgUser(staffId, actor.organizationId);
+    if (member.deleted === true || !NON_CLIENT_ROLES.includes(normalizeRole(member.role))) {
+      throw new HttpError(400, 'Only staff members can join a client channel');
+    }
+  }
+  const memberIds = await syncClientChannel(
+    actor.organizationId,
+    { id: client.ref.id, name: String(client.data.name) },
+    Array.from(new Set<string>(staffIds))
+  );
+  logger.info(`Client channel of ${client.ref.id} updated by ${actor.id}`, { memberIds });
+  res.json({ id: `client-${client.ref.id}`, memberIds });
+});
+
+const CHAT_MESSAGE_PATH = 'organizations/{organizationId}/channels/{channelId}/messages/{messageId}';
+
+/** Keeps the channel's `lastMessage` (the preview in the channel list) current. */
+export const onChatMessageCreated = onDocumentCreated(CHAT_MESSAGE_PATH, async event => {
+  const { organizationId, channelId, messageId } = event.params;
+  const data = event.data?.data();
+  if (!data || typeof data.text !== 'string' || typeof data.senderId !== 'string'
+      || typeof data.senderName !== 'string' || !(data.createdAt instanceof Timestamp)) {
+    logger.error('Chat message has an unexpected shape; lastMessage not updated', { organizationId, channelId, messageId });
+    return;
+  }
+  const lastMessage: LastMessage = {
+    text: data.text.slice(0, LAST_MESSAGE_PREVIEW_LENGTH),
+    senderId: data.senderId,
+    senderName: data.senderName,
+    createdAt: data.createdAt
+  };
+  await applyLastMessage(organizationId, channelId, lastMessage);
+});
+
+/** A deleted message is not shown as the channel preview any more. */
+export const onChatMessageUpdated = onDocumentUpdated(CHAT_MESSAGE_PATH, async event => {
+  const { organizationId, channelId } = event.params;
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  if (before?.deleted !== true && after?.deleted === true && after.createdAt instanceof Timestamp) {
+    await clearLastMessageText(organizationId, channelId, after.createdAt);
+  }
 });

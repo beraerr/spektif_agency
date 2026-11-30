@@ -16,7 +16,8 @@ import {
   Briefcase,
   ListTodo,
   Folder,
-  Wallet
+  Wallet,
+  MessageSquare
 } from 'lucide-react'
 import { signOutEverywhere } from '@/lib/auth-client'
 import { apiClient } from '@/lib/api'
@@ -24,6 +25,7 @@ import { toast } from 'sonner'
 import { useLocale, useTranslations } from 'next-intl'
 import { canAccessAccounting } from '@/lib/permissions'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
+import { ChatUnreadBadge } from '@/components/chat/chat-unread-badge'
 
 interface Board {
   id: string
@@ -167,6 +169,13 @@ export default function EmployeeDashboardPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+          <Link href={`/${locale}/org/${user.organizationId}/chat`}>
+            <Button variant="ghost" className="text-slate-400 hover:text-white">
+              <MessageSquare className="w-4 h-4 mr-2" />
+              {tNav('chat')}
+              <ChatUnreadBadge className="ml-2" />
+            </Button>
+          </Link>
           {/* Accountants get Boards (this page) and Accounting, nothing else. */}
           {canAccessAccounting(user) && (
             <Link href={`/${locale}/org/${user.organizationId}/accounting`}>

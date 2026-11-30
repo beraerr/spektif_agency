@@ -2,7 +2,7 @@
 
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import type { ClientCard, ClientWorkLogEntry } from '@/types/api'
 import type { CardStatus } from '@/types/board'
 import { LinkifiedText } from '@/components/ui/linkified-text'
+import { ChatWorkspace } from '@/components/chat/chat-workspace'
 
 const statusStyles: Record<CardStatus, string> = {
   planned: 'bg-slate-500/20 text-slate-200',
@@ -44,6 +45,7 @@ export default function ClientDashboardPage() {
   const t = useTranslations('dashboard')
   const tPortal = useTranslations('clientPortal')
   const tStatus = useTranslations('cardStatus')
+  const tChat = useTranslations('chat')
   const locale = useLocale()
   const [projects, setProjects] = useState<ClientCard[]>([])
   const [workLog, setWorkLog] = useState<ClientWorkLogEntry[]>([])
@@ -300,6 +302,20 @@ export default function ClientDashboardPage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Messages: the client's conversation with the agency */}
+        <section id="messages" className="mt-8">
+          <h2 className="mb-1 flex items-center text-xl font-semibold text-white">
+            <MessageSquare className="w-5 h-5 mr-2" />
+            {tChat('portalTitle')}
+          </h2>
+          <p className="mb-3 text-sm text-purple-300">{tChat('portalDescription')}</p>
+          <div className="h-[32rem] overflow-hidden rounded-lg border border-purple-700 bg-background text-foreground">
+            <Suspense fallback={null}>
+              <ChatWorkspace variant="client" />
+            </Suspense>
+          </div>
+        </section>
 
         {/* Quick Actions */}
         <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">

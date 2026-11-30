@@ -104,6 +104,21 @@ class ApiClient {
     return this.request('/getClients')
   }
 
+  // Chat
+  async createDirectChannel(userId: string) {
+    return this.request<{ id: string }>('/createDirectChannel', {
+      method: 'POST',
+      body: JSON.stringify({ userId }),
+    })
+  }
+
+  async updateClientChannelMembers(clientId: string, staffIds: string[]) {
+    return this.request<{ id: string; memberIds: string[] }>('/updateClientChannelMembers', {
+      method: 'POST',
+      body: JSON.stringify({ clientId, staffIds }),
+    })
+  }
+
   async createClient(data: {
     name: string
     email: string

@@ -3,7 +3,9 @@
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
+import { useLocale } from 'next-intl'
 import { Calendar, MessageSquare, Inbox, Kanban, Home } from 'lucide-react'
+import { boardChannelId } from '@/lib/chat'
 import { BoardBackgroundProvider, useBoardBackgroundContext } from '@/contexts/board-background-context'
 
 // Default background for boards
@@ -13,6 +15,7 @@ function BoardLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const params = useParams()
   const { orgId, boardId } = params
+  const locale = useLocale()
   const { background } = useBoardBackgroundContext()
   
   const basePath = `/tr/org/${orgId}/board/${boardId}`
@@ -38,9 +41,10 @@ function BoardLayoutContent({ children }: { children: React.ReactNode }) {
     },
     {
       name: 'Chat',
-      href: `${basePath}/chat`,
+      // Opens the board's channel in the organization chat.
+      href: `/${locale}/org/${orgId}/chat?channel=${encodeURIComponent(boardChannelId(String(boardId)))}`,
       icon: MessageSquare,
-      current: pathname === `${basePath}/chat`,
+      current: false,
     },
     {
       name: 'Inbox',

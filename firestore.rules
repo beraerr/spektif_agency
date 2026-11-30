@@ -1,8 +1,115 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // All data access goes through the Cloud Functions (Admin SDK).
-    // Later phases add narrow rules on top of this default.
+
+    // ------------------------------------------------------------------
+    // Chat: the only data the browser may touch directly.
+    // Channels, memberships and `lastMessage` are written by the Cloud
+    // Functions (Admin SDK); the browser reads and writes messages, its own
+    // read marker and its own typing marker.
+    // ------------------------------------------------------------------
+
+    function inOrganization(orgId) {
+      return request.auth != null && request.auth.token.organizationId == orgId;
+    }
+
+    function isClientUser() {
+      return request.auth.token.role == 'client';
+    }
+
+    function channelPath(orgId, channelId) {
+      return /databases/$(database)/documents/organizations/$(orgId)/channels/$(channelId);
+    }
+
+    // Clients only ever see channels of type 'client'.
+    function mayUseChannelType(channel) {
+      return !isClientUser() || channel.type == 'client';
+    }
+
+    function isChannelMember(orgId, channelId) {
+      let channel = get(channelPath(orgId, channelId)).data;
+      return inOrganization(orgId)
+        && request.auth.uid in channel.memberIds
+        && mayUseChannelType(channel);
+    }
+
+    function isWritableChannel(orgId, channelId) {
+      return get(channelPath(orgId, channelId)).data.readOnly == false;
+    }
+
+    // The sender name is the display name of the user's own `users` document
+    // (name + surname, the same string the backend uses).
+    function displayNameOf(uid) {
+      let user = get(/databases/$(database)/documents/users/$(uid)).data;
+      return ('surname' in user && user.surname is string && user.surname != '')
+        ? user.name + ' ' + user.surname
+        : user.name;
+    }
+
+    function validText(text) {
+      return text is string && text.size() >= 1 && text.size() <= 4000 && text == text.trim();
+    }
+
+    match /organizations/{orgId}/channels/{channelId} {
+      allow get, list: if inOrganization(orgId)
+        && request.auth.uid in resource.data.memberIds
+        && mayUseChannelType(resource.data);
+      allow create, update, delete: if false;
+
+      match /messages/{messageId} {
+        allow get, list: if isChannelMember(orgId, channelId);
+
+        allow create: if isChannelMember(orgId, channelId)
+          && isWritableChannel(orgId, channelId)
+          && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt', 'deleted'])
+          && request.resource.data.keys().hasAll(['senderId', 'senderName', 'text', 'createdAt', 'deleted'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName == displayNameOf(request.auth.uid)
+          && request.resource.data.createdAt == request.time
+          && validText(request.resource.data.text)
+          && request.resource.data.deleted == false;
+
+        // The sender may edit the text or soft-delete the message, for 15 minutes after sending.
+        allow update: if isChannelMember(orgId, channelId)
+          && isWritableChannel(orgId, channelId)
+          && resource.data.senderId == request.auth.uid
+          && resource.data.deleted == false
+          && request.time < resource.data.createdAt + duration.value(15, 'm')
+          && (
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+              && validText(request.resource.data.text)
+              && request.resource.data.editedAt == request.time)
+            ||
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
+              && request.resource.data.deleted == true)
+          );
+
+        allow delete: if false;
+      }
+
+      match /reads/{uid} {
+        allow get: if request.auth.uid == uid && isChannelMember(orgId, channelId);
+        allow create, update: if request.auth.uid == uid
+          && isChannelMember(orgId, channelId)
+          && request.resource.data.keys().hasOnly(['lastReadAt'])
+          && request.resource.data.lastReadAt == request.time;
+        allow delete: if false;
+      }
+
+      match /typing/{uid} {
+        allow get, list: if isChannelMember(orgId, channelId);
+        allow create, update: if request.auth.uid == uid
+          && isChannelMember(orgId, channelId)
+          && isWritableChannel(orgId, channelId)
+          && request.resource.data.keys().hasOnly(['until', 'name'])
+          && request.resource.data.until is timestamp
+          && request.resource.data.until <= request.time + duration.value(30, 's')
+          && request.resource.data.name == displayNameOf(request.auth.uid);
+        allow delete: if false;
+      }
+    }
+
+    // Everything else is only reachable through the Cloud Functions (Admin SDK).
     match /{document=**} {
       allow read, write: if false;
     }
