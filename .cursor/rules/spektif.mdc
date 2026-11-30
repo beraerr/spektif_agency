@@ -1,0 +1,29 @@
+---
+description: Spektif Agency - project rules for every task
+alwaysApply: true
+---
+
+# Project context
+- Monorepo (bun workspaces + turbo).
+- `apps/web`: Next.js 14 App Router, TypeScript, next-intl (locales: tr default, en, pl; messages in `apps/web/messages/*.json`), NextAuth (credentials), Tailwind + shadcn/ui, dnd-kit.
+- `functions/`: Firebase Functions v2 (`onRequest` HTTP endpoints), firebase-admin, Firestore. Region europe-west4.
+- Local development runs entirely on Firebase emulators (auth 9099, firestore 8080, storage 9199, functions 5001, UI 4000). Web app on port 3000.
+- This is a portfolio/demo product. The goal is solid, honest, working code that a reviewer can read.
+
+# Hard rules (no shortcuts)
+1. No hardcoded IDs, emails, passwords, project IDs, URLs or secrets in application code. Use the central config module / environment variables.
+2. No special-case logic for particular users, IDs, names or emails.
+3. Never swallow errors: no empty `catch`, no `catch` that returns fake data or `[]` to hide a failure. Log with context and return a proper HTTP status / show an error state in the UI.
+4. No mock or placeholder data in a feature you report as done. If the backend part is missing, implement it.
+5. Do not add `any`, `@ts-ignore`, `@ts-expect-error` or `eslint-disable` to get past errors. Fix the types.
+6. Do not loosen types, validation, Firestore/Storage security rules or tests to make something pass.
+7. Stay inside the task scope. Do not rewrite or delete unrelated code. If you notice other problems, list them at the end instead of fixing them.
+8. Never commit secrets. `.env.example` files contain placeholders only.
+9. Every user-visible string goes through next-intl. When you add a key, add it to `tr.json`, `en.json` and `pl.json` in the same change.
+10. Prefer small, reviewable changes. Keep existing behavior unless the task says to change it.
+
+# Before you say you're done
+- `cd functions && npm run build` passes.
+- `cd apps/web && npx tsc --noEmit` passes.
+- Report the real results of these commands. If you could not run something, say so explicitly. Never claim something works without checking it.
+- End with: list of changed files, what you verified and how, and open issues you noticed but did not fix.

@@ -1,5 +1,6 @@
 'use client'
 
+import { config } from '@/lib/config'
 import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
@@ -43,7 +44,7 @@ const useBoardChat = (boardId: string) => {
         let token = (session as any)?.user?.backendToken
         
         if (!token) {
-          const apiUrl = process.env.NEXT_PUBLIC_FIREBASE_FUNCTIONS_URL || 'https://europe-west4-spektif-agency-final-prod.cloudfunctions.net'
+          const apiUrl = config.functionsBaseUrl
           const loginResponse = await fetch(`${apiUrl}/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -57,7 +58,7 @@ const useBoardChat = (boardId: string) => {
         }
 
         // Fetch chat messages
-        const messagesResponse = await fetch(`https://europe-west4-spektif-agency-final-prod.cloudfunctions.net/chat/board/${boardId}`, {
+        const messagesResponse = await fetch(`${config.functionsBaseUrl}/chat/board/${boardId}`, {
           headers: {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json',
@@ -188,7 +189,7 @@ export default function BoardChatPage() {
       let token = (session as any)?.user?.backendToken
       
       if (!token) {
-        const loginResponse = await fetch(`https://europe-west4-spektif-agency-final-prod.cloudfunctions.net/auth/login`, {
+        const loginResponse = await fetch(`${config.functionsBaseUrl}/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: 'admin@spektif.com', password: 'admin123' }),
@@ -201,7 +202,7 @@ export default function BoardChatPage() {
       }
 
       // Send to backend
-      const response = await fetch(`https://europe-west4-spektif-agency-final-prod.cloudfunctions.net/chat/board/${boardId}`, {
+      const response = await fetch(`${config.functionsBaseUrl}/chat/board/${boardId}`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

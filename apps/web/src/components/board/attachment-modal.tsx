@@ -1,5 +1,6 @@
 'use client'
 
+import { config } from '@/lib/config'
 import React, { useState, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -114,9 +115,7 @@ export function AttachmentModal({ isOpen, onClose, onUpload, onAddLink, boardId,
         const fileData = await fileToBase64(file)
         setUploadProgress(50)
 
-        const apiUrl = process.env.NODE_ENV === 'development' 
-          ? 'http://localhost:5001/spektif-agency-final-prod/europe-west4'
-          : process.env.NEXT_PUBLIC_FIREBASE_FUNCTIONS_URL || 'https://europe-west4-spektif-agency-final-prod.cloudfunctions.net'
+        const apiUrl = config.functionsBaseUrl
         
         setUploadProgress(75)
         const response = await fetch(`${apiUrl}/uploadFile`, {

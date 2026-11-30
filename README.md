@@ -13,9 +13,9 @@ A modern project management application optimized for Turkish users, built with 
 ## 🚀 Quick Start (Local Development)
 
 ### Prerequisites
-- Node.js >= 18
+- Node.js 22
 - Bun (package manager)
-- Java JDK (for Firebase emulators)
+- Java JDK 21 (for Firebase emulators)
 
 ### 1. Install Dependencies
 ```bash
@@ -23,29 +23,26 @@ bun install
 cd functions && npm install && cd ..
 ```
 
-### 2. Start Firebase Emulators
+### 2. Start Everything
 ```bash
-firebase emulators:start
+bun run dev:all
 ```
-This starts:
+This builds the functions once, then runs the Firebase emulators (project `demo-spektif`), the functions TypeScript watcher and the web app side by side. You can also run them separately with `bun run dev:emulators`, `bun run dev:functions` and `bun run dev:web`.
+
+- Web app: http://localhost:3000/tr
+- Emulator UI: http://localhost:4000
 - Firestore: http://localhost:8080
 - Auth: http://localhost:9099
 - Storage: http://localhost:9199
 - Functions: http://localhost:5001
-- Emulator UI: http://localhost:4000
 
 ### 3. Seed the Database (First time only)
-Open the Emulator UI at http://localhost:4000 or call:
 ```bash
-curl http://localhost:5001/spektif-agency-dev/europe-west4/seedDatabase
+curl http://localhost:5001/demo-spektif/europe-west4/seedDatabase
 ```
 
-### 4. Start the Web App
-```bash
-cd apps/web
-bun dev
-```
-The app runs at: http://localhost:8080
+### 4. Open the App
+Go to http://localhost:3000/tr and sign in with the credentials below.
 
 ### 5. Login Credentials
 - **Email**: admin@spektif.com

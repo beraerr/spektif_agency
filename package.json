@@ -18,13 +18,18 @@
     "firebase:login": "firebase login",
     "firebase:deploy": "firebase deploy",
     "firebase:emulators": "firebase emulators:start",
-    "firebase:migrate": "node scripts/migrate-to-firebase.js"
+    "predev:all": "npm --prefix functions run build",
+    "dev:emulators": "firebase emulators:start --project demo-spektif --import=./emulator-data --export-on-exit",
+    "dev:functions": "npm --prefix functions run build:watch",
+    "dev:web": "bun --cwd apps/web dev",
+    "dev:all": "concurrently -n emulators,functions,web -c blue,green,magenta \"bun run dev:emulators\" \"bun run dev:functions\" \"bun run dev:web\""
   },
   "devDependencies": {
     "@turbo/gen": "^1.13.0",
     "firebase-tools": "^15.11.0",
     "prettier": "^3.0.0",
-    "turbo": "^1.13.0"
+    "turbo": "^1.13.0",
+    "concurrently": "^9.0.0"
   },
   "engines": {
     "node": ">=18"

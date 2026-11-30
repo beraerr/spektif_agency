@@ -1,3 +1,4 @@
+import { config } from './config'
 import { NextAuthOptions } from 'next-auth'
 // import { PrismaAdapter } from '@next-auth/prisma-adapter'
 import CredentialsProvider from 'next-auth/providers/credentials'
@@ -27,10 +28,7 @@ export const authOptions: NextAuthOptions = {
         }
 
         try {
-          // Use local emulators for development
-          const apiUrl = process.env.NODE_ENV === 'development' 
-            ? 'http://localhost:5001/spektif-agency-final-prod/europe-west4'
-            : (process.env.NEXT_PUBLIC_FIREBASE_FUNCTIONS_URL || 'http://localhost:5001/spektif-agency-final-prod/europe-west4')
+          const apiUrl = config.functionsBaseUrl
           console.log('🔐 NextAuth trying to login with API URL:', apiUrl)
           const response = await fetch(`${apiUrl}/login`, {
             method: 'POST',

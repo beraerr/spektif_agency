@@ -1,14 +1,15 @@
 import { initializeApp, FirebaseApp } from 'firebase/app'
 import { getFirestore, connectFirestoreEmulator, Firestore } from 'firebase/firestore'
 import { getAuth, connectAuthEmulator, Auth } from 'firebase/auth'
+import { config } from './config'
 import { getStorage, connectStorageEmulator, FirebaseStorage } from 'firebase/storage'
 
 // Development configuration for emulators
 const devConfig = {
   apiKey: 'demo-api-key',
   authDomain: 'localhost',
-  projectId: 'spektif-agency-dev',
-  storageBucket: 'spektif-agency-dev.appspot.com',
+  projectId: config.firebaseProjectId,
+  storageBucket: `${config.firebaseProjectId}.appspot.com`,
   messagingSenderId: '000000000000',
   appId: 'demo-app-id',
 }
@@ -25,7 +26,7 @@ const prodConfig = {
 }
 
 // Use dev config in development, prod config in production
-const isDev = process.env.NODE_ENV === 'development'
+const isDev = config.useEmulators
 const firebaseConfig = isDev ? devConfig : prodConfig
 
 // Initialize Firebase

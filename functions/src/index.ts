@@ -6,25 +6,16 @@ import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { Request, Response } from "express";
 
-// Initialize Firebase Admin
-// In development/emulator mode, credentials are not needed
-// In production, set GOOGLE_APPLICATION_CREDENTIALS environment variable
-if (process.env.FUNCTIONS_EMULATOR === 'true') {
-  // Running in emulator - no credentials needed
-  admin.initializeApp({
-    projectId: 'spektif-agency-dev',
-    storageBucket: 'spektif-agency-dev.appspot.com',
-  });
-} else {
-  // Production - use environment variables or default credentials
-  admin.initializeApp();
-}
+// Initialize Firebase Admin.
+// The project ID comes from the runtime: the emulator sets GCLOUD_PROJECT from
+// the --project flag, and Cloud Functions provides it in production.
+admin.initializeApp();
 
-// Use default database in development, 'spektif' in production
 const isEmulator = process.env.FUNCTIONS_EMULATOR === 'true';
-const db = isEmulator ? getFirestore(admin.app()) : getFirestore(admin.app(), "spektif");
+// Always use the default Firestore database.
+const db = getFirestore(admin.app());
 const storage = getStorage(admin.app());
-console.log(isEmulator ? "🔥 DEV MODE: Using Firebase Emulators" : "🔥 PROD MODE: Using Spektif Database");
+console.log(isEmulator ? "🔥 DEV MODE: Using Firebase Emulators" : "🔥 PROD MODE: Using Firebase");
 
 // Set global options for cost control and region
 setGlobalOptions({ 
@@ -1477,18 +1468,13 @@ export const testFirestore = onRequest(
       const testDoc = await db.collection('test').doc('connection').get();
       console.log('✅ Firestore connection successful');
       
-      // Get the actual database ID (hardcoded since we know it's spektif)
-      const actualDatabaseId = 'spektif';
-      
       return res.json({
         success: true,
         message: 'Firestore connection successful',
         exists: testDoc.exists,
         data: testDoc.data(),
-        projectId: 'spektif-agency-final-prod',
-        actualDatabaseId: actualDatabaseId,
-        configuredDatabaseId: 'spektif',
-        dbObject: typeof db
+        projectId: admin.app().options.projectId ?? process.env.GCLOUD_PROJECT,
+        databaseId: '(default)'
       });
     } catch (error) {
       console.error('❌ Firestore connection failed:', error);
@@ -1496,8 +1482,8 @@ export const testFirestore = onRequest(
         success: false,
         error: 'Firestore connection failed',
         details: error.message,
-        projectId: 'spektif-agency-final-prod',
-        databaseId: 'spektif'
+        projectId: admin.app().options.projectId ?? process.env.GCLOUD_PROJECT,
+        databaseId: '(default)'
       });
     }
   });

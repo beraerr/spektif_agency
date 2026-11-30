@@ -67,3 +67,11 @@ logs
 # Supabase
 .branches
 .temp
+
+# Local tooling / archives
+.docs.zip
+continue.config.json
+.cursor/worktrees.json
+
+# Build output
+functions/lib/

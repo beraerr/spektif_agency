@@ -1,5 +1,6 @@
 'use client'
 
+import { config } from '@/lib/config'
 import { useState, useEffect } from 'react'
 
 export function DebugInfo() {
@@ -8,8 +9,7 @@ export function DebugInfo() {
 
   useEffect(() => {
     const checkApiStatus = async () => {
-      // Always use Firebase Functions - no more dual API system
-      const url = process.env.NEXT_PUBLIC_FIREBASE_FUNCTIONS_URL || 'https://europe-west4-spektif-agency-final-prod.cloudfunctions.net'
+      const url = config.functionsBaseUrl
       setApiUrl(url)
       
       try {

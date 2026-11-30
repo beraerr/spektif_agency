@@ -1,18 +1,6 @@
 import { getSession } from 'next-auth/react'
 import { cache, cacheKeys, cacheTTL } from './cache'
-
-// Firebase Functions URL - ALWAYS use emulators in development
-const getApiUrl = () => {
-  // Always use emulators for local development
-  if (typeof window !== 'undefined' && window.location.hostname === 'localhost') {
-    return 'http://localhost:5001/spektif-agency-final-prod/europe-west4'
-  }
-  if (process.env.NODE_ENV === 'development') {
-    return 'http://localhost:5001/spektif-agency-final-prod/europe-west4'
-  }
-  // Production URL (when deployed)
-  return process.env.NEXT_PUBLIC_FIREBASE_FUNCTIONS_URL || 'http://localhost:5001/spektif-agency-final-prod/europe-west4'
-}
+import { config } from './config'
 
 class ApiClient {
   private async getAuthHeaders() {
@@ -27,7 +15,7 @@ class ApiClient {
 
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const headers = await this.getAuthHeaders()
-    const apiUrl = getApiUrl()
+    const apiUrl = config.functionsBaseUrl
     
     try {
       console.log(`[API] ${options.method || 'GET'} ${apiUrl}${endpoint}`, options.body ? JSON.parse(options.body as string) : '')

@@ -1,5 +1,6 @@
 'use client'
 
+import { config } from '@/lib/config'
 import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
@@ -64,7 +65,7 @@ const useAccountingData = (boardId: string) => {
         let token = (session as any)?.user?.backendToken
         
         if (!token) {
-          const apiUrl = process.env.NEXT_PUBLIC_FIREBASE_FUNCTIONS_URL || 'https://europe-west4-spektif-agency-final-prod.cloudfunctions.net'
+          const apiUrl = config.functionsBaseUrl
           const loginResponse = await fetch(`${apiUrl}/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -78,7 +79,7 @@ const useAccountingData = (boardId: string) => {
         }
 
         // Try to fetch real accounting data
-        const apiUrl = process.env.NEXT_PUBLIC_FIREBASE_FUNCTIONS_URL || 'https://europe-west4-spektif-agency-final-prod.cloudfunctions.net'
+        const apiUrl = config.functionsBaseUrl
         const response = await fetch(`${apiUrl}/accounting/board/${boardId}`, {
           headers: {
             'Authorization': `Bearer ${token}`,

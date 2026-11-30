@@ -2,17 +2,7 @@
  * Base API service - Common functionality for all API services
  */
 import { getSession } from 'next-auth/react'
-
-// Get the correct API URL (emulator in dev, production in prod)
-const getApiUrl = () => {
-  if (typeof window !== 'undefined' && window.location.hostname === 'localhost') {
-    return 'http://localhost:5001/spektif-agency-final-prod/europe-west4'
-  }
-  if (process.env.NODE_ENV === 'development') {
-    return 'http://localhost:5001/spektif-agency-final-prod/europe-west4'
-  }
-  return process.env.NEXT_PUBLIC_FIREBASE_FUNCTIONS_URL || 'http://localhost:5001/spektif-agency-final-prod/europe-west4'
-}
+import { config } from '../../config'
 
 export class BaseApiService {
   protected async getAuthHeaders() {
@@ -27,7 +17,7 @@ export class BaseApiService {
 
   protected async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const headers = await this.getAuthHeaders()
-    const apiUrl = getApiUrl()
+    const apiUrl = config.functionsBaseUrl
     
     try {
       console.log(`[API] ${options.method || 'GET'} ${apiUrl}${endpoint}`)
