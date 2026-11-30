@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { CardHistory } from '@/components/accounting/card-history'
 
 // Mock data
 const subscriptionData = {
@@ -591,6 +592,8 @@ export default function AccountingPage() {
               </Card>
             </TabsContent>
           </Tabs>
+
+          <CardHistory organizationId={orgId} />
         </div>
       </main>
     </div>

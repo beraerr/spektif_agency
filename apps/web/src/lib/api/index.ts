@@ -12,6 +12,7 @@ import { boardService } from './services/board.service'
 import { listService } from './services/list.service'
 import { cardService } from './services/card.service'
 import { userService } from './services/user.service'
+import type { UpdateCardDto } from '@/types/api'
 
 // Unified API client with grouped services
 // Also includes legacy methods for backwards compatibility
@@ -68,8 +69,8 @@ export const apiClient = {
     return listService.updateList(listId, data)
   },
 
-  async deleteList(listId: string) {
-    return listService.deleteList(listId)
+  async deleteList(listId: string, boardId: string) {
+    return listService.deleteList(listId, boardId)
   },
 
   async reorderLists(boardId: string, listOrders: any[]) {
@@ -80,12 +81,12 @@ export const apiClient = {
     return cardService.createCard(data)
   },
 
-  async updateCard(cardId: string, data: any) {
-    return cardService.updateCard(cardId, data)
+  async updateCard(cardId: string, boardId: string, data: UpdateCardDto) {
+    return cardService.updateCard(cardId, boardId, data)
   },
 
-  async deleteCard(cardId: string) {
-    return cardService.deleteCard(cardId)
+  async deleteCard(cardId: string, boardId: string) {
+    return cardService.deleteCard(cardId, boardId)
   },
 
   async moveCard(cardId: string, data: any) {
@@ -200,8 +201,8 @@ class LegacyApiClient extends BaseApiService {
     return listService.updateList(listId, data)
   }
 
-  async deleteList(listId: string) {
-    return listService.deleteList(listId)
+  async deleteList(listId: string, boardId: string) {
+    return listService.deleteList(listId, boardId)
   }
 
   async reorderLists(boardId: string, listOrders: any[]) {
@@ -212,12 +213,12 @@ class LegacyApiClient extends BaseApiService {
     return cardService.createCard(data)
   }
 
-  async updateCard(cardId: string, data: any) {
-    return cardService.updateCard(cardId, data)
+  async updateCard(cardId: string, boardId: string, data: UpdateCardDto) {
+    return cardService.updateCard(cardId, boardId, data)
   }
 
-  async deleteCard(cardId: string) {
-    return cardService.deleteCard(cardId)
+  async deleteCard(cardId: string, boardId: string) {
+    return cardService.deleteCard(cardId, boardId)
   }
 
   async moveCard(cardId: string, data: any) {
@@ -290,7 +291,8 @@ class LegacyApiClient extends BaseApiService {
       body: JSON.stringify({
         cardId,
         boardId,
-        attachmentId
+        attachmentId,
+        actorId: await this.getActorId()
       }),
     })
   }

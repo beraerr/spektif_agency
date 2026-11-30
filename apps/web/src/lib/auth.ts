@@ -55,6 +55,7 @@ export const authOptions: NextAuthOptions = {
               image: null,
               // Store additional data
               role: data.user.role || 'ADMIN', // Add role with fallback
+              level: data.user.level,
               organizationId: data.user.organizationId,
               organizations: data.organizations || [],
               token: data.token,
@@ -79,6 +80,7 @@ export const authOptions: NextAuthOptions = {
         token.id = user.id
         token.organizationId = user.organizationId
         token.role = (user as any).role || 'ADMIN' // Add fallback
+        token.level = user.level
         token.organizations = (user as any).organizations
         token.backendToken = (user as any).token
       }
@@ -88,6 +90,7 @@ export const authOptions: NextAuthOptions = {
       if (token) {
         (session.user as any).id = token.id as string
         (session.user as any).role = token.role as string
+        session.user.level = token.level;
         (session.user as any).organizations = token.organizations as any
         (session.user as any).backendToken = token.backendToken as string;
         session.user.organizationId = token.organizationId

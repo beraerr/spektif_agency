@@ -16,24 +16,37 @@ import {
   Calendar,
   MessageSquare,
   Folder,
-  Paperclip
+  Paperclip,
+  ListChecks
 } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
-import { useTranslations } from 'next-intl'
-import type { ClientCard } from '@/types/api'
+import { useLocale, useTranslations } from 'next-intl'
+import type { ClientCard, ClientWorkLogEntry } from '@/types/api'
+import type { CardStatus } from '@/types/board'
+import { LinkifiedText } from '@/components/ui/linkified-text'
 
-function isDoneListTitle(title: string): boolean {
-  const normalized = title.toLowerCase()
-  return normalized.includes('tamamlan') || normalized.includes('done')
+const statusStyles: Record<CardStatus, string> = {
+  planned: 'bg-slate-500/20 text-slate-200',
+  in_progress: 'bg-blue-500/20 text-blue-300',
+  done: 'bg-green-500/20 text-green-400'
+}
+
+/** A project counts as done when its status says so or it sits in a list marked as done. */
+function isProjectDone(project: ClientCard): boolean {
+  return project.status === 'done' || project.listIsDone
 }
 
 export default function ClientDashboardPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
   const t = useTranslations('dashboard')
+  const tPortal = useTranslations('clientPortal')
+  const tStatus = useTranslations('cardStatus')
+  const locale = useLocale()
   const [projects, setProjects] = useState<ClientCard[]>([])
+  const [workLog, setWorkLog] = useState<ClientWorkLogEntry[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -43,7 +56,7 @@ export default function ClientDashboardPage() {
   }, [status, router])
 
   useEffect(() => {
-    // Load the cards this client is a member of
+    // Load the cards this client is a member of and the work log of their lists
     const loadData = async () => {
       try {
         const user = session?.user
@@ -52,7 +65,12 @@ export default function ClientDashboardPage() {
           return
         }
 
-        setProjects(await apiClient.getClientCards(user.organizationId, user.id))
+        const [cards, log] = await Promise.all([
+          apiClient.getClientCards(user.organizationId, user.id),
+          apiClient.getClientWorkLog(user.organizationId, user.id)
+        ])
+        setProjects(cards)
+        setWorkLog(log)
       } catch (error) {
         console.error('Error loading data:', error)
         toast.error('Veriler yuklenirken hata olustu')
@@ -82,7 +100,7 @@ export default function ClientDashboardPage() {
   }
 
   const user = session?.user as any
-  const completedProjects = projects.filter(p => isDoneListTitle(p.listTitle)).length
+  const completedProjects = projects.filter(isProjectDone).length
   const activeProjects = projects.length - completedProjects
 
   return (
@@ -140,18 +158,91 @@ export default function ClientDashboardPage() {
           </Card>
         </div>
 
+        {/* Work log */}
+        <Card className="bg-purple-800/50 border-purple-700 mb-6">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center">
+              <ListChecks className="w-5 h-5 mr-2" />
+              {tPortal('workLog')} ({workLog.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {workLog.length === 0 ? (
+              <p className="text-purple-300 text-center py-4">{tPortal('workLogEmpty')}</p>
+            ) : (
+              <ol className="relative border-l border-purple-600 ml-2 space-y-6">
+                {workLog.map((entry) => (
+                  <li key={entry.cardId} className="ml-6">
+                    <span className="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full bg-purple-400" />
+                    <div className="p-4 bg-purple-700/50 rounded-lg">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                        <h3 className="text-white font-medium">{entry.title}</h3>
+                        {entry.status && (
+                          <Badge className={statusStyles[entry.status]}>{tStatus(entry.status)}</Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-purple-300 mb-2">
+                        {entry.boardTitle} · {entry.listTitle}
+                        {entry.createdAt && ` · ${new Date(entry.createdAt).toLocaleDateString(locale)}`}
+                      </p>
+                      {entry.description && (
+                        <LinkifiedText text={entry.description} className="block text-sm text-purple-100 mb-3" />
+                      )}
+                      {entry.attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-3">
+                          {entry.attachments.map((attachment) =>
+                            attachment.mimeType.startsWith('image/') ? (
+                              <a
+                                key={attachment.id}
+                                href={attachment.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block h-20 w-20 overflow-hidden rounded border border-purple-500"
+                                aria-label={tPortal('openFullSize', { name: attachment.name })}
+                              >
+                                <img
+                                  src={attachment.url}
+                                  alt={attachment.name}
+                                  className="h-full w-full object-cover"
+                                  loading="lazy"
+                                />
+                              </a>
+                            ) : (
+                              <a
+                                key={attachment.id}
+                                href={attachment.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                download={attachment.mimeType === 'link' ? undefined : attachment.name}
+                                className="inline-flex items-center rounded border border-purple-500 px-3 py-2 text-sm text-purple-100 hover:bg-purple-600/50"
+                              >
+                                <Paperclip className="w-4 h-4 mr-2" />
+                                {attachment.name}
+                              </a>
+                            )
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </CardContent>
+        </Card>
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Projects */}
           <Card className="bg-purple-800/50 border-purple-700">
             <CardHeader>
               <CardTitle className="text-white flex items-center">
                 <Folder className="w-5 h-5 mr-2" />
-                Projelerim ({projects.length})
+                {tPortal('projects')} ({projects.length})
               </CardTitle>
             </CardHeader>
             <CardContent>
               {projects.length === 0 ? (
-                <p className="text-purple-300 text-center py-4">Henuz atanan proje yok</p>
+                <p className="text-purple-300 text-center py-4">{tPortal('projectsEmpty')}</p>
               ) : (
                 <div className="space-y-4">
                   {projects.map((project) => (
@@ -162,15 +253,15 @@ export default function ClientDashboardPage() {
                       <div className="flex items-center justify-between mb-2">
                         <h3 className="text-white font-medium">{project.title}</h3>
                         <Badge className={
-                          isDoneListTitle(project.listTitle)
+                          isProjectDone(project)
                             ? 'bg-green-500/20 text-green-400'
                             : 'bg-blue-500/20 text-blue-400'
                         }>
-                          {project.listTitle}
+                          {project.status ? tStatus(project.status) : project.listTitle}
                         </Badge>
                       </div>
                       {project.description && (
-                        <p className="text-sm text-purple-300 mb-2">{project.description}</p>
+                        <LinkifiedText text={project.description} className="block text-sm text-purple-300 mb-2" />
                       )}
                       <div className="flex items-center justify-between text-sm text-purple-300">
                         <span>{project.boardTitle}</span>
@@ -184,7 +275,7 @@ export default function ClientDashboardPage() {
                           {project.dueDate && (
                             <span className="flex items-center">
                               <Calendar className="w-4 h-4 mr-1" />
-                              Teslim: {new Date(project.dueDate).toLocaleDateString('tr-TR')}
+                              {tPortal('due', { date: new Date(project.dueDate).toLocaleDateString(locale) })}
                             </span>
                           )}
                         </div>

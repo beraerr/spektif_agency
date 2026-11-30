@@ -1,6 +1,14 @@
 import { getSession } from 'next-auth/react'
 import { cache, cacheKeys, cacheTTL } from './cache'
-import type { UpcomingDeadline, ClientCard } from '@/types/api'
+import type {
+  UpcomingDeadline,
+  ClientCard,
+  ClientWorkLogEntry,
+  AccountingEntry,
+  UpdateCardDto,
+  UpdateListDto
+} from '@/types/api'
+import type { Card, EmployeeLevel } from '@/types'
 import { config } from './config'
 
 class ApiClient {
@@ -12,6 +20,19 @@ class ApiClient {
         Authorization: `Bearer ${(session?.user as any)?.backendToken}`
       })
     }
+  }
+
+  /**
+   * Identity sent with every card-changing call. The backend resolves it in a
+   * single place (`resolveActor`), which will switch to verified tokens in Phase 2.
+   */
+  private async getActorId(): Promise<string> {
+    const session = await getSession()
+    const actorId = session?.user?.id
+    if (!actorId) {
+      throw new Error('You must be signed in to do this')
+    }
+    return actorId
   }
 
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -84,6 +105,7 @@ class ApiClient {
     position: string
     phone: string
     role: string
+    level?: EmployeeLevel
     password?: string
   }) {
     return this.request('/createEmployee', {
@@ -158,6 +180,7 @@ class ApiClient {
     email: string
     position: string
     role: string
+    level: EmployeeLevel
     password?: string
   }>) {
     return this.request('/updateEmployee', {
@@ -213,15 +236,19 @@ class ApiClient {
     })
   }
 
-  async getBoard(boardId: string) {
+  async getBoard(boardId: string, forceRefresh = false) {
     const cacheKey = cacheKeys.board(boardId)
-    const cached = cache.get(cacheKey)
+    const cached = forceRefresh ? null : cache.get(cacheKey)
     if (cached) {
       console.log('📦 Cache hit for board')
       return cached
     }
 
-    const data = await this.request(`/getBoard?boardId=${boardId}`)
+    // The signed-in user decides whether administrative cards are included.
+    const session = await getSession()
+    const params = new URLSearchParams({ boardId })
+    if (session?.user?.id) params.append('actorId', session.user.id)
+    const data = await this.request(`/getBoard?${params.toString()}`)
     cache.set(cacheKey, data, cacheTTL.medium)
     return data
   }
@@ -308,10 +335,7 @@ class ApiClient {
     })
   }
 
-  async updateList(listId: string, data: Partial<{
-    title: string
-    position: number
-  }>) {
+  async updateList(listId: string, data: UpdateListDto) {
     return this.request('/updateList', {
       method: 'POST',
       body: JSON.stringify({
@@ -321,12 +345,13 @@ class ApiClient {
     })
   }
 
-  async deleteList(listId: string) {
-    return this.request('/updateList', {
+  async deleteList(listId: string, boardId: string) {
+    return this.request('/deleteList', {
       method: 'POST',
       body: JSON.stringify({
-        id: listId,
-        deleted: true
+        listId,
+        boardId,
+        actorId: await this.getActorId()
       }),
     })
   }
@@ -351,6 +376,8 @@ class ApiClient {
     if (filters?.listId) params.append('listId', filters.listId)
     if (filters?.boardId) params.append('boardId', filters.boardId)
     if (filters?.userId) params.append('userId', filters.userId)
+    const session = await getSession()
+    if (session?.user?.id) params.append('actorId', session.user.id)
 
     return this.request(`/getCards?${params.toString()}`)
   }
@@ -368,32 +395,46 @@ class ApiClient {
     })
   }
 
-  async updateCard(cardId: string, data: Partial<{
-    title: string
-    description: string
-    dueDate: string
-    listId: string
-    position: number
-    attachments: any[]
-    labels: string[]
-  }>) {
-    return this.request('/updateCard', {
+  async updateCard(cardId: string, boardId: string, data: UpdateCardDto): Promise<Card> {
+    return this.request<Card>('/updateCard', {
       method: 'POST',
       body: JSON.stringify({
         id: cardId,
+        boardId,
+        actorId: await this.getActorId(),
         ...data
       }),
     })
   }
 
-  async deleteCard(cardId: string) {
-    return this.request('/updateCard', {
+  async deleteCard(cardId: string, boardId: string) {
+    return this.request('/deleteCard', {
       method: 'POST',
       body: JSON.stringify({
-        id: cardId,
-        deleted: true
+        cardId,
+        boardId,
+        actorId: await this.getActorId()
       }),
     })
+  }
+
+  async archiveCard(cardId: string, boardId: string) {
+    return this.request('/archiveCard', {
+      method: 'POST',
+      body: JSON.stringify({ cardId, boardId, actorId: await this.getActorId() }),
+    })
+  }
+
+  async restoreCard(cardId: string, boardId: string) {
+    return this.request('/restoreCard', {
+      method: 'POST',
+      body: JSON.stringify({ cardId, boardId, actorId: await this.getActorId() }),
+    })
+  }
+
+  async getArchivedCards(boardId: string): Promise<Card[]> {
+    const params = new URLSearchParams({ boardId, actorId: await this.getActorId() })
+    return this.request<Card[]>(`/getArchivedCards?${params.toString()}`)
   }
 
   async moveCard(cardId: string, data: {
@@ -405,6 +446,7 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({
         cardId: cardId,
+        actorId: await this.getActorId(),
         ...data
       }),
     })
@@ -425,6 +467,8 @@ class ApiClient {
     const params = new URLSearchParams({ boardId })
     if (startDate) params.append('startDate', startDate)
     if (endDate) params.append('endDate', endDate)
+    const session = await getSession()
+    if (session?.user?.id) params.append('actorId', session.user.id)
     
     return this.request(`/getCalendarEvents?${params.toString()}`)
   }
@@ -433,14 +477,14 @@ class ApiClient {
   async addCardMember(cardId: string, boardId: string, userId: string) {
     return this.request('/addCardMember', {
       method: 'POST',
-      body: JSON.stringify({ cardId, boardId, userId }),
+      body: JSON.stringify({ cardId, boardId, userId, actorId: await this.getActorId() }),
     })
   }
 
   async removeCardMember(cardId: string, boardId: string, userId: string) {
     return this.request('/removeCardMember', {
       method: 'POST',
-      body: JSON.stringify({ cardId, boardId, userId }),
+      body: JSON.stringify({ cardId, boardId, userId, actorId: await this.getActorId() }),
     })
   }
 
@@ -456,6 +500,17 @@ class ApiClient {
     return this.request<ClientCard[]>(`/getClientCards?${params.toString()}`)
   }
 
+  async getClientWorkLog(organizationId: string, clientId: string): Promise<ClientWorkLogEntry[]> {
+    const params = new URLSearchParams({ organizationId, clientId })
+    return this.request<ClientWorkLogEntry[]>(`/getClientWorkLog?${params.toString()}`)
+  }
+
+  // Accounting card history
+  async getAccountingEntries(organizationId: string): Promise<AccountingEntry[]> {
+    const params = new URLSearchParams({ organizationId, actorId: await this.getActorId() })
+    return this.request<AccountingEntry[]>(`/getAccountingEntries?${params.toString()}`)
+  }
+
   // Card Attachments
   async getCardAttachments(cardId: string, boardId: string) {
     return this.request(`/getCardAttachments?cardId=${cardId}&boardId=${boardId}`)
@@ -467,7 +522,8 @@ class ApiClient {
       body: JSON.stringify({
         cardId,
         boardId,
-        attachmentId
+        attachmentId,
+        actorId: await this.getActorId()
       }),
     })
   }
@@ -478,7 +534,8 @@ class ApiClient {
       body: JSON.stringify({
         cardId,
         boardId,
-        attachmentId
+        attachmentId,
+        actorId: await this.getActorId()
       }),
     })
   }
@@ -512,7 +569,8 @@ class ApiClient {
         cardId,
         fileName: file.name,
         fileType: file.type,
-        fileData: base64Content
+        fileData: base64Content,
+        actorId: await this.getActorId()
       }),
     })
   }

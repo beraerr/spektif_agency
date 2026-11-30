@@ -15,6 +15,19 @@ export class BaseApiService {
     }
   }
 
+  /**
+   * Identity sent with every card-changing call. The backend resolves it in a
+   * single place (`resolveActor`), which will switch to verified tokens in Phase 2.
+   */
+  protected async getActorId(): Promise<string> {
+    const session = await getSession()
+    const actorId = session?.user?.id
+    if (!actorId) {
+      throw new Error('You must be signed in to do this')
+    }
+    return actorId
+  }
+
   protected async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const headers = await this.getAuthHeaders()
     const apiUrl = config.functionsBaseUrl

@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
 import { apiClient } from '@/lib/api'
 import { Board, List, Card } from './use-boards'
-import { createActivity } from './use-activities'
+import type { UpdateCardDto, UpdateListDto } from '@/types/api'
+import { invalidateDeadlines } from './use-deadlines'
 
 export function useBoard(boardId: string) {
   const { data: session } = useSession()
@@ -41,7 +42,7 @@ export function useBoard(boardId: string) {
         }
       }
       
-      const data = await apiClient.getBoard(boardId) as Board
+      const data = await apiClient.getBoard(boardId, forceRefresh) as Board
       setBoard(data)
       setError(null)
       
@@ -80,11 +81,11 @@ export function useBoard(boardId: string) {
     }
   }
 
-  const updateList = async (listId: string, data: Partial<{ title: string; position: number }>) => {
+  const updateList = async (listId: string, data: Omit<UpdateListDto, 'boardId'>) => {
     if (!board) return
 
     try {
-      const updatedList = await apiClient.updateList(listId, data) as any
+      const updatedList = await apiClient.updateList(listId, { ...data, boardId: board.id }) as any
       
       setBoard(prev => prev ? {
         ...prev,
@@ -103,7 +104,7 @@ export function useBoard(boardId: string) {
     if (!board) return
 
     try {
-      await apiClient.deleteList(listId)
+      await apiClient.deleteList(listId, board.id)
       
       setBoard(prev => prev ? {
         ...prev,
@@ -149,26 +150,16 @@ export function useBoard(boardId: string) {
     }
   }
 
-  const updateCard = async (cardId: string, data: Partial<{
-    title: string
-    description: string
-    dueDate: string
-    listId: string
-    position: number
-    attachments: any[]
-    labels: string[]
-  }>) => {
+  const updateCard = async (cardId: string, data: UpdateCardDto) => {
     if (!board) return
 
     try {
       // Find the card first to preserve its listId
       let cardListId: string | undefined
-      let oldCard: Card | undefined
       for (const list of board.lists) {
         const card = list.cards.find(c => c.id === cardId)
         if (card) {
           cardListId = card.listId || list.id
-          oldCard = card
           break
         }
       }
@@ -178,67 +169,28 @@ export function useBoard(boardId: string) {
         ? { ...data, listId: cardListId }
         : data
       
-      const updatedCard = await apiClient.updateCard(cardId, updateData) as any
-      
-      console.log('updateCard hook - API response:', updatedCard)
-      console.log('updateCard hook - Input data:', updateData)
-      
-      // Ensure the updated card has listId
-      const cardWithListId = { ...updatedCard, listId: updatedCard.listId || cardListId }
-      
-      // Check if labels changed and now includes "proje" label
-      if (data.labels && board.organizationId) {
-        const newLabels = data.labels || []
-        const oldLabels = oldCard?.labels || []
-        const hasNewProjeLabel = newLabels.some((l: string) => 
-          l.toLowerCase().includes('proje') || l.toLowerCase() === 'project'
-        )
-        const hadOldProjeLabel = oldLabels.some((l: string) => 
-          l.toLowerCase().includes('proje') || l.toLowerCase() === 'project'
-        )
-        
-        // If proje label was just added (not there before), create activity
-        if (hasNewProjeLabel && !hadOldProjeLabel) {
-          const userName = (session?.user as any)?.name || 'Admin'
-          try {
-            await createActivity(
-              board.organizationId,
-              'project_created',
-              `<span class="font-medium">${userName}</span> yeni proje oluşturdu: <span class="font-medium">${cardWithListId.title || 'Untitled'}</span>`,
-              {
-                userName,
-                projectName: cardWithListId.title,
-                cardId,
-                boardId: board.id
-              }
-            )
-          } catch (activityError) {
-            console.error('Error creating activity:', activityError)
-          }
-        }
-      }
+      const updatedCard = await apiClient.updateCard(cardId, board.id, updateData)
       
       setBoard(prev => {
         if (!prev) return null
         
-        const newBoard = {
+        return {
           ...prev,
           lists: prev.lists.map(list => ({
             ...list,
             cards: list.cards.map(card => 
-              card.id === cardId ? { ...card, ...cardWithListId } : card
+              card.id === cardId
+                ? { ...card, ...updatedCard, listId: updatedCard.listId || card.listId }
+                : card
             )
           }))
         }
-        
-        console.log('updateCard hook - Updated board state:', newBoard)
-        return newBoard
       })
       
       // Clear cache to force fresh fetch on next refresh
       clearCache()
       
-      return cardWithListId
+      return updatedCard
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : 'Failed to update card')
     }
@@ -297,17 +249,48 @@ export function useBoard(boardId: string) {
     if (!board) return
 
     try {
-      await apiClient.deleteCard(cardId)
-      
-      setBoard(prev => prev ? {
-        ...prev,
-        lists: prev.lists.map(list => ({
-          ...list,
-          cards: list.cards.filter(card => card.id !== cardId)
-        }))
-      } : null)
+      await apiClient.deleteCard(cardId, board.id)
+      removeCardFromState(cardId)
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : 'Failed to delete card')
+    }
+  }
+
+  const removeCardFromState = (cardId: string) => {
+    setBoard(prev => prev ? {
+      ...prev,
+      lists: prev.lists.map(list => ({
+        ...list,
+        cards: list.cards.filter(card => card.id !== cardId)
+      }))
+    } : null)
+    clearCache()
+    invalidateDeadlines()
+  }
+
+  const archiveCard = async (cardId: string) => {
+    if (!board) return
+
+    try {
+      await apiClient.archiveCard(cardId, board.id)
+      removeCardFromState(cardId)
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : 'Failed to archive card')
+    }
+  }
+
+  /** Brings an archived card back; the board is reloaded because the card is not in local state. */
+  const restoreCard = async (cardId: string) => {
+    if (!board) return
+
+    try {
+      await apiClient.restoreCard(cardId, board.id)
+      clearCache()
+      invalidateDeadlines()
+      // Reload without the full-page loading state so the open dialog stays in place.
+      setBoard(await apiClient.getBoard(board.id, true) as Board)
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : 'Failed to restore card')
     }
   }
 
@@ -376,6 +359,8 @@ export function useBoard(boardId: string) {
     updateCard,
     moveCard,
     deleteCard,
+    archiveCard,
+    restoreCard,
     updateListsOrder,
     updateBoard,
     refetch: fetchBoard

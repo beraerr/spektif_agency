@@ -1,6 +1,8 @@
 /**
  * API request/response types and DTOs
  */
+import type { Attachment, CardStatus, ChecklistItem, Currency, Scope } from './board'
+import type { EmployeeLevel } from './user'
 
 // Generic API Response wrapper
 export interface ApiResponse<T> {
@@ -50,8 +52,11 @@ export interface CreateListDto {
 }
 
 export interface UpdateListDto {
+  boardId?: string
   title?: string
   position?: number
+  isDone?: boolean
+  clientId?: string | null
 }
 
 export interface CreateCardDto {
@@ -68,8 +73,12 @@ export interface UpdateCardDto {
   dueDate?: string
   listId?: string
   position?: number
-  attachments?: any[]
-  labels?: string[]
+  attachments?: Attachment[]
+  checklist?: ChecklistItem[]
+  scopes?: Scope[]
+  status?: CardStatus | null
+  amount?: number | null
+  currency?: Currency | null
 }
 
 export interface CreateEmployeeDto {
@@ -80,6 +89,7 @@ export interface CreateEmployeeDto {
   position: string
   phone?: string
   role: string
+  level?: EmployeeLevel
   password?: string
 }
 
@@ -110,8 +120,47 @@ export interface ClientCard {
   cardId: string
   title: string
   description: string
+  status: CardStatus | null
   boardTitle: string
   listTitle: string
+  listIsDone: boolean
   dueDate: string | null
   attachmentCount: number
+}
+
+export interface ClientWorkLogAttachment {
+  id: string
+  name: string
+  url: string
+  mimeType: string
+  size: number
+}
+
+// One card of a list assigned to the client (see functions: getClientWorkLog)
+export interface ClientWorkLogEntry {
+  cardId: string
+  title: string
+  description: string
+  status: CardStatus | null
+  boardTitle: string
+  listTitle: string
+  listIsDone: boolean
+  dueDate: string | null
+  createdAt: string | null
+  attachments: ClientWorkLogAttachment[]
+}
+
+export type AccountingEntryStatus = 'active' | 'removed'
+
+// Card history entry (see functions: getAccountingEntries)
+export interface AccountingEntry {
+  id: string
+  cardId: string
+  boardId: string
+  title: string
+  amount: number | null
+  currency: Currency | null
+  status: AccountingEntryStatus
+  createdAt: string | null
+  createdBy: string
 }

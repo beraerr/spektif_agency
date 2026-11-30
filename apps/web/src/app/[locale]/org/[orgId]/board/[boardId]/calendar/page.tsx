@@ -17,7 +17,6 @@ interface CalendarEvent {
   date: string
   boardTitle: string
   listTitle?: string
-  labels?: Array<{ id: string; name: string; color: string }>
   description?: string
   isCompleted?: boolean
   priority?: 'low' | 'medium' | 'high'
@@ -58,7 +57,10 @@ const useCardEvents = (orgId: string, boardId?: string) => {
 
       if (boardId) {
         const apiUrl = config.functionsBaseUrl
-        const cardsResponse = await fetch(`${apiUrl}/getCards?boardId=${boardId}`, {
+        const cardsParams = new URLSearchParams({ boardId })
+        const actorId = session?.user?.id
+        if (actorId) cardsParams.append('actorId', actorId)
+        const cardsResponse = await fetch(`${apiUrl}/getCards?${cardsParams.toString()}`, {
           headers: {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json',
@@ -75,7 +77,6 @@ const useCardEvents = (orgId: string, boardId?: string) => {
               date: card.dueDate,
               boardTitle: card.list?.board?.title || 'Unknown Board',
               listTitle: card.list?.title,
-              labels: card.labels || [],
               description: card.description,
               isCompleted: card.isCompleted || false,
               priority: card.priority || 'medium'

@@ -5,6 +5,11 @@ import * as admin from "firebase-admin";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { Request, Response } from "express";
+import { randomUUID } from "crypto";
+import { mondayOfWeek } from "./seed/dates";
+import { renderMockPost } from "./seed/mock-image";
+import { composeDescription, resolveDemoDate, resolveTitle, validateDemoData, weekStart } from "./seed/compose";
+import { DEMO_ADMIN, DEMO_BOARDS, DEMO_CLIENTS, DEMO_EMPLOYEES, DEMO_ORGANIZATION, DEMO_TIME_ZONE } from "./seed/demo-data";
 
 // Initialize Firebase Admin.
 // The project ID comes from the runtime: the emulator sets GCLOUD_PROJECT from
@@ -64,42 +69,298 @@ function parseDueDate(value: unknown): Timestamp | null | undefined {
 
 /** Converts a stored card into its API shape (dueDate as ISO string). */
 function serializeCard(id: string, data: FirebaseFirestore.DocumentData) {
-  const { dueDate, ...rest } = data;
+  const { dueDate, archivedAt, ...rest } = data;
   let isoDueDate: string | null = null;
   if (dueDate instanceof Timestamp) {
     isoDueDate = dueDate.toDate().toISOString();
   } else if (dueDate !== null && dueDate !== undefined) {
     logger.warn(`Card ${id} has a dueDate that is not a Timestamp; ignoring it`);
   }
-  return { id, ...rest, dueDate: isoDueDate, memberIds: data.memberIds || [] };
+  return {
+    id,
+    ...rest,
+    dueDate: isoDueDate,
+    archivedAt: toIsoString(archivedAt),
+    memberIds: data.memberIds || [],
+    scopes: cardScopes(data),
+    checklist: Array.isArray(data.checklist) ? data.checklist : [],
+    archived: data.archived === true
+  };
+}
+
+/** Converts a Firestore Timestamp into an ISO string (null for missing values). */
+function toIsoString(value: unknown): string | null {
+  return value instanceof Timestamp ? value.toDate().toISOString() : null;
 }
 
 /** Finds a card; uses the direct path when boardId is known, scans boards otherwise. */
 async function locateCard(cardId: string, boardId?: string) {
   if (boardId) {
     const cardDoc = await db.collection('boards').doc(boardId).collection('cards').doc(cardId).get();
-    return cardDoc.exists ? { ref: cardDoc.ref, boardId } : null;
+    return cardDoc.exists
+      ? { ref: cardDoc.ref, boardId, data: cardDoc.data() as FirebaseFirestore.DocumentData }
+      : null;
   }
   const boardsSnapshot = await db.collection('boards').get();
   for (const boardDoc of boardsSnapshot.docs) {
     const cardDoc = await boardDoc.ref.collection('cards').doc(cardId).get();
     if (cardDoc.exists) {
-      return { ref: cardDoc.ref, boardId: boardDoc.id };
+      return { ref: cardDoc.ref, boardId: boardDoc.id, data: cardDoc.data() as FirebaseFirestore.DocumentData };
     }
   }
   return null;
 }
 
-const DONE_LIST_TITLES = ['tamamlandı', 'tamamlandi', 'done', 'completed', 'ukończone'];
+/** Like locateCard, but answers 404 when the card does not exist. */
+async function requireCard(cardId: unknown, boardId?: unknown) {
+  if (typeof cardId !== 'string' || !cardId) {
+    throw new HttpError(400, 'Card ID is required');
+  }
+  const located = await locateCard(cardId, typeof boardId === 'string' && boardId ? boardId : undefined);
+  if (!located) {
+    throw new HttpError(404, 'Card not found');
+  }
+  return { ...located, cardId };
+}
 
-/** A list counts as "done" when flagged isDone, or when its title is a known done name. */
+/** Finds a list; uses the direct path when boardId is known, scans boards otherwise. */
+async function locateList(listId: string, boardId?: string) {
+  if (boardId) {
+    const listDoc = await db.collection('boards').doc(boardId).collection('lists').doc(listId).get();
+    return listDoc.exists
+      ? { ref: listDoc.ref, boardId, data: listDoc.data() as FirebaseFirestore.DocumentData }
+      : null;
+  }
+  const boardsSnapshot = await db.collection('boards').get();
+  for (const boardDoc of boardsSnapshot.docs) {
+    const listDoc = await boardDoc.ref.collection('lists').doc(listId).get();
+    if (listDoc.exists) {
+      return { ref: listDoc.ref, boardId: boardDoc.id, data: listDoc.data() as FirebaseFirestore.DocumentData };
+    }
+  }
+  return null;
+}
+
+/** A list counts as "done" only when it is explicitly flagged isDone. */
 function isDoneList(list: FirebaseFirestore.DocumentData | undefined): boolean {
-  if (!list) return false;
-  if (list.isDone === true) return true;
-  return DONE_LIST_TITLES.includes(String(list.title || '').trim().toLowerCase());
+  return list?.isDone === true;
+}
+
+// ============================================================================
+// DOMAIN ENUMS AND VALIDATION
+// ============================================================================
+
+/** Card scopes. Mirrored in apps/web/src/types/board.ts. */
+const SCOPES = ['administrative', 'accounting'] as const;
+type Scope = typeof SCOPES[number];
+
+const CARD_STATUSES = ['planned', 'in_progress', 'done'] as const;
+type CardStatus = typeof CARD_STATUSES[number];
+
+const CURRENCIES = ['EUR', 'TRY', 'PLN'] as const;
+type Currency = typeof CURRENCIES[number];
+const DEFAULT_CURRENCY: Currency = 'EUR';
+
+const EMPLOYEE_LEVELS = ['director', 'manager', 'staff'] as const;
+type EmployeeLevel = typeof EMPLOYEE_LEVELS[number];
+const DEFAULT_EMPLOYEE_LEVEL: EmployeeLevel = 'staff';
+
+function isOneOf<T extends string>(allowed: readonly T[], value: unknown): value is T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value);
+}
+
+function parseScopes(value: unknown): Scope[] {
+  if (!Array.isArray(value) || !value.every(item => isOneOf(SCOPES, item))) {
+    throw new HttpError(400, `scopes must be an array containing only: ${SCOPES.join(', ')}`);
+  }
+  return Array.from(new Set(value as Scope[]));
+}
+
+function parseEmployeeLevel(value: unknown): EmployeeLevel {
+  if (!isOneOf(EMPLOYEE_LEVELS, value)) {
+    throw new HttpError(400, `level must be one of: ${EMPLOYEE_LEVELS.join(', ')}`);
+  }
+  return value;
+}
+
+interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+/** Validates a checklist sent by a client: [{ id, text, done }] with unique ids and non-empty text. */
+function parseChecklist(value: unknown): ChecklistItem[] {
+  if (!Array.isArray(value)) {
+    throw new HttpError(400, 'checklist must be an array');
+  }
+  const ids = new Set<string>();
+  return value.map((item: unknown) => {
+    const candidate = item as Partial<Record<keyof ChecklistItem, unknown>> | null;
+    if (!candidate || typeof candidate.id !== 'string' || !candidate.id
+        || typeof candidate.text !== 'string' || !candidate.text.trim()
+        || typeof candidate.done !== 'boolean') {
+      throw new HttpError(400, 'checklist items must be { id: string, text: non-empty string, done: boolean }');
+    }
+    if (ids.has(candidate.id)) {
+      throw new HttpError(400, 'checklist item ids must be unique');
+    }
+    ids.add(candidate.id);
+    return { id: candidate.id, text: candidate.text.trim(), done: candidate.done };
+  });
+}
+
+function cardScopes(card: FirebaseFirestore.DocumentData): Scope[] {
+  return Array.isArray(card.scopes) ? card.scopes.filter((scope: unknown): scope is Scope => isOneOf(SCOPES, scope)) : [];
+}
+
+function isAdministrativeCard(card: FirebaseFirestore.DocumentData): boolean {
+  return cardScopes(card).includes('administrative');
+}
+
+// ============================================================================
+// ACTOR AND PERMISSIONS
+// ============================================================================
+
+interface Actor {
+  id: string;
+  role: string;
+  level: EmployeeLevel;
+  organizationId: string;
+}
+
+/**
+ * Identifies who is calling. Until verified tokens are introduced (Phase 2) the
+ * identity is the `actorId` the client sends. THIS IS THE ONLY FUNCTION that has
+ * to change then: it should verify the bearer token and return the same Actor.
+ */
+async function resolveActor(req: Request): Promise<Actor> {
+  const actorId = req.body?.actorId ?? req.query?.actorId;
+  if (typeof actorId !== 'string' || !actorId) {
+    throw new HttpError(401, 'actorId is required');
+  }
+  const userDoc = await db.collection('users').doc(actorId).get();
+  if (!userDoc.exists) {
+    throw new HttpError(401, 'Unknown user');
+  }
+  const user = userDoc.data() as FirebaseFirestore.DocumentData;
+  return {
+    id: userDoc.id,
+    role: normalizeRole(user.role),
+    level: isOneOf(EMPLOYEE_LEVELS, user.level) ? user.level : DEFAULT_EMPLOYEE_LEVEL,
+    organizationId: user.organizationId || ''
+  };
+}
+
+/** Same as resolveActor, but returns null instead of failing when no identity was sent. */
+async function resolveOptionalActor(req: Request): Promise<Actor | null> {
+  const actorId = req.body?.actorId ?? req.query?.actorId;
+  return actorId === undefined ? null : resolveActor(req);
+}
+
+/** Administrative work may be managed by admins and by anyone with level 'director', whatever their role. */
+function canManageAdministrative(actor: Actor): boolean {
+  return actor.role === 'admin' || actor.level === 'director';
+}
+
+/**
+ * The single place that decides whether an actor may modify a card. Every
+ * card-mutating endpoint calls this with the card as it is stored.
+ */
+function assertCanEditCard(actor: Actor, card: FirebaseFirestore.DocumentData): void {
+  if (actor.role === 'client') {
+    throw new HttpError(403, 'Clients cannot modify cards');
+  }
+  if (card.organizationId !== actor.organizationId) {
+    throw new HttpError(403, 'Card belongs to another organization');
+  }
+  if (isAdministrativeCard(card) && !canManageAdministrative(actor)) {
+    throw new HttpError(403, 'This card is restricted to administrators and directors');
+  }
+}
+
+/** Staff of the board's organization; clients are rejected. */
+function assertStaffOfOrganization(actor: Actor, organizationId: string): void {
+  if (!NON_CLIENT_ROLES.includes(actor.role)) {
+    throw new HttpError(403, 'This action is only available to staff users');
+  }
+  if (actor.organizationId !== organizationId) {
+    throw new HttpError(403, 'Resource belongs to another organization');
+  }
+}
+
+/** Cards a request may see: archived cards never, administrative cards only for identified staff. */
+function isCardVisible(card: FirebaseFirestore.DocumentData, seesAdministrative: boolean): boolean {
+  if (card.archived === true) return false;
+  return seesAdministrative || !isAdministrativeCard(card);
+}
+
+function seesAdministrativeCards(actor: Actor | null): boolean {
+  return actor !== null && actor.role !== 'client';
+}
+
+// ============================================================================
+// ACCOUNTING ENTRIES
+// ============================================================================
+
+function accountingEntryRef(organizationId: string, cardId: string) {
+  return db.collection('organizations').doc(organizationId).collection('accountingEntries').doc(cardId);
+}
+
+/**
+ * Keeps organizations/{orgId}/accountingEntries/{cardId} in line with the card.
+ * One entry per card (the card id is the entry id), so this is idempotent.
+ * Entries are never deleted: losing the scope (or the card) marks them 'removed'.
+ */
+async function syncAccountingEntry(
+  cardId: string,
+  boardId: string,
+  card: FirebaseFirestore.DocumentData,
+  actorId: string,
+  options: { cardDeleted?: boolean } = {}
+): Promise<void> {
+  if (!card.organizationId) return;
+  const entryRef = accountingEntryRef(card.organizationId, cardId);
+  const wantsEntry = !options.cardDeleted && cardScopes(card).includes('accounting');
+
+  await db.runTransaction(async tx => {
+    const snapshot = await tx.get(entryRef);
+
+    if (wantsEntry) {
+      const data: Record<string, unknown> = {
+        cardId,
+        boardId,
+        title: card.title,
+        status: 'active',
+        amount: typeof card.amount === 'number' ? card.amount : FieldValue.delete(),
+        currency: isOneOf(CURRENCIES, card.currency) ? card.currency : FieldValue.delete(),
+        removedAt: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp()
+      };
+      if (!snapshot.exists) {
+        data.createdAt = FieldValue.serverTimestamp();
+        data.createdBy = actorId;
+      }
+      tx.set(entryRef, data, { merge: true });
+    } else if (snapshot.exists && snapshot.data()?.status === 'active') {
+      tx.update(entryRef, {
+        status: 'removed',
+        removedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    }
+  });
 }
 
 const NON_CLIENT_ROLES = ['admin', 'employee', 'accountant'];
+/** Roles that may read the accounting history. */
+const ACCOUNTING_ROLES = ['admin', 'accountant'];
+
+/** Users are never returned with their password; only create endpoints hand out a one-time tempPassword. */
+function withoutPassword<T extends { password?: unknown }>(user: T): Omit<T, 'password'> {
+  const { password: _password, ...rest } = user;
+  return rest;
+}
 
 function normalizeRole(role: unknown): string {
   return String(role || '').toLowerCase().trim();
@@ -187,6 +448,7 @@ export const login = onRequest(
           role: user.role,
           position: user.position || '',
           company: user.company || '',
+          level: isOneOf(EMPLOYEE_LEVELS, user.level) ? user.level : DEFAULT_EMPLOYEE_LEVEL,
           organizationId: user.organizationId,
           backendToken: token
         }
@@ -216,6 +478,9 @@ export const getBoard = onRequest(
           return res.status(400).json({ error: 'Board ID is required' });
         }
 
+        // Administrative cards are only returned to an identified staff member.
+        const actor = await resolveOptionalActor(req);
+
         // Get board data and all related data in parallel
         const [boardDoc, listsSnapshot, cardsSnapshot] = await Promise.all([
           db.collection('boards').doc(boardId as string).get(),
@@ -238,7 +503,8 @@ export const getBoard = onRequest(
         
         // Group cards by listId for efficient processing
         const cardsByListId = new Map();
-        cardsSnapshot.docs.forEach(cardDoc => {
+        const visibleCardDocs = cardsSnapshot.docs.filter(cardDoc => isCardVisible(cardDoc.data(), seesAdministrativeCards(actor)));
+        visibleCardDocs.forEach(cardDoc => {
           const cardData = cardDoc.data();
           const listId = cardData.listId;
           if (!cardsByListId.has(listId)) {
@@ -270,8 +536,7 @@ export const getBoard = onRequest(
           lists
         });
       } catch (error) {
-        console.error('Get board error:', error);
-        return res.status(500).json({ error: 'Internal server error' });
+        return respondWithError(res, 'Get board', error);
       }
     });
   }
@@ -324,37 +589,14 @@ export const getBoards = onRequest(
           }).slice(0, 50)
         } as any;
       } else if (role === 'employee') {
-        // Employees can see boards they are members of OR boards assigned via assignedBoards
-        // Get user's assignedBoards first
-        const userDoc = await db.collection('users').doc(userId as string).get();
-        const userData = userDoc.data();
-        const assignedBoardIds = userData?.assignedBoards || [];
-        
-        // Get boards where user is a member
+        // Employees can see the boards they are members of
         const memberBoardsSnapshot = await db.collection('boards')
           .where('members', 'array-contains', userId)
           .get();
-        
-        // Get boards from assignedBoards
-        const assignedBoardPromises = assignedBoardIds.map((boardId: string) => 
-          db.collection('boards').doc(boardId).get()
-        );
-        const assignedBoardDocs = await Promise.all(assignedBoardPromises);
-        
-        // Combine and deduplicate
-        const allBoardDocs = new Map();
-        memberBoardsSnapshot.docs.forEach(doc => {
-          allBoardDocs.set(doc.id, doc);
-        });
-        assignedBoardDocs.forEach(doc => {
-          if (doc.exists) {
-            allBoardDocs.set(doc.id, doc);
-          }
-        });
-        
+
         // Convert to array and sort
         boardsSnapshot = {
-          docs: Array.from(allBoardDocs.values()).sort((a, b) => {
+          docs: memberBoardsSnapshot.docs.sort((a, b) => {
             const aTime = a.data()?.createdAt?.seconds || 0;
             const bTime = b.data()?.createdAt?.seconds || 0;
             return bTime - aTime;
@@ -369,8 +611,9 @@ export const getBoards = onRequest(
           .get();
       }
 
-      const boards = [];
-      
+      // Clients never receive administrative cards; archived cards are hidden for everyone.
+      const seesAdministrative = normalizeRole(role) !== 'client';
+
       // Use Promise.all for parallel processing
       const boardPromises = boardsSnapshot.docs.map(async (doc) => {
         const boardData = doc.data();
@@ -390,14 +633,16 @@ export const getBoards = onRequest(
 
         // Group cards by listId for efficient processing
         const cardsByListId = new Map();
-        cardsSnapshot.docs.forEach(cardDoc => {
-          const cardData = cardDoc.data();
-          const listId = cardData.listId;
-          if (!cardsByListId.has(listId)) {
-            cardsByListId.set(listId, []);
-          }
-          cardsByListId.get(listId).push(serializeCard(cardDoc.id, cardData));
-        });
+        cardsSnapshot.docs
+          .filter(cardDoc => isCardVisible(cardDoc.data(), seesAdministrative))
+          .forEach(cardDoc => {
+            const cardData = cardDoc.data();
+            const listId = cardData.listId;
+            if (!cardsByListId.has(listId)) {
+              cardsByListId.set(listId, []);
+            }
+            cardsByListId.get(listId).push(serializeCard(cardDoc.id, cardData));
+          });
 
         // Sort cards by position
         cardsByListId.forEach(cards => {
@@ -458,11 +703,14 @@ export const createBoard = onRequest(
       if (!title || !userId) {
         return res.status(400).json({ error: 'Title and user ID are required' });
       }
+      if (typeof organizationId !== 'string' || !organizationId) {
+        return res.status(400).json({ error: 'Organization ID is required' });
+      }
 
       const boardData = {
         title,
         description: description || '',
-        organizationId: organizationId || '',
+        organizationId,
         color: color || '#3B82F6',
         members: [userId],
         createdAt: FieldValue.serverTimestamp(),
@@ -562,6 +810,9 @@ export const createList = onRequest(
       const listData = {
         title,
         position: position || 0,
+        boardId,
+        isDone: false,
+        clientId: null as string | null,
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp()
       };
@@ -575,6 +826,9 @@ export const createList = onRequest(
         id: docRef.id,
         title,
         position: position || 0,
+        boardId,
+        isDone: false,
+        clientId: null,
         cards: [],
         createdAt: now,
         updatedAt: now
@@ -586,6 +840,23 @@ export const createList = onRequest(
   });
 });
 
+const UPDATABLE_LIST_FIELDS = ['title', 'position', 'isDone', 'clientId'];
+
+/** A list may only be assigned to a (non-deleted) client of the board's own organization. */
+async function assertClientBelongsToBoard(clientId: string, boardId: string): Promise<void> {
+  const [boardDoc, clientDoc] = await Promise.all([
+    db.collection('boards').doc(boardId).get(),
+    db.collection('clients').doc(clientId).get()
+  ]);
+  if (!boardDoc.exists) {
+    throw new HttpError(404, 'Board not found');
+  }
+  const client = clientDoc.data();
+  if (!clientDoc.exists || client?.deleted === true || client?.organizationId !== boardDoc.data()?.organizationId) {
+    throw new HttpError(400, 'Client does not belong to this board\'s organization');
+  }
+}
+
 export const updateList = onRequest(
   { 
     cors: true,
@@ -594,41 +865,67 @@ export const updateList = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { id: listId, ...updateData } = req.body;
+      const { id: listId, boardId: requestedBoardId, ...updateData } = req.body;
 
       if (!listId) {
         return res.status(400).json({ error: 'List ID is required' });
       }
 
-      // Find the list by searching all boards
-      const boardsSnapshot = await db.collection('boards').get();
-      let listRef = null;
-      
-      for (const boardDoc of boardsSnapshot.docs) {
-        const listDoc = await boardDoc.ref.collection('lists').doc(listId).get();
-        if (listDoc.exists) {
-          listRef = listDoc.ref;
-          break;
+      const unknownFields = Object.keys(updateData).filter(key => !UPDATABLE_LIST_FIELDS.includes(key));
+      if (unknownFields.length > 0) {
+        throw new HttpError(400, `Unsupported list field(s): ${unknownFields.join(', ')}`);
+      }
+
+      const located = await locateList(listId, typeof requestedBoardId === 'string' ? requestedBoardId : undefined);
+      if (!located) {
+        throw new HttpError(404, 'List not found');
+      }
+
+      const changes: Record<string, unknown> = {};
+
+      if (updateData.title !== undefined) {
+        if (typeof updateData.title !== 'string' || !updateData.title.trim()) {
+          throw new HttpError(400, 'title must be a non-empty string');
+        }
+        changes.title = updateData.title.trim();
+      }
+      if (updateData.position !== undefined) {
+        if (typeof updateData.position !== 'number' || !Number.isFinite(updateData.position)) {
+          throw new HttpError(400, 'position must be a number');
+        }
+        changes.position = updateData.position;
+      }
+      if (updateData.isDone !== undefined) {
+        if (typeof updateData.isDone !== 'boolean') {
+          throw new HttpError(400, 'isDone must be a boolean');
+        }
+        changes.isDone = updateData.isDone;
+      }
+      if (updateData.clientId !== undefined) {
+        if (updateData.clientId === null) {
+          changes.clientId = null;
+        } else {
+          if (typeof updateData.clientId !== 'string' || !updateData.clientId) {
+            throw new HttpError(400, 'clientId must be a client ID or null');
+          }
+          await assertClientBelongsToBoard(updateData.clientId, located.boardId);
+          changes.clientId = updateData.clientId;
         }
       }
 
-      if (!listRef) {
-        return res.status(404).json({ error: 'List not found' });
-      }
-      await listRef.update({
-        ...updateData,
+      await located.ref.update({
+        ...changes,
         updatedAt: FieldValue.serverTimestamp()
       });
 
-      const updatedDoc = await listRef.get();
+      const updatedDoc = await located.ref.get();
 
       return res.json({
         id: updatedDoc.id,
         ...updatedDoc.data()
       });
     } catch (error) {
-      logger.error('Update list error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Update list', error);
     }
   });
 });
@@ -665,7 +962,9 @@ export const createCard = onRequest(
         organizationId: boardDoc.data()?.organizationId || '',
         position: position || 0,
         memberIds: [] as string[],
-        labels: [],
+        scopes: [] as Scope[],
+        checklist: [] as ChecklistItem[],
+        archived: false,
         attachments: [],
         comments: [],
         createdAt: FieldValue.serverTimestamp(),
@@ -685,6 +984,11 @@ export const createCard = onRequest(
   });
 });
 
+const UPDATABLE_CARD_FIELDS = [
+  'title', 'description', 'dueDate', 'listId', 'position', 'attachments',
+  'scopes', 'status', 'amount', 'currency', 'checklist'
+];
+
 export const updateCard = onRequest(
   { 
     cors: true,
@@ -693,31 +997,89 @@ export const updateCard = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { id: cardId, boardId: requestedBoardId, ...updateData } = req.body;
+      const actor = await resolveActor(req);
+      const { id, boardId: requestedBoardId, actorId: _actorId, ...updateData } = req.body;
+      const located = await requireCard(id, requestedBoardId);
+      assertCanEditCard(actor, located.data);
 
-      if (!cardId) {
-        return res.status(400).json({ error: 'Card ID is required' });
+      // Membership (addCardMember / removeCardMember), archiving (archiveCard /
+      // restoreCard) and the denormalized ids have their own endpoints and are
+      // never writable through here.
+      const unknownFields = Object.keys(updateData).filter(key => !UPDATABLE_CARD_FIELDS.includes(key));
+      if (unknownFields.length > 0) {
+        throw new HttpError(400, `Unsupported card field(s): ${unknownFields.join(', ')}`);
       }
 
-      const located = await locateCard(cardId, requestedBoardId);
-      if (!located) {
-        return res.status(404).json({ error: 'Card not found' });
+      const changes: Record<string, unknown> = {};
+
+      if (updateData.title !== undefined) {
+        if (typeof updateData.title !== 'string' || !updateData.title.trim()) {
+          throw new HttpError(400, 'title must be a non-empty string');
+        }
+        changes.title = updateData.title.trim();
       }
-
-      // Membership is managed only through addCardMember / removeCardMember,
-      // and the denormalized ids are never client-writable.
-      const {
-        members: _legacyMembers,
-        memberIds: _memberIds,
-        _memberIds: _legacyMemberIds,
-        organizationId: _organizationId,
-        ...writableData
-      } = updateData;
-
-      const dueDate = parseDueDate(writableData.dueDate);
-      const changes: Record<string, unknown> = { ...writableData };
+      if (updateData.description !== undefined) {
+        if (typeof updateData.description !== 'string') {
+          throw new HttpError(400, 'description must be a string');
+        }
+        changes.description = updateData.description;
+      }
+      const dueDate = parseDueDate(updateData.dueDate);
       if (dueDate !== undefined) {
         changes.dueDate = dueDate;
+      }
+      if (updateData.listId !== undefined) {
+        if (typeof updateData.listId !== 'string' || !updateData.listId) {
+          throw new HttpError(400, 'listId must be a string');
+        }
+        changes.listId = updateData.listId;
+      }
+      if (updateData.position !== undefined) {
+        if (typeof updateData.position !== 'number' || !Number.isFinite(updateData.position)) {
+          throw new HttpError(400, 'position must be a number');
+        }
+        changes.position = updateData.position;
+      }
+      if (updateData.attachments !== undefined) {
+        if (!Array.isArray(updateData.attachments)) {
+          throw new HttpError(400, 'attachments must be an array');
+        }
+        changes.attachments = updateData.attachments;
+      }
+      if (updateData.checklist !== undefined) {
+        changes.checklist = parseChecklist(updateData.checklist);
+      }
+      if (updateData.scopes !== undefined) {
+        const scopes = parseScopes(updateData.scopes);
+        const addsAdministrative = scopes.includes('administrative') && !isAdministrativeCard(located.data);
+        if (addsAdministrative && !canManageAdministrative(actor)) {
+          throw new HttpError(403, 'Only administrators and directors can mark a card as administrative');
+        }
+        changes.scopes = scopes;
+      }
+      if (updateData.status !== undefined) {
+        if (updateData.status !== null && !isOneOf(CARD_STATUSES, updateData.status)) {
+          throw new HttpError(400, `status must be null or one of: ${CARD_STATUSES.join(', ')}`);
+        }
+        changes.status = updateData.status === null ? FieldValue.delete() : updateData.status;
+      }
+      if (updateData.amount !== undefined) {
+        if (updateData.amount !== null
+            && (typeof updateData.amount !== 'number' || !Number.isFinite(updateData.amount) || updateData.amount < 0)) {
+          throw new HttpError(400, 'amount must be null or a non-negative number');
+        }
+        changes.amount = updateData.amount === null ? FieldValue.delete() : updateData.amount;
+      }
+      if (updateData.currency !== undefined) {
+        if (updateData.currency !== null && !isOneOf(CURRENCIES, updateData.currency)) {
+          throw new HttpError(400, `currency must be null or one of: ${CURRENCIES.join(', ')}`);
+        }
+        changes.currency = updateData.currency === null ? FieldValue.delete() : updateData.currency;
+      }
+      // An amount always carries a currency.
+      if (typeof updateData.amount === 'number' && updateData.currency === undefined
+          && !isOneOf(CURRENCIES, located.data.currency)) {
+        changes.currency = DEFAULT_CURRENCY;
       }
 
       await located.ref.update({
@@ -726,7 +1088,9 @@ export const updateCard = onRequest(
       });
 
       const updatedDoc = await located.ref.get();
-      return res.json(serializeCard(updatedDoc.id, updatedDoc.data() as FirebaseFirestore.DocumentData));
+      const updated = updatedDoc.data() as FirebaseFirestore.DocumentData;
+      await syncAccountingEntry(located.cardId, located.boardId, updated, actor.id);
+      return res.json(serializeCard(updatedDoc.id, updated));
     } catch (error) {
       return respondWithError(res, 'Update card', error);
     }
@@ -749,6 +1113,13 @@ export const uploadFile = onRequest(
 
       if (!boardId || !fileName || !fileData) {
         return res.status(400).json({ error: 'Board ID, file name, and file data are required' });
+      }
+
+      // Uploading to a card is a card modification.
+      if (cardId) {
+        const actor = await resolveActor(req);
+        const card = await requireCard(cardId, boardId);
+        assertCanEditCard(actor, card.data);
       }
 
       // Convert base64 to buffer
@@ -798,8 +1169,7 @@ export const uploadFile = onRequest(
         mimeType: fileType || 'application/octet-stream'
       });
     } catch (error) {
-      logger.error('Upload file error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Upload file', error);
     }
   });
 });
@@ -816,16 +1186,21 @@ export const getCards = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { listId, boardId, userId } = req.query;
+      const { listId, boardId } = req.query;
 
       if (boardId) {
-        // Get all cards for a board
+        const actor = await resolveOptionalActor(req);
+        const seesAdministrative = seesAdministrativeCards(actor);
+
+        // Get all visible cards for a board (no archived cards, administrative cards for staff only)
         const cardsSnapshot = await db.collection('boards')
           .doc(boardId as string)
           .collection('cards')
           .get();
 
-        const cards = cardsSnapshot.docs.map((doc) => serializeCard(doc.id, doc.data()));
+        const cards = cardsSnapshot.docs
+          .filter((doc) => isCardVisible(doc.data(), seesAdministrative))
+          .map((doc) => serializeCard(doc.id, doc.data()));
 
         return res.json(cards);
       } else if (listId) {
@@ -836,8 +1211,7 @@ export const getCards = onRequest(
         return res.status(400).json({ error: 'Board ID is required' });
       }
     } catch (error) {
-      logger.error('Get cards error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Get cards', error);
     }
   });
 });
@@ -860,17 +1234,10 @@ export const createComment = onRequest(
         return res.status(400).json({ error: 'Card ID, Board ID, text, author ID, and author name are required' });
       }
 
-      // Find the card in the board
-      const cardRef = db.collection('boards')
-        .doc(boardId)
-        .collection('cards')
-        .doc(cardId);
-      
-      const cardDoc = await cardRef.get();
-      
-      if (!cardDoc.exists) {
-        return res.status(404).json({ error: 'Card not found' });
-      }
+      const actor = await resolveActor(req);
+      const located = await requireCard(cardId, boardId);
+      assertCanEditCard(actor, located.data);
+      const cardRef = located.ref;
 
       // Create comment document
       const commentData = {
@@ -922,8 +1289,7 @@ export const createComment = onRequest(
         }
       });
     } catch (error) {
-      logger.error('Create comment error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Create comment', error);
     }
   });
 });
@@ -940,6 +1306,19 @@ export const getComments = onRequest(
 
       if (!cardId || !boardId) {
         return res.status(400).json({ error: 'Card ID and Board ID are required' });
+      }
+
+      // Comments are internal: staff of the card's organization only, and the
+      // comments of an administrative card only for members of its board.
+      const actor = await resolveActor(req);
+      const located = await requireCard(cardId, boardId);
+      assertStaffOfOrganization(actor, located.data.organizationId);
+      if (isAdministrativeCard(located.data)) {
+        const boardDoc = await db.collection('boards').doc(located.boardId).get();
+        const boardMembers: unknown[] = boardDoc.data()?.members ?? [];
+        if (!boardMembers.includes(actor.id)) {
+          throw new HttpError(403, 'Comments of administrative cards are only visible to board members');
+        }
       }
 
       // Get all comments for the card
@@ -976,8 +1355,7 @@ export const getComments = onRequest(
 
       return res.json(comments);
     } catch (error) {
-      logger.error('Get comments error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Get comments', error);
     }
   });
 });
@@ -996,28 +1374,21 @@ export const deleteComment = onRequest(
         return res.status(400).json({ error: 'Comment ID, Card ID, and Board ID are required' });
       }
 
+      const actor = await resolveActor(req);
+      const located = await requireCard(cardId, boardId);
+      assertCanEditCard(actor, located.data);
+
       // Delete comment
-      await db.collection('boards')
-        .doc(boardId)
-        .collection('cards')
-        .doc(cardId)
-        .collection('comments')
-        .doc(commentId)
-        .delete();
+      await located.ref.collection('comments').doc(commentId).delete();
 
       // Update card's updatedAt timestamp
-      await db.collection('boards')
-        .doc(boardId)
-        .collection('cards')
-        .doc(cardId)
-        .update({
-          updatedAt: FieldValue.serverTimestamp()
-        });
+      await located.ref.update({
+        updatedAt: FieldValue.serverTimestamp()
+      });
 
       return res.json({ success: true, message: 'Comment deleted successfully' });
     } catch (error) {
-      logger.error('Delete comment error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Delete comment', error);
     }
   });
 });
@@ -1082,7 +1453,8 @@ export const getEmployees = onRequest(
           const data = doc.data();
           return {
             id: doc.id,
-            ...data
+            ...withoutPassword(data),
+            level: isOneOf(EMPLOYEE_LEVELS, data.level) ? data.level : DEFAULT_EMPLOYEE_LEVEL
           };
         })
         .filter((user: any) => {
@@ -1119,11 +1491,12 @@ export const createEmployee = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      const { organizationId, email, name, surname, position, phone, role, password } = req.body;
+      const { organizationId, email, name, surname, position, phone, role, password, level } = req.body;
 
       if (!organizationId || !email || !name || !surname) {
         return res.status(400).json({ error: 'Missing required fields' });
       }
+      const employeeLevel = level === undefined ? DEFAULT_EMPLOYEE_LEVEL : parseEmployeeLevel(level);
 
       // Generate a random password if not provided
       const generatedPassword = password || `emp${Math.random().toString(36).substring(2, 8)}`;
@@ -1136,6 +1509,7 @@ export const createEmployee = onRequest(
         position: position || '',
         phone: phone || '',
         role: role || 'employee',
+        level: employeeLevel,
         organizationId,
         createdAt: new Date(),
         updatedAt: new Date()
@@ -1146,11 +1520,10 @@ export const createEmployee = onRequest(
       return res.json({
         id: employeeRef.id,
         tempPassword: generatedPassword, // Return password so admin can share it
-        ...employeeData
+        ...withoutPassword(employeeData)
       });
     } catch (error) {
-      logger.error('Create employee error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Create employee', error);
     }
   });
 });
@@ -1169,17 +1542,21 @@ export const updateEmployee = onRequest(
         return res.status(400).json({ error: 'Employee ID is required' });
       }
 
+      const changes = { ...updateData };
+      if (changes.level !== undefined) {
+        changes.level = parseEmployeeLevel(changes.level);
+      }
+
       const employeeRef = db.collection('users').doc(id);
       await employeeRef.update({
-        ...updateData,
+        ...changes,
         updatedAt: new Date()
       });
 
       logger.info(`Employee ${id} updated successfully`);
       return res.json({ success: true, message: 'Employee updated successfully' });
     } catch (error) {
-      logger.error('Error updating employee:', error);
-      return res.status(500).json({ error: 'Failed to update employee' });
+      return respondWithError(res, 'Update employee', error);
     }
   });
 });
@@ -1254,7 +1631,7 @@ export const getClients = onRequest(
 
       // Filter out deleted clients in memory
       const clients = clientsSnapshot.docs
-        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .map(doc => ({ id: doc.id, ...withoutPassword(doc.data()) }))
         .filter((client: any) => !client.deleted);
 
       return res.json(clients);
@@ -1292,9 +1669,8 @@ export const createClient = onRequest(
         address: address || '',
         notes: notes || '',
         role: 'client',
-        status: 'Aktif',
+        status: 'active',
         projects: 0,
-        lastProject: 'Henuz proje yok',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         deleted: false
@@ -1308,7 +1684,7 @@ export const createClient = onRequest(
       return res.status(201).json({
         id: docRef.id,
         tempPassword: generatedPassword, // Return password so admin can share it
-        ...clientData
+        ...withoutPassword(clientData)
       });
     } catch (error) {
       console.error('Error creating client:', error);
@@ -1474,268 +1850,288 @@ export const testFirestore = onRequest(
 // SEED DATABASE
 // ============================================================================
 
+/**
+ * Deletes everything that belongs to the organization: boards (with lists, cards,
+ * comments), their file records, users, clients, the organization document
+ * (with its accountingEntries) and the uploaded mock images.
+ */
+async function deleteOrganizationData(organizationId: string): Promise<void> {
+  const boards = await db.collection('boards').where('organizationId', '==', organizationId).get();
+  for (const board of boards.docs) {
+    const files = await db.collection('files').where('boardId', '==', board.id).get();
+    await Promise.all(files.docs.map(file => file.ref.delete()));
+    await db.recursiveDelete(board.ref);
+  }
+  for (const collectionName of ['users', 'clients']) {
+    const snapshot = await db.collection(collectionName).where('organizationId', '==', organizationId).get();
+    await Promise.all(snapshot.docs.map(doc => doc.ref.delete()));
+  }
+  await db.recursiveDelete(db.collection('organizations').doc(organizationId));
+  await storage.bucket().deleteFiles({ prefix: `orgs/${organizationId}/`, force: true });
+}
+
+/** Download URL of a seeded object. The token makes it readable without signing in. */
+function seededFileUrl(bucketName: string, objectPath: string, token: string): string {
+  const emulatorHost = process.env.FIREBASE_STORAGE_EMULATOR_HOST;
+  if (!emulatorHost) {
+    throw new Error('FIREBASE_STORAGE_EMULATOR_HOST is not set: the seed only runs against the emulators');
+  }
+  return `http://${emulatorHost}/v0/b/${bucketName}/o/${encodeURIComponent(objectPath)}?alt=media&token=${token}`;
+}
+
+function fileNameSlug(caption: string): string {
+  return caption.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+/** Weekly work-log and report cards are created on Monday morning of their week. */
+const WEEK_CARD_CREATED_HOUR = 9;
+
+/** Writes the demo dataset (seed/demo-data.ts) and returns what was written. */
+async function writeDemoData() {
+  const organizationId = DEMO_ORGANIZATION.id;
+  const staff = [DEMO_ADMIN, ...DEMO_EMPLOYEES];
+  validateDemoData(DEMO_BOARDS, staff, DEMO_CLIENTS);
+
+  const now = Date.now();
+  const thisMonday = mondayOfWeek(new Date(now), DEMO_TIME_ZONE);
+  const bucket = storage.bucket();
+  const userNames = new Map(staff.map(user => [user.id, `${user.name} ${user.surname}`]));
+  const clientsById = new Map(DEMO_CLIENTS.map(client => [client.id, client]));
+
+  await deleteOrganizationData(organizationId);
+
+  const counts = { users: 0, clients: 0, organizations: 1, boards: 0, lists: 0, cards: 0, comments: 0, files: 0, accountingEntries: 0 };
+
+  await db.collection('organizations').doc(organizationId).set({
+    id: organizationId,
+    name: DEMO_ORGANIZATION.name,
+    members: staff.map(user => user.id),
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  });
+
+  for (const user of staff) {
+    const { level, team, ...rest } = user;
+    await db.collection('users').doc(user.id).set({
+      ...rest,
+      ...(level ? { level } : {}),
+      ...(team ? { team } : {}),
+      organizationId,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    counts.users++;
+  }
+
+  for (const client of DEMO_CLIENTS) {
+    const clientDoc = {
+      id: client.id,
+      name: client.name,
+      company: client.name,
+      email: client.email,
+      password: client.password,
+      notes: client.industry,
+      industry: client.industry,
+      website: client.website,
+      brandColor: client.brandColor,
+      status: 'active',
+      role: 'client',
+      deleted: false,
+      organizationId,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    };
+    // Clients live in both collections: `clients` for management, `users` for login.
+    await db.collection('clients').doc(client.id).set(clientDoc);
+    await db.collection('users').doc(client.id).set(clientDoc);
+    counts.clients++;
+    counts.users++;
+  }
+
+  for (const [boardIndex, board] of DEMO_BOARDS.entries()) {
+    const boardRef = db.collection('boards').doc(board.id);
+    await boardRef.set({
+      title: board.title,
+      description: board.description,
+      organizationId,
+      color: board.color,
+      members: board.memberIds,
+      // Boards are listed newest first; keep the declared order.
+      createdAt: Timestamp.fromMillis(now - boardIndex * 1000),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    counts.boards++;
+
+    for (const [listIndex, list] of board.lists.entries()) {
+      await boardRef.collection('lists').doc(list.id).set({
+        title: list.title,
+        position: listIndex,
+        boardId: board.id,
+        isDone: list.isDone === true,
+        clientId: list.clientId ?? null,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      counts.lists++;
+
+      for (const [cardIndex, card] of list.cards.entries()) {
+        const cardRef = boardRef.collection('cards').doc(card.id);
+        const scopes: Scope[] = card.scopes ?? [];
+        const status: CardStatus | undefined = card.status;
+        const currency: Currency | undefined = card.currency;
+
+        // Mock post images: generated here, uploaded, then attached like any other file.
+        const attachments: Record<string, unknown>[] = [];
+        const brandClient = clientsById.get(card.brandClientId ?? list.clientId ?? '');
+        for (const [imageIndex, caption] of (card.images ?? []).entries()) {
+          if (!brandClient) {
+            throw new Error(`Card ${card.id} has images but no brand client`);
+          }
+          const fileName = `post-${imageIndex + 1}-${fileNameSlug(caption)}.svg`;
+          const objectPath = `orgs/${organizationId}/cards/${card.id}/${fileName}`;
+          const svg = Buffer.from(renderMockPost({
+            clientName: brandClient.name,
+            brandColor: brandClient.brandColor,
+            caption
+          }), 'utf8');
+          const token = randomUUID();
+          await bucket.file(objectPath).save(svg, {
+            metadata: { contentType: 'image/svg+xml', metadata: { firebaseStorageDownloadTokens: token } }
+          });
+          const fileId = `${card.id}-post-${imageIndex + 1}`;
+          const url = seededFileUrl(bucket.name, objectPath, token);
+          await db.collection('files').doc(fileId).set({
+            fileName,
+            originalName: fileName,
+            url,
+            size: svg.length,
+            mimeType: 'image/svg+xml',
+            boardId: board.id,
+            cardId: card.id,
+            uploadedAt: FieldValue.serverTimestamp()
+          });
+          counts.files++;
+          attachments.push({
+            id: fileId,
+            name: fileName,
+            url,
+            size: svg.length,
+            mimeType: 'image/svg+xml',
+            uploadedAt: new Date(now).toISOString()
+          });
+        }
+
+        // Weekly cards look like they were created on Monday of their week (never in the future).
+        const createdAtMs = card.week === undefined
+          ? now
+          : Math.min(
+              weekStart(thisMonday, card.week).getTime() + WEEK_CARD_CREATED_HOUR * HOUR_MS,
+              now - (2 - card.week) * MINUTE_MS
+            );
+
+        const cardData: FirebaseFirestore.DocumentData = {
+          title: resolveTitle(card, thisMonday),
+          description: composeDescription(card),
+          listId: list.id,
+          boardId: board.id,
+          organizationId,
+          position: cardIndex,
+          memberIds: card.memberIds,
+          scopes,
+          checklist: (card.checklist ?? []).map((text, index) => ({ id: `${card.id}-item-${index + 1}`, text, done: false })),
+          dueDate: card.due ? Timestamp.fromDate(resolveDemoDate(card.due, thisMonday)) : null,
+          archived: false,
+          attachments,
+          comments: [],
+          createdAt: Timestamp.fromMillis(createdAtMs),
+          updatedAt: FieldValue.serverTimestamp()
+        };
+        if (status) cardData.status = status;
+        if (card.amount !== undefined) cardData.amount = card.amount;
+        if (currency) cardData.currency = currency;
+        await cardRef.set(cardData);
+        counts.cards++;
+
+        if (scopes.includes('accounting')) {
+          await syncAccountingEntry(card.id, board.id, cardData, DEMO_ADMIN.id);
+          counts.accountingEntries++;
+        }
+
+        const comments = card.comments ?? [];
+        for (const [commentIndex, comment] of comments.entries()) {
+          const authorName = userNames.get(comment.by);
+          if (!authorName) {
+            throw new Error(`Comment on card ${card.id} has unknown author ${comment.by}`);
+          }
+          // Oldest first, a couple of hours apart, the newest one two hours ago.
+          const createdAt = Timestamp.fromMillis(now - (comments.length - commentIndex) * 2 * HOUR_MS);
+          await cardRef.collection('comments').doc(`comment-${commentIndex + 1}`).set({
+            cardId: card.id,
+            boardId: board.id,
+            authorId: comment.by,
+            text: comment.text,
+            createdAt,
+            updatedAt: createdAt,
+            author: { id: comment.by, name: authorName }
+          });
+          counts.comments++;
+        }
+      }
+    }
+  }
+
+  const logins = [
+    ...staff.map(user => ({ role: user.role, name: `${user.name} ${user.surname}`, email: user.email, password: user.password })),
+    ...DEMO_CLIENTS.map(client => ({ role: 'client', name: client.name, email: client.email, password: client.password }))
+  ];
+  return { counts, logins };
+}
+
+function formatSeedSummary(
+  counts: Record<string, number>,
+  logins: { role: string; name: string; email: string; password: string }[]
+): string {
+  const countLines = Object.entries(counts).map(([name, value]) => `  ${name.padEnd(18)} ${value}`);
+  const loginLines = logins.map(login =>
+    `  ${login.role.padEnd(11)} ${login.name.padEnd(32)} ${login.email.padEnd(34)} ${login.password}`);
+  return [
+    'Seed summary',
+    '',
+    'Documents written:',
+    ...countLines,
+    '',
+    'Logins:',
+    `  ${'role'.padEnd(11)} ${'name'.padEnd(32)} ${'email'.padEnd(34)} password`,
+    ...loginLines
+  ].join('\n');
+}
+
 export const seedDatabase = onRequest(
-  { 
+  {
     cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
-      console.log('🌱 Starting database seeding...');
-
-      // Test basic connection first
-      console.log('Testing Firestore connection...');
-      const testDoc = await db.collection('test').doc('connection').get();
-      console.log('✅ Firestore connection successful');
-
-      // Create admin user
-      const adminUser = {
-        id: 'admin',
-        email: 'admin@spektif.com',
-        name: 'Admin User',
-        password: 'admin123',
-        role: 'ADMIN',
-        organizationId: 'spektif',
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp()
-      };
-
-      await db.collection('users').doc('admin').set(adminUser);
-      console.log('✅ Admin user created');
-
-      // Create organization
-      const organization = {
-        id: 'spektif',
-        name: 'Spektif Agency',
-        members: ['admin'],
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp()
-      };
-
-      await db.collection('organizations').doc('spektif').set(organization);
-      console.log('✅ Organization created');
-
-      // Create sample boards with member and client assignments
-      const boards = [
-        {
-          id: 'sample-board-1',
-          title: 'Proje Yonetimi',
-          description: 'Ana proje yonetim panosu',
-          organizationId: 'spektif',
-          members: ['admin', 'emp-1', 'emp-2'], // Admin and both employees
-          clientId: 'client-1', // Assigned to Acme Corporation
-          color: '#3B82F6',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        {
-          id: 'sample-board-2',
-          title: 'Mobil Uygulama',
-          description: 'TechStart mobil uygulama projesi',
-          organizationId: 'spektif',
-          members: ['admin', 'emp-1'], // Admin and John Doe only
-          clientId: 'client-2', // Assigned to TechStart
-          color: '#10B981',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        {
-          id: 'sample-board-3',
-          title: 'Tasarim Projesi',
-          description: 'Design Studio logo ve marka tasarimi',
-          organizationId: 'spektif',
-          members: ['admin', 'emp-2'], // Admin and Jane Smith only
-          clientId: 'client-3', // Assigned to Design Studio
-          color: '#8B5CF6',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        }
-      ];
-
-      for (const board of boards) {
-        await db.collection('boards').doc(board.id).set(board);
+      // The seed deletes the organization's data first: never allow that outside the emulators.
+      if (!isEmulator) {
+        throw new HttpError(403, 'seedDatabase only runs in the Firebase emulators');
       }
-      console.log('Sample boards created');
-
-      // Create sample lists for every board (the last one is the "done" list)
-      const listTemplates = [
-        { key: 'todo', title: 'Yapılacaklar', isDone: false },
-        { key: 'doing', title: 'Devam Eden', isDone: false },
-        { key: 'done', title: 'Tamamlandı', isDone: true }
-      ];
-      let listCount = 0;
-      for (const board of boards) {
-        for (let position = 0; position < listTemplates.length; position++) {
-          const template = listTemplates[position];
-          await db.collection('boards').doc(board.id).collection('lists').doc(`${board.id}-${template.key}`).set({
-            title: template.title,
-            position,
-            boardId: board.id,
-            isDone: template.isDone,
-            createdAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp()
-          });
-          listCount++;
-        }
-      }
-      console.log('✅ Sample lists created');
-
-      // Create sample cards. memberIds are user document IDs (employees and clients).
-      // Due dates are spread over the past and next 3 weeks.
-      const daysFromNow = (days: number) => Timestamp.fromMillis(Date.now() + days * DAY_MS);
-      const cards = [
-        // Board 1 - Proje Yonetimi (employees: emp-1, emp-2; client: client-1)
-        { board: 'sample-board-1', list: 'todo', title: 'Web sitesi tasarımı', description: 'Ana sayfa ve iç sayfaların tasarımı', due: 7, memberIds: ['emp-1', 'client-1'] },
-        { board: 'sample-board-1', list: 'doing', title: 'Veritabanı kurulumu', description: 'Firebase Firestore veritabanı yapılandırması', due: 3, memberIds: ['emp-1'] },
-        { board: 'sample-board-1', list: 'done', title: 'Test ve deploy', description: 'Uygulamanın test edilmesi ve production\'a deploy edilmesi', due: -2, memberIds: ['emp-2'] },
-        { board: 'sample-board-1', list: 'todo', title: 'İçerik planı', description: 'Sayfa içeriklerinin hazırlanması', due: -5, memberIds: ['emp-2', 'client-1'] },
-        { board: 'sample-board-1', list: 'doing', title: 'Müşteri sunumu', description: 'Tasarım sunumunun hazırlanması', due: 14, memberIds: ['client-1'] },
-        // Board 2 - Mobil Uygulama (employees: emp-1; client: client-2)
-        { board: 'sample-board-2', list: 'todo', title: 'Uygulama prototipi', description: 'Ana ekranların etkileşimli prototipi', due: 10, memberIds: ['emp-1', 'client-2'] },
-        { board: 'sample-board-2', list: 'doing', title: 'API entegrasyonu', description: 'Mobil uygulamanın backend ile bağlanması', due: 1, memberIds: ['emp-1'] },
-        { board: 'sample-board-2', list: 'todo', title: 'Mağaza hazırlığı', description: 'App Store ve Play Store kayıtları', due: 20, memberIds: [] },
-        { board: 'sample-board-2', list: 'done', title: 'Kullanıcı testleri', description: 'İlk kullanıcı test oturumları', due: -10, memberIds: ['emp-1', 'client-2'] },
-        // Board 3 - Tasarim Projesi (employees: emp-2; client: client-3). emp-1 is NOT on this board.
-        { board: 'sample-board-3', list: 'todo', title: 'Logo taslakları', description: 'Üç farklı logo yönü', due: 5, memberIds: ['emp-2', 'client-3'] },
-        { board: 'sample-board-3', list: 'doing', title: 'Marka rehberi', description: 'Renk, tipografi ve kullanım kuralları', due: -3, memberIds: ['emp-2'] },
-        { board: 'sample-board-3', list: 'done', title: 'Renk paleti', description: 'Onaylanan renk paleti', due: -14, memberIds: ['client-3'] },
-        { board: 'sample-board-3', list: 'todo', title: 'Kartvizit tasarımı', description: 'Basıma hazır kartvizit dosyaları', due: 18, memberIds: [] }
-      ];
-
-      let position = 0;
-      for (const card of cards) {
-        const board = boards.find(b => b.id === card.board);
-        await db.collection('boards').doc(card.board).collection('cards').add({
-          title: card.title,
-          description: card.description,
-          listId: `${card.board}-${card.list}`,
-          boardId: card.board,
-          organizationId: board?.organizationId,
-          position: position++,
-          memberIds: card.memberIds,
-          dueDate: daysFromNow(card.due),
-          labels: [],
-          attachments: [],
-          comments: [],
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        });
-      }
-      console.log('✅ Sample cards created');
-
-      // Create sample employees (with passwords for login)
-      const employees = [
-        {
-          id: 'emp-1',
-          email: 'john.doe@spektif.com',
-          password: 'employee123',
-          name: 'John',
-          surname: 'Doe',
-          position: 'Frontend Developer',
-          phone: '+90 555 123 4567',
-          role: 'employee',
-          organizationId: 'spektif',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        {
-          id: 'emp-2',
-          email: 'jane.smith@spektif.com',
-          password: 'employee123',
-          name: 'Jane',
-          surname: 'Smith',
-          position: 'Backend Developer',
-          phone: '+90 555 987 6543',
-          role: 'employee',
-          organizationId: 'spektif',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        }
-      ];
-
-      for (const employee of employees) {
-        await db.collection('users').doc(employee.id).set(employee);
-      }
-      console.log('✅ Sample employees created');
-
-      // Create sample clients (with passwords for login)
-      const clients = [
-        {
-          id: 'client-1',
-          name: 'Acme Corporation',
-          email: 'contact@acme.com',
-          password: 'client123',
-          phone: '+90 555 111 2233',
-          company: 'Acme Corporation',
-          address: 'Istanbul, Turkiye',
-          notes: 'Ana musteri - web tasarim projeleri',
-          status: 'active',
-          role: 'client',
-          organizationId: 'spektif',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        {
-          id: 'client-2',
-          name: 'TechStart Inc',
-          email: 'info@techstart.com',
-          password: 'client123',
-          phone: '+90 555 444 5566',
-          company: 'TechStart Inc',
-          address: 'Ankara, Turkiye',
-          notes: 'Yeni musteri - mobil uygulama gelistirme',
-          status: 'active',
-          role: 'client',
-          organizationId: 'spektif',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        {
-          id: 'client-3',
-          name: 'Design Studio',
-          email: 'hello@designstudio.com',
-          password: 'client123',
-          phone: '+90 555 777 8899',
-          company: 'Design Studio',
-          address: 'Izmir, Turkiye',
-          notes: 'Tasarim odakli projeler',
-          status: 'inactive',
-          role: 'client',
-          organizationId: 'spektif',
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp()
-        }
-      ];
-
-      // Save clients to both collections for different use cases
-      for (const client of clients) {
-        await db.collection('clients').doc(client.id).set(client);
-        // Also add to users collection for login
-        await db.collection('users').doc(client.id).set(client);
-      }
-      console.log('Sample clients created');
-
-      return res.json({
-        success: true,
-        message: 'Database seeded successfully!',
-        data: {
-          users: 6, // admin + 2 employees + 3 clients
-          organizations: 1,
-          boards: boards.length,
-          lists: listCount,
-          cards: cards.length,
-          clients: 3
-        }
-      });
-
+      logger.info('Seeding the demo organization...');
+      const { counts, logins } = await writeDemoData();
+      const summary = formatSeedSummary(counts, logins);
+      console.log(`\n${summary}\n`);
+      return res.json({ success: true, message: 'Database seeded successfully!', data: counts, logins });
     } catch (error) {
+      if (error instanceof HttpError) {
+        return respondWithError(res, 'Seed database', error);
+      }
       logger.error('Seed database error:', error);
-      return res.status(500).json({ 
-        success: false,
-        error: 'Failed to seed database',
-        details: error.message 
-      });
+      const details = error instanceof Error ? error.message : String(error);
+      return res.status(500).json({ success: false, error: 'Failed to seed database', details });
     }
   });
 });
@@ -1752,38 +2148,42 @@ export const deleteList = onRequest(
   async (req: Request, res: Response) => {
     return cors(req, res, async () => {
       try {
-        const { listId } = req.body;
+        const { listId, boardId } = req.body;
 
         if (!listId) {
           return res.status(400).json({ error: 'List ID is required' });
         }
 
-        // Delete all cards in the list first
-        const cardsSnapshot = await db.collectionGroup('cards')
+        const actor = await resolveActor(req);
+        const list = await locateList(listId, typeof boardId === 'string' ? boardId : undefined);
+        if (!list) {
+          throw new HttpError(404, 'List not found');
+        }
+
+        const cardsSnapshot = await db.collection('boards')
+          .doc(list.boardId)
+          .collection('cards')
           .where('listId', '==', listId)
           .get();
 
-        const batch = db.batch();
-        cardsSnapshot.docs.forEach(doc => {
-          batch.delete(doc.ref);
-        });
-        await batch.commit();
+        // Deleting the list deletes its cards, so the actor must be allowed to edit every one of them.
+        cardsSnapshot.docs.forEach(doc => assertCanEditCard(actor, doc.data()));
 
-        // Delete the list
-        const listQuery = await db.collectionGroup('lists')
-          .where('__name__', '==', listId)
-          .get();
-
-        if (listQuery.empty) {
-          return res.status(404).json({ error: 'List not found' });
+        for (const cardDoc of cardsSnapshot.docs) {
+          await syncAccountingEntry(cardDoc.id, list.boardId, cardDoc.data(), actor.id, { cardDeleted: true });
         }
 
-        await listQuery.docs[0].ref.delete();
+        // Firestore batches are limited to 500 operations.
+        const refs = [...cardsSnapshot.docs.map(doc => doc.ref), list.ref];
+        for (let start = 0; start < refs.length; start += 400) {
+          const batch = db.batch();
+          refs.slice(start, start + 400).forEach(ref => batch.delete(ref));
+          await batch.commit();
+        }
 
         return res.json({ success: true });
       } catch (error) {
-        console.error('Delete list error:', error);
-        return res.status(500).json({ error: 'Internal server error' });
+        return respondWithError(res, 'Delete list', error);
       }
     });
   }
@@ -1797,27 +2197,107 @@ export const deleteCard = onRequest(
   async (req: Request, res: Response) => {
     return cors(req, res, async () => {
       try {
-        const { cardId } = req.body;
+        const actor = await resolveActor(req);
+        const located = await requireCard(req.body.cardId, req.body.boardId);
+        assertCanEditCard(actor, located.data);
 
-        if (!cardId) {
-          return res.status(400).json({ error: 'Card ID is required' });
-        }
-
-        // Find and delete the card
-        const cardQuery = await db.collectionGroup('cards')
-          .where('__name__', '==', cardId)
-          .get();
-
-        if (cardQuery.empty) {
-          return res.status(404).json({ error: 'Card not found' });
-        }
-
-        await cardQuery.docs[0].ref.delete();
+        // Accounting history is never deleted, the entry is only marked as removed.
+        await syncAccountingEntry(located.cardId, located.boardId, located.data, actor.id, { cardDeleted: true });
+        await located.ref.delete();
 
         return res.json({ success: true });
       } catch (error) {
-        console.error('Delete card error:', error);
-        return res.status(500).json({ error: 'Internal server error' });
+        return respondWithError(res, 'Delete card', error);
+      }
+    });
+  }
+);
+
+export const archiveCard = onRequest(
+  { 
+    cors: true,
+    invoker: "public"
+  },
+  async (req: Request, res: Response) => {
+    return cors(req, res, async () => {
+      try {
+        const actor = await resolveActor(req);
+        const located = await requireCard(req.body.cardId, req.body.boardId);
+        assertCanEditCard(actor, located.data);
+
+        await located.ref.update({
+          archived: true,
+          archivedAt: FieldValue.serverTimestamp(),
+          archivedBy: actor.id,
+          updatedAt: FieldValue.serverTimestamp()
+        });
+
+        return res.json({ success: true });
+      } catch (error) {
+        return respondWithError(res, 'Archive card', error);
+      }
+    });
+  }
+);
+
+export const restoreCard = onRequest(
+  { 
+    cors: true,
+    invoker: "public"
+  },
+  async (req: Request, res: Response) => {
+    return cors(req, res, async () => {
+      try {
+        const actor = await resolveActor(req);
+        const located = await requireCard(req.body.cardId, req.body.boardId);
+        assertCanEditCard(actor, located.data);
+
+        await located.ref.update({
+          archived: false,
+          archivedAt: FieldValue.delete(),
+          archivedBy: FieldValue.delete(),
+          updatedAt: FieldValue.serverTimestamp()
+        });
+
+        return res.json({ success: true });
+      } catch (error) {
+        return respondWithError(res, 'Restore card', error);
+      }
+    });
+  }
+);
+
+export const getArchivedCards = onRequest(
+  { 
+    cors: true,
+    invoker: "public"
+  },
+  async (req: Request, res: Response) => {
+    return cors(req, res, async () => {
+      try {
+        const { boardId } = req.query;
+        if (typeof boardId !== 'string' || !boardId) {
+          throw new HttpError(400, 'Board ID is required');
+        }
+
+        const actor = await resolveActor(req);
+        const boardDoc = await db.collection('boards').doc(boardId).get();
+        if (!boardDoc.exists) {
+          throw new HttpError(404, 'Board not found');
+        }
+        assertStaffOfOrganization(actor, boardDoc.data()?.organizationId);
+
+        const cardsSnapshot = await boardDoc.ref.collection('cards')
+          .where('archived', '==', true)
+          .get();
+
+        const cards = cardsSnapshot.docs
+          .map(doc => serializeCard(doc.id, doc.data()))
+          .sort((a, b) => String(b.archivedAt || '').localeCompare(String(a.archivedAt || '')));
+
+        return res.json(cards);
+      } catch (error) {
+        return respondWithError(res, 'Get archived cards', error);
       }
     });
   }
@@ -1831,15 +2311,21 @@ export const moveCard = onRequest(
   async (req: Request, res: Response) => {
     return cors(req, res, async () => {
       try {
-        const { id: cardId, listId, position, boardId: requestedBoardId } = req.body;
+        const { listId, position, boardId: requestedBoardId } = req.body;
+        // The web client sends cardId; id is accepted for older callers.
+        const cardId = req.body.cardId ?? req.body.id;
 
         if (!cardId || !listId || position === undefined) {
           return res.status(400).json({ error: 'Card ID, List ID, and position are required' });
         }
 
-        const located = await locateCard(cardId, requestedBoardId);
-        if (!located) {
-          return res.status(404).json({ error: 'Card not found' });
+        const actor = await resolveActor(req);
+        const located = await requireCard(cardId, requestedBoardId);
+        assertCanEditCard(actor, located.data);
+
+        const targetList = await locateList(listId, located.boardId);
+        if (!targetList) {
+          throw new HttpError(404, 'Target list not found on this board');
         }
 
         const boardDoc = await db.collection('boards').doc(located.boardId).get();
@@ -1936,14 +2422,17 @@ export const getCalendarEvents = onRequest(
         return res.status(400).json({ error: 'Board ID is required' });
       }
 
-      // Get all cards with due dates
+      const actor = await resolveOptionalActor(req);
+      const seesAdministrative = seesAdministrativeCards(actor);
+
+      // Get all cards with due dates (archived cards are hidden, administrative cards are for staff only)
       const cardsSnapshot = await db.collection('boards')
         .doc(boardId as string)
         .collection('cards')
         .where('dueDate', '!=', null)
         .get();
 
-      const events = cardsSnapshot.docs.map(doc => {
+      const events = cardsSnapshot.docs.filter(doc => isCardVisible(doc.data(), seesAdministrative)).map(doc => {
         const data = doc.data();
         return {
           id: doc.id,
@@ -1959,8 +2448,7 @@ export const getCalendarEvents = onRequest(
 
       return res.json(events);
     } catch (error) {
-      logger.error('Get calendar events error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Get calendar events', error);
     }
   });
 });
@@ -1973,7 +2461,7 @@ export const getCalendarEvents = onRequest(
  * Shared validation for add/remove member: card is looked up directly under the
  * board, and the user must exist in the same organization as the board.
  */
-async function loadCardMembershipContext(boardId: unknown, cardId: unknown, userId: unknown) {
+async function loadCardMembershipContext(actor: Actor, boardId: unknown, cardId: unknown, userId: unknown) {
   if (typeof boardId !== 'string' || typeof cardId !== 'string' || typeof userId !== 'string'
       || !boardId || !cardId || !userId) {
     throw new HttpError(400, 'boardId, cardId and userId are required');
@@ -1989,6 +2477,7 @@ async function loadCardMembershipContext(boardId: unknown, cardId: unknown, user
   if (!cardDoc.exists) {
     throw new HttpError(404, 'Card not found');
   }
+  assertCanEditCard(actor, cardDoc.data() as FirebaseFirestore.DocumentData);
 
   const user = await requireOrgUser(userId, boardDoc.data()?.organizationId);
   return { boardRef, cardRef, user };
@@ -2002,8 +2491,9 @@ export const addCardMember = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
+      const actor = await resolveActor(req);
       const { boardId, cardId, userId } = req.body;
-      const { boardRef, cardRef, user } = await loadCardMembershipContext(boardId, cardId, userId);
+      const { boardRef, cardRef, user } = await loadCardMembershipContext(actor, boardId, cardId, userId);
 
       await cardRef.update({
         memberIds: FieldValue.arrayUnion(userId),
@@ -2034,8 +2524,9 @@ export const removeCardMember = onRequest(
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
+      const actor = await resolveActor(req);
       const { boardId, cardId, userId } = req.body;
-      const { cardRef } = await loadCardMembershipContext(boardId, cardId, userId);
+      const { cardRef } = await loadCardMembershipContext(actor, boardId, cardId, userId);
 
       // Board access is intentionally kept when someone is removed from a card.
       await cardRef.update({
@@ -2104,7 +2595,8 @@ export const getUpcomingDeadlines = onRequest(
         const dueDate = (data.dueDate as Timestamp).toDate();
         const overdue = dueDate.getTime() < now;
 
-        if (overdue && isDoneList(list)) return [];
+        // Archived cards, cards in a done list and cards marked done are never deadlines.
+        if (data.archived === true || isDoneList(list) || data.status === 'done') return [];
         if (role !== 'admin' && !(data.memberIds || []).includes(userId)) return [];
 
         return [{
@@ -2150,18 +2642,23 @@ export const getClientCards = onRequest(
         .where('memberIds', 'array-contains', clientId)
         .get();
 
-      const { boards, lists } = await loadBoardAndListContext(cardsSnapshot.docs);
+      // Clients never see archived or administrative cards.
+      const visibleDocs = cardsSnapshot.docs.filter(doc => isCardVisible(doc.data(), false));
+      const { boards, lists } = await loadBoardAndListContext(visibleDocs);
 
-      // Internal data (comments, member list, labels) is deliberately not returned.
-      const cards = cardsSnapshot.docs.map(doc => {
+      // Internal data (comments, member list, scopes) is deliberately not returned.
+      const cards = visibleDocs.map(doc => {
         const data = doc.data();
         const boardId = doc.ref.parent.parent?.id as string;
+        const list = lists.get(`${boardId}/${data.listId}`);
         return {
           cardId: doc.id,
           title: data.title,
           description: data.description || '',
+          status: isOneOf(CARD_STATUSES, data.status) ? data.status : null,
           boardTitle: boards.get(boardId)?.title || '',
-          listTitle: lists.get(`${boardId}/${data.listId}`)?.title || '',
+          listTitle: list?.title || '',
+          listIsDone: isDoneList(list),
           dueDate: serializeCard(doc.id, data).dueDate,
           attachmentCount: Array.isArray(data.attachments) ? data.attachments.length : 0
         };
@@ -2170,6 +2667,135 @@ export const getClientCards = onRequest(
       return res.json(cards);
     } catch (error) {
       return respondWithError(res, 'Get client cards', error);
+    }
+  });
+});
+
+/** Attachment fields a client may see (no uploader or internal ids). */
+function toClientAttachments(attachments: unknown) {
+  if (!Array.isArray(attachments)) return [];
+  return attachments.map((attachment: FirebaseFirestore.DocumentData) => ({
+    id: String(attachment.id ?? ''),
+    name: String(attachment.name ?? ''),
+    url: String(attachment.url ?? ''),
+    mimeType: String(attachment.mimeType ?? ''),
+    size: typeof attachment.size === 'number' ? attachment.size : 0
+  }));
+}
+
+/**
+ * Work log of a client: every card in every list assigned to the client (across
+ * all boards of the organization), newest first. Read-only and deliberately
+ * limited: no comments, checklists, members, archived or administrative cards.
+ */
+export const getClientWorkLog = onRequest(
+  { 
+    cors: true,
+    invoker: "public"
+  },
+  async (req: Request, res: Response) => {
+  return cors(req, res, async () => {
+    try {
+      const { organizationId, clientId } = req.query;
+      if (typeof organizationId !== 'string' || typeof clientId !== 'string' || !organizationId || !clientId) {
+        throw new HttpError(400, 'organizationId and clientId are required');
+      }
+
+      const client = await requireOrgUser(clientId, organizationId);
+      if (normalizeRole(client.role) !== 'client') {
+        throw new HttpError(403, 'Only clients can use this endpoint');
+      }
+
+      const boardsSnapshot = await db.collection('boards')
+        .where('organizationId', '==', organizationId)
+        .get();
+
+      const entriesPerBoard = await Promise.all(boardsSnapshot.docs.map(async boardDoc => {
+        const listsSnapshot = await boardDoc.ref.collection('lists')
+          .where('clientId', '==', clientId)
+          .get();
+
+        return Promise.all(listsSnapshot.docs.map(async listDoc => {
+          const cardsSnapshot = await boardDoc.ref.collection('cards')
+            .where('listId', '==', listDoc.id)
+            .get();
+
+          return cardsSnapshot.docs
+            .filter(cardDoc => isCardVisible(cardDoc.data(), false))
+            .map(cardDoc => {
+              const data = cardDoc.data();
+              return {
+                cardId: cardDoc.id,
+                title: data.title,
+                description: data.description || '',
+                status: isOneOf(CARD_STATUSES, data.status) ? data.status : null,
+                boardTitle: boardDoc.data().title || '',
+                listTitle: listDoc.data().title || '',
+                listIsDone: isDoneList(listDoc.data()),
+                dueDate: serializeCard(cardDoc.id, data).dueDate,
+                createdAt: toIsoString(data.createdAt),
+                attachments: toClientAttachments(data.attachments)
+              };
+            });
+        }));
+      }));
+
+      const workLog = entriesPerBoard.flat(2)
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+      return res.json(workLog);
+    } catch (error) {
+      return respondWithError(res, 'Get client work log', error);
+    }
+  });
+});
+
+// ============================================================================
+// ACCOUNTING ENTRIES (card history)
+// ============================================================================
+
+export const getAccountingEntries = onRequest(
+  { 
+    cors: true,
+    invoker: "public"
+  },
+  async (req: Request, res: Response) => {
+  return cors(req, res, async () => {
+    try {
+      const { organizationId } = req.query;
+      if (typeof organizationId !== 'string' || !organizationId) {
+        throw new HttpError(400, 'organizationId is required');
+      }
+
+      const actor = await resolveActor(req);
+      if (actor.organizationId !== organizationId || !ACCOUNTING_ROLES.includes(actor.role)) {
+        throw new HttpError(403, 'Accounting entries are only available to administrators and accountants');
+      }
+
+      const entriesSnapshot = await db.collection('organizations')
+        .doc(organizationId)
+        .collection('accountingEntries')
+        .orderBy('createdAt', 'desc')
+        .get();
+
+      const entries = entriesSnapshot.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          cardId: data.cardId,
+          boardId: data.boardId,
+          title: data.title,
+          amount: typeof data.amount === 'number' ? data.amount : null,
+          currency: isOneOf(CURRENCIES, data.currency) ? data.currency : null,
+          status: data.status,
+          createdAt: toIsoString(data.createdAt),
+          createdBy: data.createdBy
+        };
+      });
+
+      return res.json(entries);
+    } catch (error) {
+      return respondWithError(res, 'Get accounting entries', error);
     }
   });
 });
@@ -2226,21 +2852,10 @@ export const updateCardAttachments = onRequest(
         return res.status(400).json({ error: 'Card ID, Board ID, and attachment ID are required' });
       }
 
-      // Find the card
-      const boardsSnapshot = await db.collection('boards').get();
-      let cardRef = null;
-      
-      for (const boardDoc of boardsSnapshot.docs) {
-        const cardDoc = await boardDoc.ref.collection('cards').doc(cardId).get();
-        if (cardDoc.exists) {
-          cardRef = cardDoc.ref;
-          break;
-        }
-      }
-
-      if (!cardRef) {
-        return res.status(404).json({ error: 'Card not found' });
-      }
+      const actor = await resolveActor(req);
+      const located = await requireCard(cardId, boardId);
+      assertCanEditCard(actor, located.data);
+      const cardRef = located.ref;
 
       // Get attachment info
       const attachmentDoc = await db.collection('files').doc(attachmentId).get();
@@ -2285,8 +2900,7 @@ export const updateCardAttachments = onRequest(
         });
       }
     } catch (error) {
-      logger.error('Update card attachments error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Update card attachments', error);
     }
   });
 });
@@ -2305,24 +2919,12 @@ export const removeCardAttachment = onRequest(
         return res.status(400).json({ error: 'Card ID, Board ID, and attachment ID are required' });
       }
 
-      // Find the card
-      const boardsSnapshot = await db.collection('boards').get();
-      let cardRef = null;
-      
-      for (const boardDoc of boardsSnapshot.docs) {
-        const cardDoc = await boardDoc.ref.collection('cards').doc(cardId).get();
-        if (cardDoc.exists) {
-          cardRef = cardDoc.ref;
-          break;
-        }
-      }
+      const actor = await resolveActor(req);
+      const located = await requireCard(cardId, boardId);
+      assertCanEditCard(actor, located.data);
+      const cardRef = located.ref;
 
-      if (!cardRef) {
-        return res.status(404).json({ error: 'Card not found' });
-      }
-
-      const cardData = (await cardRef.get()).data();
-      const currentAttachments = cardData?.attachments || [];
+      const currentAttachments = located.data.attachments || [];
       
       // Remove attachment
       const updatedAttachments = currentAttachments.filter((att: any) => att.id !== attachmentId);
@@ -2337,8 +2939,7 @@ export const removeCardAttachment = onRequest(
         totalAttachments: updatedAttachments.length
       });
     } catch (error) {
-      logger.error('Remove card attachment error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      return respondWithError(res, 'Remove card attachment', error);
     }
   });
 });

@@ -55,30 +55,6 @@ export default function EmployeeDashboardPage() {
     }
   }, [status, router])
   
-  // Show loading while session is loading
-  if (status === 'loading') {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white">Yukleniyor...</p>
-        </div>
-      </div>
-    )
-  }
-  
-  // Show loading if no session
-  if (!session) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white">Session yukleniyor...</p>
-        </div>
-      </div>
-    )
-  }
-
   useEffect(() => {
     // Load employee's boards and tasks
     const loadData = async () => {
@@ -127,10 +103,32 @@ export default function EmployeeDashboardPage() {
       // Set up polling for real-time updates every 10 seconds
       const interval = setInterval(loadData, 10000)
       return () => clearInterval(interval)
-    } else {
-      setLoading(false)
     }
   }, [session])
+
+  // Show loading while session is loading
+  if (status === 'loading') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-white">Yukleniyor...</p>
+        </div>
+      </div>
+    )
+  }
+  
+  // Show loading if no session
+  if (!session) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-white">Session yukleniyor...</p>
+        </div>
+      </div>
+    )
+  }
 
   if (loading) {
     return (

@@ -12,10 +12,12 @@ import {
   Star,
   Users,
   Settings,
-  Loader2
+  Loader2,
+  Archive
 } from 'lucide-react'
 import { DragDropBoard } from '@/components/board/drag-drop-board'
-import { ListData, CardData } from '@/components/board/droppable-list'
+import { ListData, CardData, ListChanges, ClientOption } from '@/components/board/droppable-list'
+import { ArchivedCardsDialog } from '@/components/board/archived-cards-dialog'
 import { useBoard } from '@/hooks/use-board'
 import { useRealtimeBoard } from '@/hooks/use-realtime'
 import { toast } from 'sonner'
@@ -24,6 +26,7 @@ import { ThemeSwitcher } from '@/components/theme-switcher'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { apiClient } from '@/lib/api'
 import { invalidateDeadlines } from '@/hooks/use-deadlines'
+import { DEFAULT_CURRENCY } from '@/types/board'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,6 +56,8 @@ export default function BoardPage() {
     updateCard, 
     moveCard, 
     deleteCard, 
+    archiveCard,
+    restoreCard,
     updateListsOrder,
     updateBoard,
     refetch: fetchBoard
@@ -71,6 +76,7 @@ export default function BoardPage() {
   const [availableMembers, setAvailableMembers] = useState<any[]>([])
   const [showMemberDropdown, setShowMemberDropdown] = useState(false)
   const [showAllMembersDropdown, setShowAllMembersDropdown] = useState(false)
+  const [isArchivedDialogOpen, setIsArchivedDialogOpen] = useState(false)
   // Background is handled by the layout
 
   // Load available members (employees + clients)
@@ -197,19 +203,30 @@ export default function BoardPage() {
     }
   }, [fetchBoard])
 
+  // Clients of the organization that a list can be assigned to
+  const clientOptions: ClientOption[] = availableMembers
+    .filter(member => member.type === 'client')
+    .map(member => ({ id: member.id, name: member.name }))
+
   // Convert board data to ListData format for drag-drop component
   const lists: ListData[] = board?.lists?.map(list => ({
     id: list.id,
     title: list.title,
+    isDone: list.isDone === true,
+    clientId: list.clientId ?? null,
     cards: list.cards?.map(card => ({
       id: card.id,
       title: card.title,
       description: card.description || '',
       dueDate: card.dueDate,
       listId: (card as any).listId || list.id, // Preserve listId
-      labels: (card as any).labels || [],
+      scopes: card.scopes || [],
+      status: card.status,
+      amount: card.amount,
+      currency: card.currency,
       memberIds: (card as any).memberIds || [],
-      attachments: (card.attachments || []) as any[]
+      attachments: (card.attachments || []) as any[],
+      checklist: card.checklist ?? []
     })) || []
   })) || []
 
@@ -257,6 +274,7 @@ export default function BoardPage() {
   }
 
   const handleCardUpdate = async (updatedCard: CardData) => {
+    const previousCard = selectedCard
     try {
       // Use listId from the card if available, otherwise find it from board state
       let cardListId: string | undefined = updatedCard.listId
@@ -280,6 +298,11 @@ export default function BoardPage() {
         description: updatedCard.description,
         dueDate: updatedCard.dueDate,
         attachments: updatedCard.attachments,
+        checklist: updatedCard.checklist ?? [],
+        scopes: updatedCard.scopes ?? [],
+        status: updatedCard.status ?? null,
+        amount: updatedCard.amount ?? null,
+        currency: updatedCard.amount === undefined ? null : (updatedCard.currency ?? DEFAULT_CURRENCY),
         listId: cardListId // Preserve listId
       })
       
@@ -298,21 +321,31 @@ export default function BoardPage() {
       
       // Don't call fetchBoard() here - the hook already updated the state
       // Only refresh if there's a real-time update from another user
-      toast.success('Card updated successfully!')
+      toast.success(t('cardModal.cardUpdated'))
     } catch (error) {
       console.error('Failed to update card:', error)
-      toast.error('Failed to update card')
+      toast.error(t('cardModal.cardUpdateFailed'))
+      // Show what is actually stored again
+      setSelectedCard(previousCard)
+      fetchBoard(true)
     }
   }
 
-  const handleListUpdate = async (listId: string, title: string) => {
+  const handleListUpdate = async (listId: string, changes: ListChanges) => {
     try {
-      await updateList(listId, { title })
-      toast.success('List updated successfully!')
+      await updateList(listId, changes)
+      toast.success(t('listMenu.updated'))
     } catch (error) {
       console.error('Failed to update list:', error)
-      toast.error('Failed to update list')
+      toast.error(t('listMenu.updateFailed'))
     }
+  }
+
+  // The list component shows the failure itself, so errors are passed on.
+  const handleDeleteList = async (listId: string) => {
+    await deleteList(listId)
+    invalidateDeadlines()
+    toast.success(t('listMenu.deleted'))
   }
 
   const handleAddList = async () => {
@@ -529,6 +562,16 @@ export default function BoardPage() {
               </DropdownMenu>
             </div>
 
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-white/90 hover:bg-white/10 border border-white/20"
+              onClick={() => setIsArchivedDialogOpen(true)}
+            >
+              <Archive className="w-4 h-4 mr-2" />
+              {t('archivedCards.button')}
+            </Button>
+
             <ThemeSwitcher />
           </div>
         </div>
@@ -539,11 +582,13 @@ export default function BoardPage() {
         <div className="h-full pt-6">
           <DragDropBoard
             lists={lists}
+            clients={clientOptions}
             onListsChange={handleListsChange}
             onCardClick={handleCardClick}
             onAddList={handleAddList}
             onAddCard={handleAddCard}
             onUpdateList={handleListUpdate}
+            onDeleteList={handleDeleteList}
             boardId={boardId}
           />
         </div>
@@ -555,7 +600,16 @@ export default function BoardPage() {
         isOpen={isCardModalOpen}
         onClose={handleCardModalClose}
         onUpdate={handleCardUpdate}
+        onArchive={async (card) => { await archiveCard(card.id) }}
+        onDelete={async (card) => { await deleteCard(card.id) }}
         boardId={boardId}
+      />
+
+      <ArchivedCardsDialog
+        isOpen={isArchivedDialogOpen}
+        onClose={() => setIsArchivedDialogOpen(false)}
+        boardId={boardId}
+        onRestore={restoreCard}
       />
     </div>
   )

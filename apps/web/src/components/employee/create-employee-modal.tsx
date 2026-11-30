@@ -10,6 +10,8 @@ import { UserPlus, X, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiClient } from '@/lib/api'
 import { createActivity } from '@/hooks/use-activities'
+import { useTranslations } from 'next-intl'
+import { DEFAULT_EMPLOYEE_LEVEL, EMPLOYEE_LEVELS, type EmployeeLevel } from '@/types/user'
 
 interface CreateEmployeeModalProps {
   isOpen: boolean
@@ -25,6 +27,7 @@ interface CreateEmployeeData {
   position: string
   phone: string
   role: string
+  level: EmployeeLevel
   password: string
 }
 
@@ -41,8 +44,10 @@ export function CreateEmployeeModal({
     position: '',
     phone: '',
     role: 'EMPLOYEE',
+    level: DEFAULT_EMPLOYEE_LEVEL,
     password: ''
   })
+  const tLevel = useTranslations('employeeLevel')
   const [isLoading, setIsLoading] = useState(false)
 
   const handleInputChange = (field: keyof CreateEmployeeData, value: string) => {
@@ -99,6 +104,7 @@ export function CreateEmployeeModal({
         position: '',
         phone: '',
         role: 'EMPLOYEE',
+        level: DEFAULT_EMPLOYEE_LEVEL,
         password: ''
       })
     } catch (error: any) {
@@ -215,6 +221,21 @@ export function CreateEmployeeModal({
                 <SelectItem value="EMPLOYEE">Çalışan</SelectItem>
                 <SelectItem value="ADMIN">Yönetici</SelectItem>
                 <SelectItem value="ACCOUNTANT">Muhasebeci</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Level */}
+          <div className="space-y-2">
+            <Label htmlFor="level">{tLevel('label')}</Label>
+            <Select value={formData.level} onValueChange={(value) => handleInputChange('level', value)}>
+              <SelectTrigger id="level" className="bg-background border-input">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {EMPLOYEE_LEVELS.map(level => (
+                  <SelectItem key={level} value={level}>{tLevel(level)}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

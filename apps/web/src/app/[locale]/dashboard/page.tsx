@@ -4,6 +4,7 @@ import { useSession, signOut } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
+import { EMPLOYEE_LEVELS, DEFAULT_EMPLOYEE_LEVEL, type EmployeeLevel } from '@/types/user'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -219,25 +220,20 @@ function HomeView({ session }: { session: any }) {
           apiClient.getClients(organizationId) as Promise<any[]>
         ])
         
-        let projectCount = 0
         let completedCount = 0
         let pendingCount = 0
         
         boardsData?.forEach((board: any) => {
           board.lists?.forEach((list: any) => {
-            list.cards?.forEach((card: any) => {
-              const hasProjeLabel = card.labels?.some((l: string) => 
-                l.toLowerCase().includes('proje') || l.toLowerCase() === 'project'
-              )
-              if (hasProjeLabel) projectCount++
-              if (list.title?.toLowerCase().includes('tamamlan')) completedCount++
+            list.cards?.forEach(() => {
+              if (list.isDone === true) completedCount++
               else pendingCount++
             })
           })
         })
         
         setStats({
-          projects: projectCount || boardsData?.length || 0,
+          projects: boardsData?.length || 0,
           completed: completedCount,
           pending: pendingCount,
           members: (employeesData?.length || 0) + (clientsData?.length || 0)
@@ -1016,11 +1012,13 @@ interface Member {
   position: string
   phone: string
   role: string
+  level?: EmployeeLevel
   avatar: string
   joinDate: string
 }
 
 function MembersView({ session }: { session: any }) {
+  const tLevel = useTranslations('employeeLevel')
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [members, setMembers] = useState<Member[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -1077,7 +1075,8 @@ function MembersView({ session }: { session: any }) {
       surname: member.surname,
       email: member.email,
       position: member.position,
-      role: member.role
+      role: member.role,
+      level: member.level ?? DEFAULT_EMPLOYEE_LEVEL
     })
   }
 
@@ -1288,6 +1287,22 @@ function MembersView({ session }: { session: any }) {
                     )}
                   </div>
                   <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">{tLevel('label')}:</span>
+                    {editingMember === member.id ? (
+                      <select
+                        value={editForm.level ?? member.level ?? DEFAULT_EMPLOYEE_LEVEL}
+                        onChange={(e) => setEditForm({...editForm, level: e.target.value as EmployeeLevel})}
+                        className="h-6 text-xs w-24 border rounded px-1"
+                      >
+                        {EMPLOYEE_LEVELS.map(level => (
+                          <option key={level} value={level}>{tLevel(level)}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="text-sm">{tLevel(member.level ?? DEFAULT_EMPLOYEE_LEVEL)}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">Katılım:</span>
                     <span className="text-sm">
                       {member.joinDate ? new Date(member.joinDate).toLocaleDateString('tr-TR') : 'Belirtilmemiş'}
@@ -1328,6 +1343,7 @@ function MembersView({ session }: { session: any }) {
 }
 
 function ClientsView({ session }: { session: any }) {
+  const tClientStatus = useTranslations('clientStatus')
   const [clients, setClients] = useState<any[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
@@ -1562,20 +1578,20 @@ function ClientsView({ session }: { session: any }) {
                     <span className="text-sm text-muted-foreground">Durum:</span>
                     {editingClient === client.id ? (
                       <select
-                        value={editForm.status || client.status || 'Aktif'}
+                        value={editForm.status || client.status || 'active'}
                         onChange={(e) => setEditForm({...editForm, status: e.target.value})}
-                        className="h-6 text-xs w-20 border rounded px-1"
+                        className="h-6 text-xs w-24 border rounded px-1"
                       >
-                        <option value="Aktif">Aktif</option>
-                        <option value="Pasif">Pasif</option>
+                        <option value="active">{tClientStatus('active')}</option>
+                        <option value="inactive">{tClientStatus('inactive')}</option>
                       </select>
                     ) : (
                       <span className={`text-sm px-2 py-1 rounded-full ${
-                        client.status === 'Aktif' 
+                        client.status === 'active' 
                           ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' 
                           : 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200'
                       }`}>
-                        {client.status}
+                        {client.status === 'active' || client.status === 'inactive' ? tClientStatus(client.status) : client.status}
                       </span>
                     )}
                   </div>

@@ -1,11 +1,15 @@
 'use client'
 
 import React from 'react'
+import { useSession } from 'next-auth/react'
+import { useLocale, useTranslations } from 'next-intl'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { MessageSquare, Paperclip, Clock, Users } from 'lucide-react'
+import { canEditCard } from '@/lib/permissions'
+import type { CardStatus, ChecklistItem, Currency, Scope } from '@/types/board'
 
 export interface Attachment {
   id: string
@@ -22,9 +26,13 @@ export interface CardData {
   description?: string
   dueDate?: string
   listId?: string // List ID to track which list the card belongs to
-  labels?: string[]
+  scopes?: Scope[]
+  status?: CardStatus
+  amount?: number
+  currency?: Currency
   memberIds?: string[] // User document IDs (employees and clients)
   attachments?: Attachment[] // Changed from number to array
+  checklist?: ChecklistItem[]
   comments?: number
 }
 
@@ -33,27 +41,18 @@ interface DraggableCardProps {
   onClick?: () => void
 }
 
-const labelColors: Record<string, string> = {
-  'Tasarım': 'bg-purple-500',
-  'Öncelik': 'bg-red-500',
-  'Copywriting': 'bg-blue-500',
-  'Analiz': 'bg-green-500',
-  'Rapor': 'bg-yellow-500',
-  'Video': 'bg-pink-500',
-  'Reklam': 'bg-orange-500',
-  'Tamamlandı': 'bg-emerald-500',
-  'Proje': 'bg-indigo-500',
-  'PRO LEVEL': 'bg-green-600',
-  'IMPORTANT': 'bg-red-600',
-  'GOOD TO DO': 'bg-blue-600',
-  'Priority': 'bg-red-500',
-  'Design': 'bg-purple-500',
-  'Strategy': 'bg-blue-500',
-  'Research': 'bg-green-500',
-  'Review': 'bg-orange-500'
+const statusStyles: Record<CardStatus, string> = {
+  planned: 'bg-slate-500',
+  in_progress: 'bg-blue-500',
+  done: 'bg-emerald-500'
 }
 
 export function DraggableCard({ card, onClick }: DraggableCardProps) {
+  const { data: session } = useSession()
+  const locale = useLocale()
+  const tStatus = useTranslations('cardStatus')
+  // Cards the user may not edit (e.g. administrative ones) cannot be dragged either.
+  const canDrag = canEditCard(session?.user, card)
   const {
     attributes,
     listeners,
@@ -61,7 +60,7 @@ export function DraggableCard({ card, onClick }: DraggableCardProps) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: card.id })
+  } = useSortable({ id: card.id, disabled: !canDrag })
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -95,19 +94,12 @@ export function DraggableCard({ card, onClick }: DraggableCardProps) {
       onClick={onClick}
     >
       <CardContent className="p-3">
-        {/* Labels */}
-        {card.labels && card.labels.length > 0 && (
-          <div className="flex flex-wrap gap-1 mb-2">
-            {card.labels.map((label) => (
-              <span
-                key={label}
-                className={`px-2 py-1 rounded text-xs text-white font-medium ${
-                  labelColors[label] || 'bg-gray-500'
-                }`}
-              >
-                {label}
-              </span>
-            ))}
+        {/* Status (only shown when set) */}
+        {card.status && (
+          <div className="mb-2">
+            <span className={`px-2 py-1 rounded text-xs text-white font-medium ${statusStyles[card.status]}`}>
+              {tStatus(card.status)}
+            </span>
           </div>
         )}
 
@@ -128,7 +120,7 @@ export function DraggableCard({ card, onClick }: DraggableCardProps) {
           <div className="flex items-center text-xs text-gray-500 dark:text-gray-400 mb-2">
             <Clock className="w-3 h-3 mr-1" />
             <span className={getDueDateColor(card.dueDate)}>
-              {new Date(card.dueDate).toLocaleDateString('tr-TR')}
+              {new Date(card.dueDate).toLocaleDateString(locale)}
             </span>
           </div>
         )}

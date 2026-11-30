@@ -5,6 +5,11 @@
 export type UserRole = 'ADMIN' | 'EMPLOYEE' | 'CLIENT' | 'ACCOUNTANT'
 export type MemberRole = 'ADMIN' | 'EDITOR' | 'VIEWER' | 'CLIENT_VIEW'
 
+// Employee level, mirrored from the Firebase Functions (`EMPLOYEE_LEVELS`)
+export const EMPLOYEE_LEVELS = ['director', 'manager', 'staff'] as const
+export type EmployeeLevel = typeof EMPLOYEE_LEVELS[number]
+export const DEFAULT_EMPLOYEE_LEVEL: EmployeeLevel = 'staff'
+
 // User Entity
 export interface User {
   id: string
@@ -14,6 +19,7 @@ export interface User {
   role: UserRole
   position?: string
   company?: string
+  level?: EmployeeLevel
   organizationId?: string
   image?: string
   createdAt?: string
@@ -29,6 +35,7 @@ export interface Employee {
   position: string
   phone?: string
   role: UserRole
+  level: EmployeeLevel
   organizationId: string
   createdAt?: string
   updatedAt?: string

@@ -2,13 +2,30 @@
 
 import React, { useState, useEffect } from 'react'
 import { useSession } from 'next-auth/react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useLocale, useTranslations } from 'next-intl'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
+import { LinkifiedText } from '@/components/ui/linkified-text'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,28 +36,36 @@ import {
   Calendar,
   MessageSquare,
   Paperclip,
-  Plus,
   X,
   User,
-  Tag,
   Clock,
   CheckSquare,
   Archive,
-  Copy,
-  ArrowRight,
   MoreHorizontal,
   Trash2,
   Loader2,
-  Download
+  Download,
+  Lock,
+  Link as LinkIcon
 } from 'lucide-react'
 import { CardData } from './draggable-card'
 import { DatePickerModal } from './date-picker-modal'
-import { LabelsModal } from './labels-modal'
 import { AttachmentModal } from './attachment-modal'
 import { ChecklistManager } from './checklist-manager'
 import { apiClient } from '@/lib/api'
 import { cardService } from '@/lib/api/services/card.service'
-import type { Comment } from '@/types/board'
+import { canEditCard, canManageAdministrative } from '@/lib/permissions'
+import {
+  CARD_STATUSES,
+  CURRENCIES,
+  DEFAULT_CURRENCY,
+  SCOPES,
+  type CardStatus,
+  type ChecklistItem,
+  type Comment,
+  type Currency,
+  type Scope
+} from '@/types/board'
 import { toast } from 'sonner'
 import { invalidateDeadlines } from '@/hooks/use-deadlines'
 
@@ -49,13 +74,11 @@ interface CardModalProps {
   isOpen: boolean
   onClose: () => void
   onUpdate?: (card: CardData) => void
+  /** Archives the card; must throw when it fails. */
+  onArchive?: (card: CardData) => Promise<void>
+  /** Deletes the card; must throw when it fails. */
+  onDelete?: (card: CardData) => Promise<void>
   boardId?: string
-}
-
-interface ChecklistItem {
-  id: string
-  text: string
-  completed: boolean
 }
 
 interface AvailableMember {
@@ -67,33 +90,55 @@ interface AvailableMember {
   avatar: string
 }
 
-export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModalProps) {
+// The Select component cannot hold an empty value, so "no status" gets a sentinel.
+const NO_STATUS = 'none'
+
+const DUE_SOON_DAYS = 2
+
+export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete, boardId }: CardModalProps) {
   const { data: session } = useSession()
+  const locale = useLocale()
+  const t = useTranslations('cardModal')
+  const tScopes = useTranslations('scopes')
+  const tStatus = useTranslations('cardStatus')
   const [title, setTitle] = useState(card?.title || '')
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [description, setDescription] = useState(card?.description || '')
   const [isEditingDescription, setIsEditingDescription] = useState(false)
   const [newComment, setNewComment] = useState('')
-  const [checklist, setChecklist] = useState<ChecklistItem[]>([
-    { id: '1', text: 'Sample task', completed: false },
-    { id: '2', text: 'Another task', completed: true }
-  ])
+  // The checklist is stored on the card; every change is saved through onUpdate.
+  const checklist = card?.checklist ?? []
   const [comments, setComments] = useState<Comment[]>([])
   const [isLoadingComments, setIsLoadingComments] = useState(false)
 
   const [showDatePicker, setShowDatePicker] = useState(false)
-  const [showLabelPicker, setShowLabelPicker] = useState(false)
-  const [showMemberPicker, setShowMemberPicker] = useState(false)
   const [showAttachmentModal, setShowAttachmentModal] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [isArchiving, setIsArchiving] = useState(false)
   const [cardDueDate, setCardDueDate] = useState<Date | undefined>(
     card?.dueDate ? new Date(card.dueDate) : undefined
   )
-  const [newMemberName, setNewMemberName] = useState('')
-  const [newMemberEmail, setNewMemberEmail] = useState('')
-  const [isAddingMember, setIsAddingMember] = useState(false)
+  const [amount, setAmount] = useState(card?.amount !== undefined ? String(card.amount) : '')
+  const [currency, setCurrency] = useState<Currency>(card?.currency ?? DEFAULT_CURRENCY)
   const [availableMembers, setAvailableMembers] = useState<AvailableMember[]>([])
   const [isLoadingMembers, setIsLoadingMembers] = useState(false)
   const organizationId = session?.user?.organizationId
+
+  const readOnly = card ? !canEditCard(session?.user, card) : true
+  const mayManageAdministrative = canManageAdministrative(session?.user)
+
+  // Reset the local form state whenever another card is opened.
+  useEffect(() => {
+    setTitle(card?.title || '')
+    setDescription(card?.description || '')
+    setCardDueDate(card?.dueDate ? new Date(card.dueDate) : undefined)
+    setAmount(card?.amount !== undefined ? String(card.amount) : '')
+    setCurrency(card?.currency ?? DEFAULT_CURRENCY)
+    setIsEditingTitle(false)
+    setIsEditingDescription(false)
+    setNewComment('')
+  }, [card?.id])
 
   // Fetch comments when card opens
   useEffect(() => {
@@ -106,7 +151,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
         setComments(fetchedComments || [])
       } catch (error) {
         console.error('Error fetching comments:', error)
-        toast.error('Yorumlar yüklenirken hata oluştu')
+        toast.error(t('commentsLoadFailed'))
         setComments([])
       } finally {
         setIsLoadingComments(false)
@@ -136,7 +181,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
           name: member.name,
           surname: member.surname || '',
           email: member.email,
-          position: member.position || 'Calisan',
+          position: member.position || t('employee'),
           avatar: member.avatar || ''
         }))
         
@@ -145,14 +190,14 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
           name: client.name,
           surname: '',
           email: client.email,
-          position: 'Musteri',
+          position: t('client'),
           avatar: ''
         }))
         
         setAvailableMembers([...employeeMembers, ...clientMembers])
       } catch (error) {
         console.error('Error fetching available members:', error)
-        toast.error('Üyeler yüklenirken hata oluştu')
+        toast.error(t('membersLoadFailed'))
         setAvailableMembers([])
       } finally {
         setIsLoadingMembers(false)
@@ -164,33 +209,32 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
     }
   }, [card?.id, organizationId])
 
-  // Helper function to format time ago
-  const getTimeAgo = (date: Date): string => {
-    const seconds = Math.floor((new Date().getTime() - date.getTime()) / 1000)
-    
-    if (seconds < 60) return 'just now'
-    if (seconds < 3600) return `${Math.floor(seconds / 60)} minutes ago`
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`
-    if (seconds < 604800) return `${Math.floor(seconds / 86400)} days ago`
-    
-    return date.toLocaleDateString()
+  const formatTimeAgo = (date: Date): string => {
+    const seconds = Math.floor((Date.now() - date.getTime()) / 1000)
+    const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+
+    if (seconds < 60) return formatter.format(0, 'second')
+    if (seconds < 3600) return formatter.format(-Math.floor(seconds / 60), 'minute')
+    if (seconds < 86400) return formatter.format(-Math.floor(seconds / 3600), 'hour')
+    if (seconds < 604800) return formatter.format(-Math.floor(seconds / 86400), 'day')
+
+    return date.toLocaleDateString(locale)
   }
 
   if (!card) return null
 
-  const labelColors = {
-    'Priority': 'bg-red-500',
-    'Design': 'bg-purple-500',
-    'Strategy': 'bg-blue-500',
-    'Research': 'bg-green-500',
-    'Review': 'bg-orange-500',
-    'Important': 'bg-yellow-500'
-  }
-
-  const availableLabels = ['Priority', 'Design', 'Strategy', 'Research', 'Review', 'Important']
-
   const memberIds = card.memberIds || []
   const membersById = new Map(availableMembers.map(member => [member.id, member]))
+  const scopes = card.scopes || []
+  const hasAccountingScope = scopes.includes('accounting')
+
+  const dueState = (() => {
+    if (!cardDueDate) return null
+    const diffDays = (cardDueDate.getTime() - Date.now()) / (24 * 60 * 60 * 1000)
+    if (diffDays < 0) return 'overdue' as const
+    if (diffDays <= DUE_SOON_DAYS) return 'dueSoon' as const
+    return null
+  })()
 
   const handleAddMember = async (userId: string) => {
     if (!boardId) return
@@ -198,10 +242,10 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
       await apiClient.addCardMember(card.id, boardId, userId)
       invalidateDeadlines()
       onUpdate?.({ ...card, memberIds: [...memberIds, userId] })
-      toast.success('Member added successfully!')
+      toast.success(t('memberAdded'))
     } catch (error) {
       console.error('Failed to add member:', error)
-      toast.error('Failed to add member')
+      toast.error(t('memberAddFailed'))
     }
   }
 
@@ -211,10 +255,10 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
       await apiClient.removeCardMember(card.id, boardId, userId)
       invalidateDeadlines()
       onUpdate?.({ ...card, memberIds: memberIds.filter(id => id !== userId) })
-      toast.success('Member removed successfully!')
+      toast.success(t('memberRemoved'))
     } catch (error) {
       console.error('Failed to remove member:', error)
-      toast.error('Failed to remove member')
+      toast.error(t('memberRemoveFailed'))
     }
   }
 
@@ -224,8 +268,8 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
     }
 
     try {
-      const userId = (session.user as any).id
-      const userName = session.user.name || 'Unknown User'
+      const userId = session.user.id
+      const userName = session.user.name || t('unknownUser')
       
       // Create comment in backend
       const createdComment = await cardService.createComment(
@@ -239,173 +283,282 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
       // Add comment to local state
       setComments([...comments, createdComment])
       setNewComment('')
-      toast.success('Comment added successfully!')
+      toast.success(t('commentAdded'))
     } catch (error) {
       console.error('Error adding comment:', error)
-      toast.error('Failed to add comment')
+      toast.error(t('commentAddFailed'))
     }
-  }
-
-  const handleChecklistItemToggle = (id: string) => {
-    setChecklist(checklist.map(item => 
-      item.id === id ? { ...item, completed: !item.completed } : item
-    ))
   }
 
   const handleAddChecklistItem = () => {
+    if (!card) return
     const newItem: ChecklistItem = {
-      id: Date.now().toString(),
-      text: 'New task',
-      completed: false
+      id: crypto.randomUUID(),
+      text: t('newChecklistItem'),
+      done: false
     }
-    setChecklist([...checklist, newItem])
+    onUpdate?.({ ...card, checklist: [...checklist, newItem] })
+  }
+
+  const handleToggleScope = (scope: Scope, checked: boolean) => {
+    const nextScopes = checked
+      ? Array.from(new Set([...scopes, scope]))
+      : scopes.filter(existing => existing !== scope)
+    onUpdate?.({ ...card, scopes: nextScopes })
+  }
+
+  const handleStatusChange = (value: string) => {
+    const status = value === NO_STATUS ? undefined : (value as CardStatus)
+    onUpdate?.({ ...card, status })
+  }
+
+  const handleSaveAccounting = () => {
+    const trimmed = amount.trim()
+    if (trimmed === '') {
+      onUpdate?.({ ...card, amount: undefined, currency: undefined })
+      return
+    }
+    const parsed = Number(trimmed)
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      toast.error(t('amountInvalid'))
+      return
+    }
+    onUpdate?.({ ...card, amount: parsed, currency })
+  }
+
+  const handleArchive = async () => {
+    if (!onArchive) return
+    setIsArchiving(true)
+    try {
+      await onArchive(card)
+      toast.success(t('archived'))
+      onClose()
+    } catch (error) {
+      console.error('Failed to archive card:', error)
+      toast.error(t('archiveFailed'))
+    } finally {
+      setIsArchiving(false)
+    }
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!onDelete) return
+    setIsDeleting(true)
+    try {
+      await onDelete(card)
+      toast.success(t('deleted'))
+      setShowDeleteDialog(false)
+      onClose()
+    } catch (error) {
+      console.error('Failed to delete card:', error)
+      toast.error(t('deleteFailed'))
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
+  const handleDownload = async (attachment: NonNullable<CardData['attachments']>[number]) => {
+    if (!attachment.url) {
+      toast.error(t('attachmentUrlMissing'))
+      return
+    }
+
+    try {
+      const response = await fetch(attachment.url)
+      if (!response.ok) {
+        // The file cannot be fetched from the browser (e.g. CORS): let the browser open it instead.
+        window.open(attachment.url, '_blank', 'noopener,noreferrer')
+        return
+      }
+
+      const blob = await response.blob()
+      const downloadUrl = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = downloadUrl
+      link.download = attachment.name || 'attachment'
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      window.URL.revokeObjectURL(downloadUrl)
+
+      toast.success(t('downloadStarted'))
+    } catch (error) {
+      console.error('Failed to download attachment:', error)
+      window.open(attachment.url, '_blank', 'noopener,noreferrer')
+      toast.info(t('openingInNewTab'))
+    }
+  }
+
+  const handleRemoveAttachment = async (attachmentId: string) => {
+    if (!boardId) {
+      toast.error(t('boardMissing'))
+      return
+    }
+
+    try {
+      await apiClient.removeCardAttachment(card.id, boardId, attachmentId)
+      onUpdate?.({
+        ...card,
+        attachments: card.attachments?.filter(att => att.id !== attachmentId) || []
+      })
+      toast.success(t('attachmentRemoved'))
+    } catch (error) {
+      console.error('Failed to remove attachment:', error)
+      toast.error(t('attachmentRemoveFailed'))
+    }
   }
 
   return (
+    <>
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-0">
-        <DialogTitle className="sr-only">Card Details</DialogTitle>
-        {/* Card Header with Cover */}
-        <div className="relative h-32 bg-gradient-to-r from-purple-500 to-pink-500 rounded-t-lg">
-          <div className="absolute top-4 right-4 flex space-x-2">
-            <Button variant="ghost" size="sm" className="text-white hover:bg-white/20">
-              <Archive className="w-4 h-4" />
-            </Button>
-            <Button variant="ghost" size="sm" className="text-white hover:bg-white/20" onClick={onClose}>
-              <X className="w-4 h-4" />
-            </Button>
+        <DialogHeader className="flex-row items-start justify-between space-y-0 p-6 pb-0">
+          <div className="flex-1 min-w-0">
+            <DialogTitle className="sr-only">{t('title')}</DialogTitle>
+            <DialogDescription className="sr-only">{title}</DialogDescription>
+            {isEditingTitle ? (
+              <div className="space-y-2">
+                <Textarea
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="text-xl font-semibold min-h-[60px] resize-none"
+                  placeholder={t('titlePlaceholder')}
+                  autoFocus
+                />
+                <div className="flex space-x-2">
+                  <Button 
+                    size="sm" 
+                    disabled={!title.trim()}
+                    onClick={() => {
+                      setIsEditingTitle(false)
+                      onUpdate?.({ ...card, title: title.trim() })
+                    }}
+                  >
+                    {t('save')}
+                  </Button>
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    onClick={() => {
+                      setTitle(card.title)
+                      setIsEditingTitle(false)
+                    }}
+                  >
+                    {t('cancel')}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div
+                className={readOnly ? '' : 'cursor-pointer group'}
+                onClick={() => !readOnly && setIsEditingTitle(true)}
+              >
+                <h2 className="text-xl font-semibold text-foreground">
+                  {title || t('titlePlaceholder')}
+                </h2>
+                {!readOnly && (
+                  <p className="text-sm text-muted-foreground mt-1 group-hover:text-foreground transition-colors">
+                    {t('clickToEditTitle')}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
-        </div>
+          <Button variant="ghost" size="sm" className="ml-4" onClick={onClose} aria-label={t('close')}>
+            <X className="w-4 h-4" />
+          </Button>
+        </DialogHeader>
 
         <div className="p-6">
+          {readOnly && (
+            <div
+              role="status"
+              className="mb-6 flex items-center space-x-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200"
+            >
+              <Lock className="w-4 h-4 flex-shrink-0" />
+              <span>{t('lockedNotice')}</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-3 gap-6">
             {/* Main Content */}
             <div className="col-span-2 space-y-6">
-              {/* Card Title */}
-              <div className="flex items-start">
-                <div className="flex-1">
-                  {isEditingTitle ? (
-                    <div className="space-y-2">
-                      <Textarea
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        className="text-xl font-semibold min-h-[60px] resize-none"
-                        placeholder="Card title..."
-                        autoFocus
-                      />
-                      <div className="flex space-x-2">
-                        <Button 
-                          size="sm" 
-                          onClick={async () => {
-                            setIsEditingTitle(false)
-                            const updatedCard = { ...card, title }
-                            onUpdate?.(updatedCard)
-                          }}
-                        >
-                          Save
-                        </Button>
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
-                          onClick={() => {
-                            setTitle(card.title)
-                            setIsEditingTitle(false)
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
+              {/* Status and Due Date */}
+              {(card.status || cardDueDate) && (
+                <div className="flex items-center space-x-4">
+                  {card.status && (
+                    <div className="flex items-center space-x-2">
+                      <span className="text-sm font-medium text-foreground">{t('status')}</span>
+                      <Badge variant="secondary">{tStatus(card.status)}</Badge>
                     </div>
-                  ) : (
-                    <div 
-                      className="cursor-pointer group"
-                      onClick={() => setIsEditingTitle(true)}
-                    >
-                      <div className="border border-transparent rounded-lg group-hover:border-border/50 transition-all duration-200 min-h-[60px]">
-                        <h2 className="text-xl font-semibold text-foreground">
-                          {title || "Card title..."}
-                        </h2>
-                        <p className="text-sm text-muted-foreground mt-1">Click to edit title</p>
+                  )}
+
+                  {cardDueDate && (
+                    <div className="flex items-center space-x-2">
+                      <span className="text-sm font-medium text-foreground">{t('dueDate')}</span>
+                      <div className="flex items-center space-x-1 px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-sm">
+                        <Calendar className="w-3 h-3" />
+                        <span>
+                          {cardDueDate.toLocaleDateString(locale, { month: 'short', day: 'numeric' })}, {cardDueDate.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        {dueState && (
+                          <span className="bg-yellow-200 text-yellow-800 px-1 rounded text-xs">{t(dueState)}</span>
+                        )}
                       </div>
                     </div>
                   )}
                 </div>
-              </div>
-
-              {/* Labels and Due Date */}
-              <div className="flex items-center space-x-4">
-                {card.labels && card.labels.length > 0 && (
-                  <div className="flex items-center space-x-2">
-                    <span className="text-sm font-medium text-foreground">Labels</span>
-                    <div className="flex flex-wrap gap-1">
-                      {card.labels.map((label) => (
-                        <Badge
-                          key={label}
-                          className={`${labelColors[label as keyof typeof labelColors] || 'bg-gray-500'} text-white text-xs px-2 py-1 rounded hover:opacity-80 cursor-pointer`}
-                        >
-                          {label}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {cardDueDate && (
-                  <div className="flex items-center space-x-2">
-                    <span className="text-sm font-medium text-foreground">Due date</span>
-                    <div className="flex items-center space-x-1 px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-sm">
-                      <Calendar className="w-3 h-3" />
-                      <span>{cardDueDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, {cardDueDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
-                      <span className="bg-yellow-200 text-yellow-800 px-1 rounded text-xs">Due soon</span>
-                    </div>
-                  </div>
-                )}
-              </div>
+              )}
 
               {/* Description */}
               <div className="space-y-3">
                 <div className="flex items-center space-x-3">
                   <MessageSquare className="w-5 h-5 text-muted-foreground" />
-                  <h3 className="font-semibold text-foreground">Description</h3>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setIsEditingDescription(!isEditingDescription)}
-                  >
-                    Edit
-                  </Button>
+                  <h3 className="font-semibold text-foreground">{t('description')}</h3>
+                  {!readOnly && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setIsEditingDescription(!isEditingDescription)}
+                    >
+                      {t('edit')}
+                    </Button>
+                  )}
                 </div>
                 {isEditingDescription ? (
                   <div className="space-y-3">
                     <Textarea
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Add a more detailed description..."
+                      placeholder={t('descriptionPlaceholder')}
                       className="min-h-[100px]"
                     />
                     <div className="flex space-x-2">
                       <Button size="sm" onClick={() => {
                         setIsEditingDescription(false)
-                        const updatedCard = { ...card, description }
-                        onUpdate?.(updatedCard)
+                        onUpdate?.({ ...card, description })
                       }}>
-                        Save
+                        {t('save')}
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => {
                         setDescription(card.description || '')
                         setIsEditingDescription(false)
                       }}>
-                        Cancel
+                        {t('cancel')}
                       </Button>
                     </div>
                   </div>
                 ) : (
                   <div
-                    className="border border-transparent rounded p-3 cursor-pointer hover:border-border/50 transition-all duration-200 min-h-[60px] flex items-center"
-                    onClick={() => setIsEditingDescription(true)}
+                    className={`border border-transparent rounded p-3 transition-all duration-200 min-h-[60px] flex items-center ${
+                      readOnly ? '' : 'cursor-pointer hover:border-border/50'
+                    }`}
+                    onClick={() => !readOnly && setIsEditingDescription(true)}
                   >
-                    {description || (
-                      <span className="text-muted-foreground">Add a more detailed description...</span>
+                    {description ? (
+                      <LinkifiedText text={description} className="text-sm text-foreground" />
+                    ) : (
+                      <span className="text-muted-foreground">{t('descriptionPlaceholder')}</span>
                     )}
                   </div>
                 )}
@@ -415,8 +568,12 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
               {checklist.length > 0 && (
                 <ChecklistManager
                   items={checklist}
-                  onItemsChange={setChecklist}
-                  onDelete={() => setChecklist([])}
+                  onItemsChange={items => {
+                    if (!readOnly) onUpdate?.({ ...card, checklist: items })
+                  }}
+                  onDelete={() => {
+                    if (!readOnly) onUpdate?.({ ...card, checklist: [] })
+                  }}
                 />
               )}
 
@@ -425,104 +582,95 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
                 <div className="space-y-3">
                   <div className="flex items-center space-x-3">
                     <Paperclip className="w-5 h-5 text-muted-foreground" />
-                    <h3 className="font-semibold text-foreground">Attachments ({card.attachments.length})</h3>
-                    <Button 
-                      variant="ghost" 
-                      size="sm"
-                      onClick={() => setShowAttachmentModal(true)}
-                    >
-                      Add
-                    </Button>
+                    <h3 className="font-semibold text-foreground">{t('attachments')} ({card.attachments.length})</h3>
+                    {!readOnly && (
+                      <Button 
+                        variant="ghost" 
+                        size="sm"
+                        onClick={() => setShowAttachmentModal(true)}
+                      >
+                        {t('add')}
+                      </Button>
+                    )}
                   </div>
                   <div className="space-y-2">
-                    {card.attachments.map((attachment, index) => (
-                      <div key={attachment.id || index} className="flex items-center space-x-3 p-3 border border-transparent rounded hover:border-border/50 transition-all duration-200">
-                        <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded flex items-center justify-center">
-                          <Paperclip className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                        </div>
-                        <div className="flex-1">
-                          <p className="font-medium text-foreground">{attachment.name}</p>
-                          <p className="text-sm text-muted-foreground">
-                            Added {new Date(attachment.uploadedAt).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm">
-                              <MoreHorizontal className="w-4 h-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent>
-                            <DropdownMenuItem 
-                              onClick={async () => {
-                                try {
-                                  if (!attachment.url) {
-                                    toast.error('Attachment URL not available')
-                                    return
-                                  }
+                    {card.attachments.map((attachment, index) => {
+                      const isImage = attachment.mimeType?.startsWith('image/')
+                      const isLink = attachment.mimeType === 'link'
 
-                                  // Try to download the file
-                                  const response = await fetch(attachment.url)
-                                  if (!response.ok) {
-                                    // If fetch fails, try opening in new tab as fallback
-                                    window.open(attachment.url, '_blank')
-                                    return
-                                  }
-
-                                  const blob = await response.blob()
-                                  const downloadUrl = window.URL.createObjectURL(blob)
-                                  const link = document.createElement('a')
-                                  link.href = downloadUrl
-                                  link.download = attachment.name || 'attachment'
-                                  document.body.appendChild(link)
-                                  link.click()
-                                  document.body.removeChild(link)
-                                  window.URL.revokeObjectURL(downloadUrl)
-                                  
-                                  toast.success('Download started')
-                                } catch (error) {
-                                  console.error('Failed to download attachment:', error)
-                                  // Fallback to opening in new tab
-                                  window.open(attachment.url, '_blank')
-                                  toast.info('Opening attachment in new tab')
-                                }
-                              }}
-                              className="cursor-pointer"
+                      return (
+                        <div key={attachment.id || index} className="flex items-center space-x-3 p-3 border border-transparent rounded hover:border-border/50 transition-all duration-200">
+                          {isImage ? (
+                            <a
+                              href={attachment.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block w-16 h-16 flex-shrink-0 overflow-hidden rounded border border-border"
+                              aria-label={t('openFullSize', { name: attachment.name })}
                             >
-                              <Download className="w-4 h-4 mr-2" />
-                              Download
-                            </DropdownMenuItem>
-                            <DropdownMenuItem 
-                              onClick={async () => {
-                                try {
-                                  if (!card || !boardId) {
-                                    toast.error('Card or board information missing')
-                                    return
-                                  }
-                                  
-                                  await apiClient.removeCardAttachment(card.id, boardId, attachment.id)
-                                  
-                                  const updatedCard = {
-                                    ...card,
-                                    attachments: card.attachments?.filter(att => att.id !== attachment.id) || []
-                                  }
-                                  
-                                  onUpdate?.(updatedCard)
-                                  toast.success('Attachment removed successfully!')
-                                } catch (error) {
-                                  console.error('Failed to remove attachment:', error)
-                                  toast.error('Failed to remove attachment')
-                                }
-                              }}
-                              className="cursor-pointer text-destructive focus:text-destructive"
-                            >
-                              <Trash2 className="w-4 h-4 mr-2" />
-                              Remove
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                    ))}
+                              <img
+                                src={attachment.url}
+                                alt={attachment.name}
+                                className="w-full h-full object-cover"
+                                loading="lazy"
+                              />
+                            </a>
+                          ) : (
+                            <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded flex items-center justify-center flex-shrink-0">
+                              {isLink ? (
+                                <LinkIcon className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                              ) : (
+                                <Paperclip className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                              )}
+                            </div>
+                          )}
+                          <div className="flex-1 min-w-0">
+                            {isLink ? (
+                              <a
+                                href={attachment.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-medium text-foreground underline truncate block"
+                              >
+                                {attachment.name}
+                              </a>
+                            ) : (
+                              <p className="font-medium text-foreground truncate">{attachment.name}</p>
+                            )}
+                            <p className="text-sm text-muted-foreground">
+                              {t('addedOn', { date: new Date(attachment.uploadedAt).toLocaleDateString(locale) })}
+                            </p>
+                          </div>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="sm" aria-label={t('attachmentActions')}>
+                                <MoreHorizontal className="w-4 h-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent>
+                              {!isLink && (
+                                <DropdownMenuItem
+                                  onClick={() => handleDownload(attachment)}
+                                  className="cursor-pointer"
+                                >
+                                  <Download className="w-4 h-4 mr-2" />
+                                  {t('download')}
+                                </DropdownMenuItem>
+                              )}
+                              {!readOnly && (
+                                <DropdownMenuItem 
+                                  onClick={() => handleRemoveAttachment(attachment.id)}
+                                  className="cursor-pointer text-destructive focus:text-destructive"
+                                >
+                                  <Trash2 className="w-4 h-4 mr-2" />
+                                  {t('remove')}
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               )}
@@ -531,10 +679,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
               <div className="space-y-4">
                 <div className="flex items-center space-x-3">
                   <MessageSquare className="w-5 h-5 text-muted-foreground" />
-                  <h3 className="font-semibold text-foreground">Comments and activity</h3>
-                  <Button variant="ghost" size="sm">
-                    Hide details
-                  </Button>
+                  <h3 className="font-semibold text-foreground">{t('comments')}</h3>
                 </div>
 
                 {/* Add Comment */}
@@ -548,11 +693,12 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
                     <Textarea
                       value={newComment}
                       onChange={(e) => setNewComment(e.target.value)}
-                      placeholder="Write a comment..."
+                      placeholder={t('commentPlaceholder')}
                       className="min-h-[80px]"
+                      disabled={readOnly}
                     />
-                    <Button size="sm" onClick={handleAddComment} disabled={!newComment.trim()}>
-                      Save
+                    <Button size="sm" onClick={handleAddComment} disabled={readOnly || !newComment.trim()}>
+                      {t('save')}
                     </Button>
                   </div>
                 </div>
@@ -562,49 +708,46 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
                   {isLoadingComments ? (
                     <div className="flex items-center justify-center py-4">
                       <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                      <span className="text-sm text-muted-foreground">Loading comments...</span>
+                      <span className="text-sm text-muted-foreground">{t('loadingComments')}</span>
                     </div>
                   ) : comments.length === 0 ? (
                     <div className="text-center py-4 text-sm text-muted-foreground">
-                      No comments yet. Be the first to comment!
+                      {t('noComments')}
                     </div>
                   ) : (
-                    comments.map((comment) => {
-                      const commentDate = new Date(comment.createdAt)
-                      const timeAgo = getTimeAgo(commentDate)
-                      
-                      return (
-                        <div key={comment.id} className="flex space-x-3">
-                          <Avatar className="w-8 h-8">
-                            <AvatarFallback className="bg-blue-500 text-white text-xs">
-                              {comment.author?.name?.charAt(0) || 'U'}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="flex-1">
-                            <div className="border border-transparent rounded p-3 hover:border-border/50 transition-all duration-200">
-                              <div className="flex items-center justify-between mb-2">
-                                <span className="font-medium text-sm text-foreground">
-                                  {comment.author?.name || 'Unknown User'}
-                                </span>
-                                <span className="text-xs text-muted-foreground">{timeAgo}</span>
-                              </div>
-                              <p className="text-sm text-foreground">{comment.text}</p>
+                    comments.map((comment) => (
+                      <div key={comment.id} className="flex space-x-3">
+                        <Avatar className="w-8 h-8">
+                          <AvatarFallback className="bg-blue-500 text-white text-xs">
+                            {comment.author?.name?.charAt(0) || 'U'}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1">
+                          <div className="border border-transparent rounded p-3 hover:border-border/50 transition-all duration-200">
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="font-medium text-sm text-foreground">
+                                {comment.author?.name || t('unknownUser')}
+                              </span>
+                              <span className="text-xs text-muted-foreground">
+                                {formatTimeAgo(new Date(comment.createdAt))}
+                              </span>
                             </div>
+                            <p className="text-sm text-foreground">{comment.text}</p>
                           </div>
                         </div>
-                      )
-                    })
+                      </div>
+                    ))
                   )}
                 </div>
               </div>
             </div>
 
-            {/* Sidebar - Current members and Add to card */}
+            {/* Sidebar */}
             <div className="space-y-4">
               {/* Current Members */}
               {memberIds.length > 0 && (
                 <div>
-                  <h3 className="font-semibold text-foreground mb-3">Members</h3>
+                  <h3 className="font-semibold text-foreground mb-3">{t('members')}</h3>
                   <div className="space-y-2">
                     {memberIds.map((memberId) => {
                       const member = membersById.get(memberId)
@@ -619,14 +762,17 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
                             </Avatar>
                             <span className="text-sm font-medium text-foreground">{displayName}</span>
                           </div>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 w-6 p-0 hover:bg-muted-foreground/20"
-                            onClick={() => handleRemoveMember(memberId)}
-                          >
-                            <X className="w-3 h-3" />
-                          </Button>
+                          {!readOnly && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 w-6 p-0 hover:bg-muted-foreground/20"
+                              aria-label={t('removeMember')}
+                              onClick={() => handleRemoveMember(memberId)}
+                            >
+                              <X className="w-3 h-3" />
+                            </Button>
+                          )}
                         </div>
                       )
                     })}
@@ -634,28 +780,114 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
                 </div>
               )}
 
+              {/* Scope */}
               <div>
-                <h3 className="font-semibold text-foreground mb-3">Add to card</h3>
+                <h3 className="font-semibold text-foreground mb-3">{t('scope')}</h3>
+                <div className="space-y-2">
+                  {SCOPES.map((scope) => {
+                    // Only administrators and directors may add the administrative scope.
+                    const disabled = readOnly || (scope === 'administrative' && !scopes.includes(scope) && !mayManageAdministrative)
+                    return (
+                      <div key={scope} className="flex items-center space-x-2">
+                        <Checkbox
+                          id={`scope-${scope}`}
+                          checked={scopes.includes(scope)}
+                          disabled={disabled}
+                          onCheckedChange={(checked) => handleToggleScope(scope, checked === true)}
+                        />
+                        <Label htmlFor={`scope-${scope}`} className="text-sm font-normal">
+                          {tScopes(scope)}
+                        </Label>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Accounting details */}
+              {hasAccountingScope && (
+                <div>
+                  <h3 className="font-semibold text-foreground mb-3">{t('accounting')}</h3>
+                  <div className="space-y-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="card-amount" className="text-xs">{t('amount')}</Label>
+                      <Input
+                        id="card-amount"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputMode="decimal"
+                        value={amount}
+                        disabled={readOnly}
+                        onChange={(e) => setAmount(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{t('currency')}</Label>
+                      <Select
+                        value={currency}
+                        disabled={readOnly}
+                        onValueChange={(value) => setCurrency(value as Currency)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {CURRENCIES.map((code) => (
+                            <SelectItem key={code} value={code}>{code}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <Button size="sm" className="w-full" disabled={readOnly} onClick={handleSaveAccounting}>
+                      {t('save')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Status */}
+              <div>
+                <h3 className="font-semibold text-foreground mb-3">{t('status')}</h3>
+                <Select
+                  value={card.status ?? NO_STATUS}
+                  disabled={readOnly}
+                  onValueChange={handleStatusChange}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_STATUS}>{tStatus('none')}</SelectItem>
+                    {CARD_STATUSES.map((status) => (
+                      <SelectItem key={status} value={status}>{tStatus(status)}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <h3 className="font-semibold text-foreground mb-3">{t('addToCard')}</h3>
                 <div className="space-y-2">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" className="w-full justify-start" size="sm">
+                      <Button variant="ghost" className="w-full justify-start" size="sm" disabled={readOnly}>
                         <User className="w-4 h-4 mr-2" />
-                        Members
+                        {t('members')}
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent className="w-56">
                       <div className="p-2">
-                        <Input placeholder="Search members" className="mb-2" />
-                        <p className="text-xs font-medium text-foreground mb-2">Available members</p>
+                        <Input placeholder={t('searchMembers')} className="mb-2" />
+                        <p className="text-xs font-medium text-foreground mb-2">{t('availableMembers')}</p>
                         {isLoadingMembers ? (
                           <div className="flex items-center justify-center py-4">
                             <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                            <span className="text-sm text-muted-foreground">Loading...</span>
+                            <span className="text-sm text-muted-foreground">{t('loading')}</span>
                           </div>
                         ) : availableMembers.length === 0 ? (
                           <div className="text-center py-4">
-                            <p className="text-sm text-muted-foreground">No available members</p>
+                            <p className="text-sm text-muted-foreground">{t('noAvailableMembers')}</p>
                           </div>
                         ) : (
                           availableMembers.map((member) => {
@@ -693,65 +925,64 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
                     variant="ghost" 
                     className="w-full justify-start" 
                     size="sm"
-                    onClick={() => setShowLabelPicker(true)}
-                  >
-                    <Tag className="w-4 h-4 mr-2" />
-                    Labels
-                  </Button>
-
-                  <Button 
-                    variant="ghost" 
-                    className="w-full justify-start" 
-                    size="sm"
+                    disabled={readOnly}
                     onClick={handleAddChecklistItem}
                   >
                     <CheckSquare className="w-4 h-4 mr-2" />
-                    Checklist
+                    {t('checklist')}
                   </Button>
 
                   <Button 
                     variant="ghost" 
                     className="w-full justify-start" 
                     size="sm"
+                    disabled={readOnly}
                     onClick={() => setShowDatePicker(true)}
                   >
                     <Clock className="w-4 h-4 mr-2" />
-                    Dates
+                    {t('dates')}
                   </Button>
 
                   <Button 
                     variant="ghost" 
                     className="w-full justify-start" 
                     size="sm"
+                    disabled={readOnly}
                     onClick={() => setShowAttachmentModal(true)}
                   >
                     <Paperclip className="w-4 h-4 mr-2" />
-                    Attachment
+                    {t('attachment')}
                   </Button>
                 </div>
               </div>
 
               <div>
-                <h3 className="font-semibold text-foreground mb-3">Actions</h3>
+                <h3 className="font-semibold text-foreground mb-3">{t('actions')}</h3>
                 <div className="space-y-2">
-                  <Button variant="ghost" className="w-full justify-start" size="sm">
-                    <ArrowRight className="w-4 h-4 mr-2" />
-                    Move card to...
+                  <Button
+                    variant="ghost"
+                    className="w-full justify-start"
+                    size="sm"
+                    disabled={readOnly || isArchiving || !onArchive}
+                    onClick={handleArchive}
+                  >
+                    {isArchiving ? (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    ) : (
+                      <Archive className="w-4 h-4 mr-2" />
+                    )}
+                    {t('archive')}
                   </Button>
 
-                  <Button variant="ghost" className="w-full justify-start" size="sm">
-                    <Copy className="w-4 h-4 mr-2" />
-                    Copy card to...
-                  </Button>
-
-                  <Button variant="ghost" className="w-full justify-start" size="sm">
-                    <Archive className="w-4 h-4 mr-2" />
-                    Archive
-                  </Button>
-
-                  <Button variant="ghost" className="w-full justify-start text-red-600 hover:text-red-700" size="sm">
+                  <Button
+                    variant="ghost"
+                    className="w-full justify-start text-red-600 hover:text-red-700"
+                    size="sm"
+                    disabled={readOnly || !onDelete}
+                    onClick={() => setShowDeleteDialog(true)}
+                  >
                     <Trash2 className="w-4 h-4 mr-2" />
-                    Delete
+                    {t('delete')}
                   </Button>
                 </div>
               </div>
@@ -763,51 +994,17 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
         <DatePickerModal
           isOpen={showDatePicker}
           onClose={() => setShowDatePicker(false)}
-          onSave={(date, reminder) => {
+          onSave={(date) => {
             setCardDueDate(date)
-            // Update card with new due date
-            const updatedCard = {
-              ...card,
-              dueDate: date.toISOString()
-            }
-            onUpdate?.(updatedCard)
+            onUpdate?.({ ...card, dueDate: date.toISOString() })
           }}
           currentDate={cardDueDate}
-        />
-
-        <LabelsModal
-          isOpen={showLabelPicker}
-          onClose={() => setShowLabelPicker(false)}
-          currentLabels={card?.labels || []}
-          onSave={async (labels) => {
-            try {
-              const updatedCard = {
-                ...card,
-                labels: labels
-              }
-              
-              // Update UI immediately
-              onUpdate?.(updatedCard)
-              
-              // Save to backend
-              await apiClient.updateCard(card.id, {
-                labels: labels
-              })
-              
-              toast.success('Labels updated successfully!')
-            } catch (error) {
-              console.error('Failed to update labels:', error)
-              toast.error('Failed to update labels')
-              // Revert UI change on error
-              onUpdate?.(card)
-            }
-          }}
         />
 
         <AttachmentModal
           isOpen={showAttachmentModal}
           onClose={() => setShowAttachmentModal(false)}
-          onUpload={async (file, displayText) => {
+          onUpload={async (file) => {
             try {
               if (!card || !boardId) return
               
@@ -825,27 +1022,15 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
               }
               
               // Update card with new attachment
-              const currentAttachments = card.attachments || []
-              const updatedAttachments = [...currentAttachments, newAttachment]
-              const updatedCard = {
+              onUpdate?.({
                 ...card,
-                attachments: updatedAttachments
-              }
-              
-              // Update UI immediately
-              onUpdate?.(updatedCard)
-              
-              // Save to backend
-              await apiClient.updateCard(card.id, {
-                attachments: updatedAttachments
+                attachments: [...(card.attachments || []), newAttachment]
               })
               
-              toast.success('File uploaded successfully!')
+              toast.success(t('fileUploaded'))
             } catch (error) {
               console.error('Failed to upload file:', error)
-              toast.error('Failed to upload file')
-              // Revert UI change on error
-              onUpdate?.(card)
+              toast.error(t('fileUploadFailed'))
             }
           }}
           onAddLink={async (url, displayText) => {
@@ -862,28 +1047,15 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
                 uploadedAt: new Date().toISOString()
               }
               
-              // Update card with new attachment
-              const currentAttachments = card.attachments || []
-              const updatedAttachments = [...currentAttachments, newAttachment]
-              const updatedCard = {
+              onUpdate?.({
                 ...card,
-                attachments: updatedAttachments
-              }
-              
-              // Update UI immediately
-              onUpdate?.(updatedCard)
-              
-              // Save to backend
-              await apiClient.updateCard(card.id, {
-                attachments: updatedAttachments
+                attachments: [...(card.attachments || []), newAttachment]
               })
               
-              toast.success('Link added successfully!')
+              toast.success(t('linkAdded'))
             } catch (error) {
               console.error('Failed to add link:', error)
-              toast.error('Failed to add link')
-              // Revert UI change on error
-              onUpdate?.(card)
+              toast.error(t('linkAddFailed'))
             }
           }}
           boardId={boardId}
@@ -891,5 +1063,24 @@ export function CardModal({ card, isOpen, onClose, onUpdate, boardId }: CardModa
         />
       </DialogContent>
     </Dialog>
+
+    <Dialog open={showDeleteDialog} onOpenChange={(open) => !isDeleting && setShowDeleteDialog(open)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('deleteConfirmTitle')}</DialogTitle>
+          <DialogDescription>{t('deleteConfirmBody', { title: card.title })}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" disabled={isDeleting} onClick={() => setShowDeleteDialog(false)}>
+            {t('cancel')}
+          </Button>
+          <Button variant="destructive" disabled={isDeleting} onClick={handleConfirmDelete}>
+            {isDeleting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            {t('delete')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   )
 }

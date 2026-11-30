@@ -5,15 +5,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Progress } from '@/components/ui/progress'
+import type { ChecklistItem } from '@/types/board'
 import { CheckSquare, Clock, Users, MoreHorizontal, X, Plus } from 'lucide-react'
 
-interface ChecklistItem {
-  id: string
-  text: string
-  completed: boolean
-  assignee?: string
-  dueDate?: string
-}
 
 interface ChecklistManagerProps {
   items: ChecklistItem[]
@@ -26,15 +20,15 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
   const [newItemText, setNewItemText] = useState('')
   const [hideCompleted, setHideCompleted] = useState(false)
 
-  const completedCount = items.filter(item => item.completed).length
+  const completedCount = items.filter(item => item.done).length
   const totalCount = items.length
   const progressPercentage = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0
 
-  const visibleItems = hideCompleted ? items.filter(item => !item.completed) : items
+  const visibleItems = hideCompleted ? items.filter(item => !item.done) : items
 
   const toggleItem = (id: string) => {
     const updatedItems = items.map(item =>
-      item.id === id ? { ...item, completed: !item.completed } : item
+      item.id === id ? { ...item, done: !item.done } : item
     )
     onItemsChange(updatedItems)
   }
@@ -44,7 +38,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
       const newItem: ChecklistItem = {
         id: Date.now().toString(),
         text: newItemText,
-        completed: false
+        done: false
       }
       onItemsChange([...items, newItem])
       setNewItemText('')
@@ -201,10 +195,10 @@ function ChecklistItemComponent({ item, onToggle, onDelete, onUpdateText }: Chec
 
   return (
     <div className={`flex items-start space-x-3 p-2 rounded hover:bg-gray-50 dark:hover:bg-gray-800 group ${
-      item.completed ? 'opacity-75' : ''
+      item.done ? 'opacity-75' : ''
     }`}>
       <Checkbox
-        checked={item.completed}
+        checked={item.done}
         onCheckedChange={onToggle}
         className="mt-0.5"
       />
@@ -228,7 +222,7 @@ function ChecklistItemComponent({ item, onToggle, onDelete, onUpdateText }: Chec
         ) : (
           <span
             className={`text-sm cursor-pointer block ${
-              item.completed ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-white'
+              item.done ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-white'
             }`}
             onClick={() => setIsEditing(true)}
           >
@@ -236,20 +230,6 @@ function ChecklistItemComponent({ item, onToggle, onDelete, onUpdateText }: Chec
           </span>
         )}
         
-        {item.assignee && (
-          <div className="flex items-center space-x-2 mt-1">
-            <div className="w-5 h-5 bg-blue-500 rounded-full flex items-center justify-center">
-              <span className="text-xs text-white font-medium">{item.assignee}</span>
-            </div>
-          </div>
-        )}
-        
-        {item.dueDate && (
-          <div className="flex items-center space-x-1 mt-1">
-            <Clock className="w-3 h-3 text-gray-400" />
-            <span className="text-xs text-gray-500">{item.dueDate}</span>
-          </div>
-        )}
       </div>
 
       <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">

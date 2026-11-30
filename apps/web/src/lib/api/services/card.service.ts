@@ -25,24 +25,42 @@ export class CardService extends BaseApiService {
     })
   }
 
-  async updateCard(cardId: string, data: UpdateCardDto): Promise<Card> {
+  async updateCard(cardId: string, boardId: string, data: UpdateCardDto): Promise<Card> {
     return this.request<Card>('/updateCard', {
       method: 'POST',
       body: JSON.stringify({
         id: cardId,
+        boardId,
+        actorId: await this.getActorId(),
         ...data
       }),
     })
   }
 
-  async deleteCard(cardId: string): Promise<void> {
-    await this.request('/updateCard', {
+  async deleteCard(cardId: string, boardId: string): Promise<void> {
+    await this.request('/deleteCard', {
       method: 'POST',
-      body: JSON.stringify({
-        id: cardId,
-        deleted: true
-      }),
+      body: JSON.stringify({ cardId, boardId, actorId: await this.getActorId() }),
     })
+  }
+
+  async archiveCard(cardId: string, boardId: string): Promise<void> {
+    await this.request('/archiveCard', {
+      method: 'POST',
+      body: JSON.stringify({ cardId, boardId, actorId: await this.getActorId() }),
+    })
+  }
+
+  async restoreCard(cardId: string, boardId: string): Promise<void> {
+    await this.request('/restoreCard', {
+      method: 'POST',
+      body: JSON.stringify({ cardId, boardId, actorId: await this.getActorId() }),
+    })
+  }
+
+  async getArchivedCards(boardId: string): Promise<Card[]> {
+    const params = new URLSearchParams({ boardId, actorId: await this.getActorId() })
+    return this.request<Card[]>(`/getArchivedCards?${params.toString()}`)
   }
 
   async moveCard(cardId: string, data: {
@@ -54,6 +72,7 @@ export class CardService extends BaseApiService {
       method: 'POST',
       body: JSON.stringify({
         cardId: cardId,
+        actorId: await this.getActorId(),
         ...data
       }),
     })
@@ -62,14 +81,14 @@ export class CardService extends BaseApiService {
   async addCardMember(cardId: string, boardId: string, userId: string): Promise<void> {
     return this.request('/addCardMember', {
       method: 'POST',
-      body: JSON.stringify({ cardId, boardId, userId }),
+      body: JSON.stringify({ cardId, boardId, userId, actorId: await this.getActorId() }),
     })
   }
 
   async removeCardMember(cardId: string, boardId: string, userId: string): Promise<void> {
     return this.request('/removeCardMember', {
       method: 'POST',
-      body: JSON.stringify({ cardId, boardId, userId }),
+      body: JSON.stringify({ cardId, boardId, userId, actorId: await this.getActorId() }),
     })
   }
 
@@ -100,7 +119,8 @@ export class CardService extends BaseApiService {
         cardId,
         fileName: file.name,
         fileType: file.type,
-        fileData: base64Content
+        fileData: base64Content,
+        actorId: await this.getActorId()
       }),
     })
   }
@@ -115,7 +135,8 @@ export class CardService extends BaseApiService {
       body: JSON.stringify({
         cardId,
         boardId,
-        attachmentId
+        attachmentId,
+        actorId: await this.getActorId()
       }),
     })
   }
@@ -128,13 +149,17 @@ export class CardService extends BaseApiService {
         boardId,
         text,
         authorId,
-        authorName
+        authorName,
+        actorId: await this.getActorId()
       }),
     })
   }
 
   async getComments(cardId: string, boardId: string) {
-    return this.request<Comment[]>(`/getComments?cardId=${cardId}&boardId=${boardId}`)
+    const actorId = await this.getActorId()
+    return this.request<Comment[]>(
+      `/getComments?cardId=${cardId}&boardId=${boardId}&actorId=${encodeURIComponent(actorId)}`
+    )
   }
 
   async deleteComment(commentId: string, cardId: string, boardId: string): Promise<void> {
@@ -143,7 +168,8 @@ export class CardService extends BaseApiService {
       body: JSON.stringify({
         commentId,
         cardId,
-        boardId
+        boardId,
+        actorId: await this.getActorId()
       }),
     })
   }

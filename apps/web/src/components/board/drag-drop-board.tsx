@@ -19,29 +19,36 @@ import {
 } from '@dnd-kit/sortable'
 import { Button } from '@/components/ui/button'
 import { Plus } from 'lucide-react'
-import { DroppableList, ListData } from './droppable-list'
+import { useTranslations } from 'next-intl'
+import { toast } from 'sonner'
+import { DroppableList, ListData, ListChanges, ClientOption } from './droppable-list'
 import { DraggableCard, CardData } from './draggable-card'
 import { apiClient } from '@/lib/api'
 
 interface DragDropBoardProps {
   lists: ListData[]
+  clients?: ClientOption[]
   onListsChange: (lists: ListData[]) => void
   onCardClick?: (card: CardData) => void
   onAddList?: () => void
   onAddCard?: (listId: string) => void
-  onUpdateList?: (listId: string, title: string) => void
+  onUpdateList?: (listId: string, changes: ListChanges) => void
+  onDeleteList?: (listId: string) => Promise<void>
   boardId?: string
 }
 
 export function DragDropBoard({
   lists,
+  clients,
   onListsChange,
   onCardClick,
   onAddList,
   onAddCard,
   onUpdateList,
+  onDeleteList,
   boardId
 }: DragDropBoardProps) {
+  const t = useTranslations('board')
   const [activeCard, setActiveCard] = useState<CardData | null>(null)
   const [activeList, setActiveList] = useState<ListData | null>(null)
 
@@ -186,6 +193,7 @@ export function DragDropBoard({
             })
           } catch (error) {
             console.error('Failed to reorder card:', error)
+            toast.error(t('moveFailed'))
             // Revert UI change on error
             onListsChange(lists)
           }
@@ -216,6 +224,7 @@ export function DragDropBoard({
             })
           } catch (error) {
             console.error('Failed to move card:', error)
+            toast.error(t('moveFailed'))
             // Revert UI change on error
             onListsChange(lists)
           }
@@ -266,7 +275,9 @@ export function DragDropBoard({
               list={list}
               onCardClick={onCardClick}
               onAddCard={() => onAddCard?.(list.id)}
+              clients={clients}
               onUpdateList={onUpdateList}
+              onDeleteList={onDeleteList}
             />
           ))}
         </SortableContext>
@@ -279,7 +290,7 @@ export function DragDropBoard({
             onClick={onAddList}
           >
             <Plus className="w-4 h-4 mr-2" />
-            Add another list
+            {t('addList')}
           </Button>
         </div>
       </div>

@@ -22,13 +22,10 @@ export class ListService extends BaseApiService {
     })
   }
 
-  async deleteList(listId: string): Promise<void> {
-    await this.request('/updateList', {
+  async deleteList(listId: string, boardId: string): Promise<void> {
+    await this.request('/deleteList', {
       method: 'POST',
-      body: JSON.stringify({
-        id: listId,
-        deleted: true
-      }),
+      body: JSON.stringify({ listId, boardId, actorId: await this.getActorId() }),
     })
   }
 

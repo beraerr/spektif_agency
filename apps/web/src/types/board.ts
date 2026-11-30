@@ -18,12 +18,25 @@ export interface Board {
   }
 }
 
+// Card scopes: a fixed set, mirrored from the Firebase Functions (`SCOPES`)
+export const SCOPES = ['administrative', 'accounting'] as const
+export type Scope = typeof SCOPES[number]
+
+export const CARD_STATUSES = ['planned', 'in_progress', 'done'] as const
+export type CardStatus = typeof CARD_STATUSES[number]
+
+export const CURRENCIES = ['EUR', 'TRY', 'PLN'] as const
+export type Currency = typeof CURRENCIES[number]
+export const DEFAULT_CURRENCY: Currency = 'EUR'
+
 // List Entity
 export interface List {
   id: string
   boardId: string
   title: string
   position: number
+  isDone?: boolean
+  clientId?: string | null
   cards: Card[]
 }
 
@@ -36,10 +49,15 @@ export interface Card {
   dueDate?: string
   position: number
   archived: boolean
+  archivedAt?: string | null
   createdBy: string
   memberIds: string[] // User document IDs (employees and clients)
   attachments: Attachment[]
-  labels?: string[]
+  checklist?: ChecklistItem[]
+  scopes: Scope[]
+  status?: CardStatus
+  amount?: number
+  currency?: Currency
   _count?: {
     comments: number
   }
@@ -80,7 +98,7 @@ export interface Attachment {
   name: string
   size: number
   mimeType?: string
-  createdAt: string
+  uploadedAt: string
 }
 
 // Comment Type
@@ -97,18 +115,11 @@ export interface Comment {
   }
 }
 
-// Label Type
-export interface Label {
-  id: string
-  name: string
-  color: string
-}
-
 // Checklist Types
 export interface ChecklistItem {
   id: string
   text: string
-  completed: boolean
+  done: boolean
 }
 
 // Calendar Event (derived from Card)
