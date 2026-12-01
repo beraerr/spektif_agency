@@ -86,7 +86,11 @@
       "days": "{count} gün",
       "weeks": "{count} hafta"
     },
-    "loadFailed": "Veriler yüklenemedi"
+    "loadFailed": "Veriler yüklenemedi",
+    "activityNoAccess": "Etkinlik akışına erişim izniniz yok",
+    "activityLoadFailed": "Etkinlikler yüklenemedi",
+    "deadlinesNoAccess": "Son tarihlere erişim izniniz yok",
+    "retry": "Tekrar dene"
   },
   "boards": {
     "newBoard": "Yeni Board",
@@ -135,7 +139,10 @@
       "deleted": "Board silindi"
     },
     "workspaceTitle": "Çalışma alanı board'ları",
-    "loading": "Board'lar yükleniyor..."
+    "loading": "Board'lar yükleniyor...",
+    "noAccess": "Panolara erişim izniniz yok",
+    "unavailable": "Kullanılamıyor",
+    "retry": "Tekrar dene"
   },
   "board": {
     "addCard": "Kart ekle",

@@ -151,6 +151,16 @@ service cloud.firestore {
       }
     }
 
+    // ------------------------------------------------------------------
+    // Activity feed: readable by the staff of the organization (the same
+    // check as the getActivities endpoint), never by clients. The Cloud
+    // Functions write it; the browser cannot.
+    // ------------------------------------------------------------------
+    match /organizations/{orgId}/activities/{activityId} {
+      allow get, list: if isStaffOf(orgId);
+      allow create, update, delete: if false;
+    }
+
     // Everything else is only reachable through the Cloud Functions (Admin SDK).
     match /{document=**} {
       allow read, write: if false;

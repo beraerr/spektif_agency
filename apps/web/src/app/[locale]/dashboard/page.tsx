@@ -1,9 +1,10 @@
 'use client'
 
 import { useSession } from 'next-auth/react'
+import type { Session } from 'next-auth'
 import { signOutEverywhere } from '@/lib/auth-client'
 import { useRouter } from '@/lib/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { EMPLOYEE_LEVELS, DEFAULT_EMPLOYEE_LEVEL, type EmployeeLevel } from '@/types/user'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,7 @@ import { CreateClientModal } from '@/components/client/create-client-modal'
 import EmployeeDashboardPage from '@/app/[locale]/employee/dashboard/page'
 import ClientDashboardPage from '@/app/[locale]/client/dashboard/page'
 import { useActivities } from '@/hooks/use-activities'
+import { LiveBoardsProvider, useLiveBoards } from '@/contexts/live-boards-context'
 import { useFormat } from '@/hooks/use-format'
 import { useErrorMessage } from '@/hooks/use-error-message'
 import { boardPath, loginPath } from '@/lib/routes'
@@ -96,6 +98,7 @@ export default function DashboardPage() {
   }
 
   return (
+    <LiveBoardsProvider>
     <div className="min-h-screen bg-background flex">
       {/* Left Sidebar */}
       <aside className="w-64 bg-card border-r border-border">
@@ -224,56 +227,51 @@ export default function DashboardPage() {
         </div>
       </main>
     </div>
+    </LiveBoardsProvider>
   )
 }
 
-function HomeView({ session }: { session: any }) {
+function HomeView({ session }: { session: Session }) {
   const t = useTranslations()
   const format = useFormat()
   const firstName = session.user?.name?.split(' ')[0] || ''
-  const [stats, setStats] = useState({ projects: 0, completed: 0, pending: 0, members: 0 })
-  
-  // Real-time hooks
-  const organizationId: string | undefined = session.user?.organizationId
-  const { activities, loading: activitiesLoading, reload: reloadActivities } = useActivities(10)
+  const { boards, status: boardsStatus, retry: retryBoards } = useLiveBoards()
+  const [memberCount, setMemberCount] = useState<number | null>(null)
+  const [membersFailed, setMembersFailed] = useState(false)
 
+  const organizationId: string | undefined = session.user?.organizationId
+  const { activities, loading: activitiesLoading, error: activitiesError, retry: retryActivities } = useActivities(10)
+
+  // The employee and client tables are managed over HTTP; the statistics below come from the live boards.
   useEffect(() => {
-    const loadStats = async () => {
-      const userId = session?.user?.id
-      if (!userId || !organizationId) return
-      try {
-        const [boardsData, employeesData, clientsData] = await Promise.all([
-          apiClient.getBoards() as Promise<any[]>,
-          apiClient.getEmployees() as Promise<any[]>,
-          apiClient.getClients() as Promise<any[]>
-        ])
-        
-        let completedCount = 0
-        let pendingCount = 0
-        
-        boardsData?.forEach((board: any) => {
-          board.lists?.forEach((list: any) => {
-            list.cards?.forEach(() => {
-              if (list.isDone === true) completedCount++
-              else pendingCount++
-            })
-          })
-        })
-        
-        setStats({
-          projects: boardsData?.length || 0,
-          completed: completedCount,
-          pending: pendingCount,
-          members: (employeesData?.length || 0) + (clientsData?.length || 0)
-        })
-      } catch (error) {
-        console.error('Error loading stats:', error)
+    if (!session.user?.id || !organizationId) return
+    let cancelled = false
+    Promise.all([apiClient.getEmployees(), apiClient.getClients()])
+      .then(([employees, clients]) => {
+        if (cancelled) return
+        const count = (list: unknown) => (Array.isArray(list) ? list.length : 0)
+        setMemberCount(count(employees) + count(clients))
+        setMembersFailed(false)
+      })
+      .catch(error => {
+        console.error('Error loading the team member count:', error)
+        if (!cancelled) setMembersFailed(true)
+      })
+    return () => { cancelled = true }
+  }, [session.user?.id, organizationId])
+
+  const stats = useMemo(() => {
+    let completed = 0
+    let pending = 0
+    for (const board of boards) {
+      for (const list of board.lists) {
+        if (list.isDone === true) completed += list.cards.length
+        else pending += list.cards.length
       }
     }
-    loadStats()
-    const interval = setInterval(loadStats, 10000)
-    return () => clearInterval(interval)
-  }, [session, organizationId])
+    return { projects: boards.length, completed, pending }
+  }, [boards])
+  const statsReady = boardsStatus === 'ready'
 
   return (
     <div className="space-y-6">
@@ -286,6 +284,15 @@ function HomeView({ session }: { session: any }) {
         </p>
       </div>
 
+      {(boardsStatus === 'no-access' || boardsStatus === 'error') && (
+        <div className="flex items-center justify-between rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+          <span>{boardsStatus === 'no-access' ? t('boards.noAccess') : t('boards.messages.loadFailed')}</span>
+          {boardsStatus === 'error' && (
+            <Button variant="outline" size="sm" onClick={retryBoards}>{t('boards.retry')}</Button>
+          )}
+        </div>
+      )}
+
       {/* Quick Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
         <Card>
@@ -294,7 +301,7 @@ function HomeView({ session }: { session: any }) {
             <Folder className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.projects}</div>
+            <div className="text-2xl font-bold">{statsReady ? stats.projects : '…'}</div>
             <p className="text-xs text-muted-foreground">{t('dashboard.stats.projectsHint')}</p>
           </CardContent>
         </Card>
@@ -305,7 +312,7 @@ function HomeView({ session }: { session: any }) {
             <Sparkles className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.completed}</div>
+            <div className="text-2xl font-bold">{statsReady ? stats.completed : '…'}</div>
             <p className="text-xs text-muted-foreground">{t('dashboard.stats.completedHint')}</p>
           </CardContent>
         </Card>
@@ -316,7 +323,7 @@ function HomeView({ session }: { session: any }) {
             <Calendar className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.pending}</div>
+            <div className="text-2xl font-bold">{statsReady ? stats.pending : '…'}</div>
             <p className="text-xs text-muted-foreground">{t('dashboard.stats.pendingHint')}</p>
           </CardContent>
         </Card>
@@ -327,8 +334,12 @@ function HomeView({ session }: { session: any }) {
             <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.members}</div>
-            <p className="text-xs text-muted-foreground">{t('dashboard.stats.membersHint')}</p>
+            <div className="text-2xl font-bold">{memberCount ?? (membersFailed ? '–' : '…')}</div>
+            {membersFailed ? (
+              <p className="text-xs text-red-500">{t('dashboard.loadFailed')}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t('dashboard.stats.membersHint')}</p>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -343,6 +354,15 @@ function HomeView({ session }: { session: any }) {
             {activitiesLoading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="w-5 h-5 animate-spin" />
+              </div>
+            ) : activitiesError === 'no-access' ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <p className="text-sm">{t('dashboard.activityNoAccess')}</p>
+              </div>
+            ) : activitiesError === 'error' ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <p className="text-sm text-red-500 mb-3">{t('dashboard.activityLoadFailed')}</p>
+                <Button variant="outline" size="sm" onClick={retryActivities}>{t('dashboard.retry')}</Button>
               </div>
             ) : activities.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
@@ -397,13 +417,12 @@ function HomeView({ session }: { session: any }) {
   )
 }
 
-function TemplatesView({ session }: { session: any }) {
+function TemplatesView({ session }: { session: Session }) {
   const t = useTranslations()
   const router = useRouter()
   const errorMessage = useErrorMessage()
   const organizationId: string | undefined = session.user?.organizationId
-  const [boards, setBoards] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
+  const { boards, status, retry } = useLiveBoards()
   const [showBoardSettings, setShowBoardSettings] = useState<string | null>(null)
   const [boardBackgrounds, setBoardBackgrounds] = useState<{[key: string]: string}>({})
   const [isCreating, setIsCreating] = useState(false)
@@ -492,8 +511,6 @@ function TemplatesView({ session }: { session: any }) {
   const handlePinBoard = async (boardId: string, pinned: boolean) => {
     try {
       await apiClient.pinBoard(boardId, pinned)
-      // Reload boards to get fresh data (force refresh)
-      await loadBoards(true)
       toast.success(pinned ? t('boards.messages.pinned') : t('boards.messages.unpinned'))
       setShowBoardSettings(null)
     } catch (error) {
@@ -517,9 +534,6 @@ function TemplatesView({ session }: { session: any }) {
       await apiClient.updateBoard(boardId, {
         members: [...currentMembers, memberId]
       })
-      
-      // Reload boards to get fresh data (force refresh)
-      await loadBoards(true)
       toast.success(t('boards.messages.memberAdded'))
     } catch (error) {
       console.error('Error adding board member:', error)
@@ -533,14 +547,11 @@ function TemplatesView({ session }: { session: any }) {
       if (!board) return
       
       const currentMembers = board.members || []
-      const newMembers = currentMembers.filter((id: string) => id !== memberId)
+      const newMembers = currentMembers.filter(id => id !== memberId)
       
       await apiClient.updateBoard(boardId, {
         members: newMembers
       })
-      
-      // Reload boards to get fresh data (force refresh)
-      await loadBoards(true)
       toast.success(t('boards.messages.memberRemoved'))
     } catch (error) {
       console.error('Error removing board member:', error)
@@ -556,8 +567,6 @@ function TemplatesView({ session }: { session: any }) {
     
     try {
       await apiClient.deleteBoard(boardId)
-      // Reload boards to get fresh data (force refresh)
-      await loadBoards(true)
       toast.success(t('boards.messages.deleted'))
       setShowBoardSettings(null)
     } catch (error) {
@@ -570,60 +579,30 @@ function TemplatesView({ session }: { session: any }) {
   const handleCreateBoard = async () => {
     try {
       setIsCreating(true)
-      const user = session as any
-      const userId = user?.user?.id
-      const userName: string = user?.user?.name ?? ''
-      const boardTitle = t('boards.defaultTitle')
-      if (!userId || !organizationId) {
+      if (!session.user?.id || !organizationId) {
         console.error('Cannot create board: session has no user or organization')
         toast.error(t('boards.messages.createFailed'))
         return
       }
-      
+
+      // The backend records the "board created" activity itself.
       const newBoard = await apiClient.createBoard({
-        title: boardTitle,
+        title: t('boards.defaultTitle'),
         description: t('boards.defaultDescription'),
         color: '#4ADE80'
       })
-      
+
       // Create default lists for the new board
       try {
-        await apiClient.createList({
-          boardId: (newBoard as any).id,
-          title: t('boards.defaultLists.todo')
-        })
-        await apiClient.createList({
-          boardId: (newBoard as any).id,
-          title: t('boards.defaultLists.inProgress')
-        })
-        await apiClient.createList({
-          boardId: (newBoard as any).id,
-          title: t('boards.defaultLists.done')
-        })
+        await apiClient.createList({ boardId: newBoard.id, title: t('boards.defaultLists.todo') })
+        await apiClient.createList({ boardId: newBoard.id, title: t('boards.defaultLists.inProgress') })
+        await apiClient.createList({ boardId: newBoard.id, title: t('boards.defaultLists.done') })
       } catch (listError) {
-        console.error('Error creating default lists:', listError)
+        console.error(`Error creating default lists of board ${newBoard.id}:`, listError)
         // Don't fail board creation if lists fail
       }
-      
-      // Create activity log
-      try {
-        await apiClient.createActivity(
-          'project_created',
-          {
-            userName,
-            projectName: boardTitle,
-            boardId: (newBoard as any).id
-          }
-        )
-      } catch (activityError) {
-        console.error('Error creating activity:', activityError)
-      }
-      
-      // Reload boards from server to get fresh data (force refresh to bypass cache)
-      await loadBoards(true)
+
       toast.success(t('boards.messages.created'))
-      
-      // Stay on templates page - no redirect
     } catch (error) {
       console.error('Board creation error:', error)
       toast.error(errorMessage(error))
@@ -642,54 +621,24 @@ function TemplatesView({ session }: { session: any }) {
     'https://images.unsplash.com/photo-1464822759844-d150baec843a?w=800&h=600&fit=crop'
   ]
 
-  // Load boards function - can be called from anywhere
-  const loadBoards = async (forceRefresh = false) => {
-    try {
-      // If force refresh, invalidate cache first
-      if (forceRefresh) {
-        cache.invalidatePattern('^boards_')
-      }
-      
-      // Use apiClient which handles emulator URLs correctly
-      const data = await apiClient.getBoards() as any[]
-      setBoards(data || [])
-      console.log('Boards loaded:', data?.length || 0)
-      
-      // Load backgrounds from database
-      const bgFromDb: {[key: string]: string} = {}
-      data?.forEach((board: any) => {
-        if (board.backgroundUrl) {
-          bgFromDb[board.id] = board.backgroundUrl
-        }
-      })
-      if (Object.keys(bgFromDb).length > 0) {
-        setBoardBackgrounds(prev => ({ ...prev, ...bgFromDb }))
-      }
-    } catch (error) {
-      console.error('Error fetching boards:', error)
-      toast.error(t('boards.messages.loadFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    if (session) {
-      loadBoards()
-      
-      // Set up polling for real-time updates every 10 seconds
-      const interval = setInterval(loadBoards, 10000)
-      return () => clearInterval(interval)
-    }
-  }, [session])
-
-  if (loading) {
+  if (status === 'loading') {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
           <div className="w-8 h-8 bg-brand-primary rounded-full animate-spin mx-auto mb-4"></div>
           <p>{t('dashboard.templatesLoading')}</p>
         </div>
+      </div>
+    )
+  }
+
+  if (status === 'no-access' || status === 'error') {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 text-center">
+        <p className={status === 'error' ? 'text-red-500 mb-4' : 'text-muted-foreground'}>
+          {status === 'no-access' ? t('boards.noAccess') : t('boards.messages.loadFailed')}
+        </p>
+        {status === 'error' && <Button onClick={retry}>{t('boards.retry')}</Button>}
       </div>
     )
   }
@@ -716,7 +665,7 @@ function TemplatesView({ session }: { session: any }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {boards.map((board, index) => {
           // Check if board has custom background
-          const customBackground = boardBackgrounds[board.id]
+          const customBackground = board.backgroundUrl || boardBackgrounds[board.id]
           
           // Beautiful gradient backgrounds like Trello
           const gradients = [
@@ -752,6 +701,12 @@ function TemplatesView({ session }: { session: any }) {
                   <div className="absolute inset-0 bg-black/20"></div>
                 </div>
                 
+                {board.contentStatus === 'unavailable' && (
+                  <div className="absolute bottom-2 right-2 z-20 rounded bg-red-600 px-2 py-0.5 text-xs text-white">
+                    {t('boards.unavailable')}
+                  </div>
+                )}
+
                 {/* Pinned Indicator */}
                 {board.pinned && (
                   <div className="absolute top-2 left-2 z-20">
@@ -791,11 +746,11 @@ function TemplatesView({ session }: { session: any }) {
                     <div className="flex items-center space-x-4">
                       <span className="flex items-center">
                         <Folder className="w-4 h-4 mr-1" />
-                        {t('boards.listCount', { count: board.lists?.length || 0 })}
+                        {t('boards.listCount', { count: board.lists.length })}
                       </span>
                       <span className="flex items-center">
                         <Calendar className="w-4 h-4 mr-1" />
-                        {t('boards.cardCount', { count: board.lists?.reduce((acc: number, list: any) => acc + (list.cards?.length || 0), 0) || 0 })}
+                        {t('boards.cardCount', { count: board.lists.reduce((total, list) => total + list.cards.length, 0) })}
                       </span>
                     </div>
                   </div>
@@ -803,16 +758,13 @@ function TemplatesView({ session }: { session: any }) {
                   {/* Team Members */}
                   <div className="flex items-center justify-between">
                     <div className="flex -space-x-2">
-                      {board.members?.slice(0, 4).map((member: any, idx: number) => (
+                      {board.members.slice(0, 4).map(memberId => (
                         <div
-                          key={idx}
+                          key={memberId}
                           className="w-8 h-8 rounded-full border-2 border-gray-300 bg-blue-500 flex items-center justify-center text-white font-medium text-xs shadow-sm"
-                          title={member.user?.name}
-                        >
-                          {member.user?.name?.charAt(0) ?? ''}
-                        </div>
+                        />
                       ))}
-                      {board.members?.length > 4 && (
+                      {board.members.length > 4 && (
                         <div className="w-8 h-8 rounded-full border-2 border-white bg-white/30 backdrop-blur-sm flex items-center justify-center text-white font-medium text-xs">
                           +{board.members.length - 4}
                         </div>
@@ -821,7 +773,7 @@ function TemplatesView({ session }: { session: any }) {
                     
                     {/* Quick action indicators */}
                     <div className="flex space-x-1">
-                      {board.lists?.some((list: any) => list.cards?.some((card: any) => card.dueDate)) && (
+                      {board.lists.some(list => list.cards.some(card => card.dueDate)) && (
                         <div className="w-6 h-6 rounded bg-white/20 flex items-center justify-center">
                           <Calendar className="w-3 h-3 text-white" />
                         </div>
@@ -914,7 +866,7 @@ function TemplatesView({ session }: { session: any }) {
                     <div className="border-t border-gray-200 pt-3">
                       <h5 className="text-sm font-medium text-gray-700 mb-2">{t('boards.settings.members')}</h5>
                       <div className="space-y-2 max-h-40 overflow-y-auto">
-                        {board.members?.map((memberId: string) => {
+                        {board.members.map(memberId => {
                           const member = availableMembers.find(m => m.id === memberId)
                           if (!member) return null
                           return (
@@ -956,7 +908,7 @@ function TemplatesView({ session }: { session: any }) {
                         >
                           <option value="">{t('boards.settings.addMember')}</option>
                           {availableMembers
-                            .filter(m => !board.members?.includes(m.id))
+                            .filter(m => !board.members.includes(m.id))
                             .map(member => (
                               <option key={member.id} value={member.id}>
                                 {member.name} ({t(`organization.roles.${member.type}`)})

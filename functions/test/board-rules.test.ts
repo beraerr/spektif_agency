@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import path from 'path';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/firestore';
@@ -160,6 +160,52 @@ describe('board rules: reading', () => {
   it('denies a board that does not exist', async () => {
     await assertFails(boardRef(admin(), 'board-rules-missing').get());
     await assertFails(listsOf(admin(), 'board-rules-missing').get());
+  });
+});
+
+describe('board rules: list queries of the live boards list', () => {
+  const boardsOf = (db: Db) => db.collection('boards');
+  // The exact queries of apps/web/src/lib/board-realtime.ts.
+  const adminQuery = (db: Db, organization = organizationId) =>
+    boardsOf(db).where('organizationId', '==', organization).where('deleted', '==', false);
+  const memberQuery = (db: Db, uid: string, organization = organizationId) =>
+    boardsOf(db)
+      .where('members', 'array-contains', uid)
+      .where('organizationId', '==', organization)
+      .where('deleted', '==', false);
+
+  it('lets an admin list the boards of the organization', async () => {
+    const snapshot = await assertSucceeds(adminQuery(admin()).get());
+    expect(snapshot.docs.map(doc => doc.id)).toEqual([BOARDS.open]);
+  });
+
+  it('lets staff list the boards they are a member of', async () => {
+    const snapshot = await assertSucceeds(memberQuery(member(), MEMBER.uid).get());
+    expect(snapshot.docs.map(doc => doc.id)).toEqual([BOARDS.open]);
+    await assertSucceeds(memberQuery(accountant(), ACCOUNTANT.uid).get());
+  });
+
+  it('answers a member query of staff without boards with an empty list', async () => {
+    const snapshot = await assertSucceeds(memberQuery(nonMember(), NON_MEMBER.uid).get());
+    expect(snapshot.empty).toBe(true);
+  });
+
+  it('denies a member query that does not filter on the own user id', async () => {
+    await assertFails(memberQuery(nonMember(), MEMBER.uid).get());
+    await assertFails(boardsOf(nonMember()).where('organizationId', '==', organizationId).where('deleted', '==', false).get());
+  });
+
+  it('denies a list query without the organization filter', async () => {
+    await assertFails(boardsOf(admin()).where('deleted', '==', false).get());
+    await assertFails(boardsOf(admin()).get());
+  });
+
+  it('denies list queries to clients, other organizations and anonymous users', async () => {
+    await assertFails(memberQuery(client(), CLIENT.uid).get());
+    await assertFails(adminQuery(client()).get());
+    await assertFails(adminQuery(foreign(), organizationId).get());
+    await assertFails(adminQuery(admin(), FOREIGN_ORGANIZATION).get());
+    await assertFails(adminQuery(environment.unauthenticatedContext().firestore()).get());
   });
 });
 

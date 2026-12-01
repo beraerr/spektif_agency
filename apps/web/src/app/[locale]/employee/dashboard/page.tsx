@@ -4,7 +4,7 @@ import { useSession } from 'next-auth/react'
 import { useRouter, Link } from '@/lib/navigation'
 import { boardPath, loginPath } from '@/lib/routes'
 import { useFormat } from '@/hooks/use-format'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -21,20 +21,11 @@ import {
   MessageSquare
 } from 'lucide-react'
 import { signOutEverywhere } from '@/lib/auth-client'
-import { apiClient } from '@/lib/api'
-import { toast } from 'sonner'
 import { useTranslations } from 'next-intl'
 import { canAccessAccounting } from '@/lib/permissions'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 import { ChatUnreadBadge } from '@/components/chat/chat-unread-badge'
-
-interface Board {
-  id: string
-  title: string
-  description: string
-  color: string
-  lists?: any[]
-}
+import { LiveBoardsProvider, useLiveBoards } from '@/contexts/live-boards-context'
 
 interface Task {
   id: string
@@ -45,7 +36,16 @@ interface Task {
   boardId: string
 }
 
+/** The dashboard of staff who are not administrators: their boards, tasks and deadlines, live. */
 export default function EmployeeDashboardPage() {
+  return (
+    <LiveBoardsProvider>
+      <EmployeeDashboard />
+    </LiveBoardsProvider>
+  )
+}
+
+function EmployeeDashboard() {
   const { data: session, status } = useSession()
   const router = useRouter()
   const t = useTranslations('dashboard')
@@ -55,9 +55,8 @@ export default function EmployeeDashboardPage() {
   const tCommon = useTranslations('common')
   const tRole = useTranslations('organization.roles')
   const format = useFormat()
-  const [boards, setBoards] = useState<Board[]>([])
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [loading, setLoading] = useState(true)
+  const { boards, status: boardsStatus, retry } = useLiveBoards()
+  const userId = session?.user?.id
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -65,57 +64,29 @@ export default function EmployeeDashboardPage() {
       return
     }
   }, [status, router])
-  
-  useEffect(() => {
-    // Load employee's boards and tasks
-    const loadData = async () => {
-      try {
-        const user = session?.user as any
-        if (!user?.id) {
-          setLoading(false)
-          return
-        }
 
-        // Fetch boards assigned to this employee using apiClient
-        const boardsData = await apiClient.getBoards() as any[]
-        setBoards(boardsData || [])
-
-        // Extract tasks from all boards
-        const allTasks: Task[] = []
-        boardsData?.forEach((board: any) => {
-          board.lists?.forEach((list: any) => {
-            list.cards?.forEach((card: any) => {
-              if (card.memberIds?.includes(user.id)) {
-                allTasks.push({
-                  id: card.id,
-                  title: card.title,
-                  dueDate: card.dueDate || '',
-                  status: list.isDone || card.status === 'done' ? 'completed' :
-                          card.status === 'in_progress' ? 'in_progress' : 'pending',
-                  boardName: board.title,
-                  boardId: board.id
-                })
-              }
-            })
+  // The cards the user is a member of, from the live boards.
+  const tasks = useMemo(() => {
+    const allTasks: Task[] = []
+    if (!userId) return allTasks
+    for (const board of boards) {
+      for (const list of board.lists) {
+        for (const card of list.cards) {
+          if (!card.memberIds.includes(userId)) continue
+          allTasks.push({
+            id: card.id,
+            title: card.title,
+            dueDate: card.dueDate || '',
+            status: list.isDone || card.status === 'done' ? 'completed' :
+                    card.status === 'in_progress' ? 'in_progress' : 'pending',
+            boardName: board.title,
+            boardId: board.id
           })
-        })
-        setTasks(allTasks)
-      } catch (error) {
-        console.error('Error loading data:', error)
-        toast.error(t('loadFailed'))
-      } finally {
-        setLoading(false)
+        }
       }
     }
-
-    if (session) {
-      loadData()
-      
-      // Set up polling for real-time updates every 10 seconds
-      const interval = setInterval(loadData, 10000)
-      return () => clearInterval(interval)
-    }
-  }, [session])
+    return allTasks
+  }, [boards, userId])
 
   // Show loading while session is loading
   if (status === 'loading') {
@@ -141,7 +112,7 @@ export default function EmployeeDashboardPage() {
     )
   }
 
-  if (loading) {
+  if (boardsStatus === 'loading') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
         <div className="text-center">
@@ -152,7 +123,7 @@ export default function EmployeeDashboardPage() {
     )
   }
 
-  const user = session?.user as any
+  const user = session.user
   const pendingTasks = tasks.filter(t => t.status === 'pending').length
   const inProgressTasks = tasks.filter(t => t.status === 'in_progress').length
   const completedTasks = tasks.filter(t => t.status === 'completed').length
@@ -168,9 +139,9 @@ export default function EmployeeDashboardPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-white">
-                {tEmployee('greeting', { name: [user?.name, user?.surname].filter(Boolean).join(' ') })}
+                {tEmployee('greeting', { name: user.name ?? '' })}
               </h1>
-              <p className="text-sm text-slate-400">{user?.position || tRole('employee')}</p>
+              <p className="text-sm text-slate-400">{tRole('employee')}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -251,27 +222,37 @@ export default function EmployeeDashboardPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {boards.length === 0 ? (
+            {boardsStatus === 'no-access' ? (
+              <p className="text-slate-400 text-center py-4">{tBoards('noAccess')}</p>
+            ) : boardsStatus === 'error' ? (
+              <div className="text-center py-4">
+                <p className="text-red-400 mb-3">{tBoards('messages.loadFailed')}</p>
+                <Button variant="outline" onClick={retry}>{tBoards('retry')}</Button>
+              </div>
+            ) : boards.length === 0 ? (
               <p className="text-slate-400 text-center py-4">{tEmployee('noAssignedBoards')}</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {boards.map((board) => (
                   <Link 
                     key={board.id}
-                    href={boardPath(String(user?.organizationId), board.id)}
+                    href={boardPath(String(user.organizationId), board.id)}
                   >
                     <div 
                       className="p-4 rounded-lg cursor-pointer hover:opacity-80 transition-opacity border border-slate-600"
                       style={{ backgroundColor: board.color || '#3B82F6' }}
                     >
                       <h3 className="text-white font-bold">{board.title}</h3>
+                      {board.contentStatus === 'unavailable' && (
+                        <p className="text-white text-xs font-medium">{tBoards('unavailable')}</p>
+                      )}
                       <p className="text-white/70 text-sm">{board.description || tCommon('noDescription')}</p>
                       <div className="flex items-center justify-between mt-2">
                         <p className="text-white/50 text-xs">
-                          {tBoards('listCount', { count: board.lists?.length || 0 })}
+                          {tBoards('listCount', { count: board.lists.length })}
                         </p>
                         <p className="text-white/50 text-xs">
-                          {tBoards('cardCount', { count: board.lists?.reduce((acc: number, list: any) => acc + (list.cards?.length || 0), 0) || 0 })}
+                          {tBoards('cardCount', { count: board.lists.reduce((total, list) => total + list.cards.length, 0) })}
                         </p>
                       </div>
                     </div>
@@ -311,7 +292,7 @@ export default function EmployeeDashboardPage() {
               {tasks.map((task) => (
                 <Link
                   key={task.id}
-                  href={`${boardPath(String(user?.organizationId), task.boardId)}?card=${task.id}`}
+                  href={`${boardPath(String(user.organizationId), task.boardId)}?card=${task.id}`}
                 >
                   <div 
                     className="flex items-center justify-between p-4 bg-slate-700/50 rounded-lg hover:bg-slate-600/50 cursor-pointer"

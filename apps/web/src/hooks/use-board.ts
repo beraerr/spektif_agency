@@ -15,7 +15,6 @@ import {
 import type { Board, List, Card } from '@/types'
 import type { UpdateCardDto, UpdateListDto } from '@/types/api'
 import { useErrorMessage } from './use-error-message'
-import { invalidateDeadlines } from './use-deadlines'
 
 export type BoardStatus = 'loading' | 'ready' | 'no-access' | 'not-found' | 'error'
 type BoardFailure = Exclude<BoardStatus, 'loading' | 'ready'>
@@ -266,20 +265,17 @@ export function useBoard(boardId: string) {
   const deleteCard = async (cardId: string) => {
     const current = requireBoard()
     await apiClient.deleteCard(cardId, current.id)
-    invalidateDeadlines()
   }
 
   const archiveCard = async (cardId: string) => {
     const current = requireBoard()
     await apiClient.archiveCard(cardId, current.id)
-    invalidateDeadlines()
   }
 
   /** Brings an archived card back; the card listener delivers it to the board. */
   const restoreCard = async (cardId: string) => {
     const current = requireBoard()
     await apiClient.restoreCard(cardId, current.id)
-    invalidateDeadlines()
   }
 
   const updateBoard = async (data: Partial<{

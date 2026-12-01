@@ -14,6 +14,9 @@ export interface Board {
   lists: List[]
   /** User ids of the staff members of the board (administrators are not necessarily listed). */
   members: string[]
+  pinned?: boolean
+  /** Cover image chosen on the dashboard (a URL or a data URL). */
+  backgroundUrl?: string
   _count?: {
     lists: number
   }

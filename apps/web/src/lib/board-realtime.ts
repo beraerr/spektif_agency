@@ -2,6 +2,7 @@ import {
   collection, doc, orderBy, query, Timestamp, where,
   type DocumentData, type DocumentSnapshot, type QueryDocumentSnapshot
 } from 'firebase/firestore'
+import { MAX_BOARDS } from '@shared/limits'
 import { db } from './firebase'
 import {
   CARD_STATUSES, SCOPES,
@@ -27,6 +28,24 @@ export const listsQuery = (boardId: string) =>
  */
 export const cardsQuery = (boardId: string) =>
   query(collection(db, 'boards', boardId, 'cards'), where('archived', '==', false))
+/**
+ * The boards a staff user may read, as a query the rules can prove (see `mayReadBoard`):
+ * administrators read every board of their organization, other staff the boards they are a member of.
+ * Both filter on `deleted == false`, which is why every board document carries that field.
+ * Order and the cap of `MAX_BOARDS` are applied by `selectVisibleBoards`.
+ */
+export function visibleBoardsQuery(user: { id: string; role: string; organizationId: string }) {
+  const boards = collection(db, 'boards')
+  if (user.role === 'admin') {
+    return query(boards, where('organizationId', '==', user.organizationId), where('deleted', '==', false))
+  }
+  return query(
+    boards,
+    where('members', 'array-contains', user.id),
+    where('organizationId', '==', user.organizationId),
+    where('deleted', '==', false)
+  )
+}
 /** Comments of one card, oldest first. */
 export const commentsQuery = (boardId: string, cardId: string) =>
   query(collection(db, 'boards', boardId, 'cards', cardId, 'comments'), orderBy('createdAt', 'asc'))
@@ -36,7 +55,7 @@ export const commentsQuery = (boardId: string, cardId: string) =>
 // error (reported and skipped by `parseDocuments`), never a guess.
 // ---------------------------------------------------------------------------
 
-class MalformedDocumentError extends Error {}
+export class MalformedDocumentError extends Error {}
 
 function requireString(data: DocumentData, field: string): string {
   const value: unknown = data[field]
@@ -149,7 +168,9 @@ export function parseBoard(snapshot: DocumentSnapshot): BoardDetails {
     organizationId: requireString(data, 'organizationId'),
     createdAt,
     updatedAt: optionalIso(data, 'updatedAt') ?? createdAt,
-    members: stringArray(data, 'members')
+    members: stringArray(data, 'members'),
+    pinned: data.pinned === true,
+    backgroundUrl: optionalString(data, 'backgroundUrl')
   }
 }
 
@@ -228,6 +249,16 @@ export function parseDocuments<T>(
     }
   }
   return parsed
+}
+
+/** Pinned boards first, then the newest; at most `MAX_BOARDS` (the same order and cap as the `getBoards` endpoint). */
+export function selectVisibleBoards<T extends BoardDetails>(boards: T[]): T[] {
+  return [...boards]
+    .sort((a, b) =>
+      Number(b.pinned === true) - Number(a.pinned === true)
+      || Date.parse(b.createdAt) - Date.parse(a.createdAt)
+      || a.id.localeCompare(b.id))
+    .slice(0, MAX_BOARDS)
 }
 
 /** Lists in board order, each with its cards in card order (ties broken by id so every client agrees). */

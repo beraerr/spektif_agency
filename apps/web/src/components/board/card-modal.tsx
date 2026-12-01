@@ -69,7 +69,6 @@ import {
   type Scope
 } from '@/types/board'
 import { toast } from 'sonner'
-import { invalidateDeadlines } from '@/hooks/use-deadlines'
 
 interface CardModalProps {
   card: CardData | null
@@ -262,7 +261,6 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
     if (!boardId) return
     try {
       await apiClient.addCardMember(card.id, boardId, userId)
-      invalidateDeadlines()
       onUpdate?.({ ...card, memberIds: [...memberIds, userId] })
       toast.success(t('memberAdded'))
     } catch (error) {
@@ -275,7 +273,6 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
     if (!boardId) return
     try {
       await apiClient.removeCardMember(card.id, boardId, userId)
-      invalidateDeadlines()
       onUpdate?.({ ...card, memberIds: memberIds.filter(id => id !== userId) })
       toast.success(t('memberRemoved'))
     } catch (error) {

@@ -1,6 +1,5 @@
 'use client'
 
-import { useSession } from 'next-auth/react'
 import { useParams } from 'next/navigation'
 import { Link, useRouter } from '@/lib/navigation'
 import { boardPath } from '@/lib/routes'
@@ -11,17 +10,22 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Folder, Plus, Calendar, MessageSquare } from 'lucide-react'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { LanguageSwitcher } from '@/components/language-switcher'
-import { apiClient } from '@/lib/api'
-import { toast } from 'sonner'
+import { LiveBoardsProvider, useLiveBoards } from '@/contexts/live-boards-context'
 
 export default function BoardsPage() {
+  return (
+    <LiveBoardsProvider>
+      <BoardsOverview />
+    </LiveBoardsProvider>
+  )
+}
+
+function BoardsOverview() {
   const params = useParams()
   const router = useRouter()
   const orgId = params.orgId as string
   const t = useTranslations()
-  const { data: session } = useSession()
-  const [boards, setBoards] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
+  const { boards, status, retry } = useLiveBoards()
   const [boardBackgrounds, setBoardBackgrounds] = useState<{[key: string]: string}>({})
 
   // Load saved backgrounds from localStorage
@@ -32,49 +36,24 @@ export default function BoardsPage() {
     }
   }, [])
 
-  useEffect(() => {
-    const fetchBoards = async () => {
-      try {
-        // Use apiClient which handles emulator URLs correctly
-        const data = await apiClient.getBoards() as any[]
-        setBoards(data)
-        console.log('Workspace boards loaded:', data.length)
-        
-        // Load backgrounds from database
-        const bgFromDb: {[key: string]: string} = {}
-        data.forEach((board: any) => {
-          if (board.backgroundUrl) {
-            bgFromDb[board.id] = board.backgroundUrl
-          }
-        })
-        if (Object.keys(bgFromDb).length > 0) {
-          setBoardBackgrounds(prev => ({ ...prev, ...bgFromDb }))
-        }
-      } catch (error) {
-        console.error('Error fetching boards:', error)
-        toast.error(t('boards.messages.loadFailed'))
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    if (session) {
-      fetchBoards() // Initial fetch
-      
-      // Set up real-time updates every 60 seconds
-      const interval = setInterval(fetchBoards, 60000)
-      
-      return () => clearInterval(interval)
-    }
-  }, [orgId, session])
-
-  if (loading) {
+  if (status === 'loading') {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <div className="w-8 h-8 bg-brand-primary rounded-full animate-spin mx-auto mb-4"></div>
           <p>{t('boards.loading')}</p>
         </div>
+      </div>
+    )
+  }
+
+  if (status === 'no-access' || status === 'error') {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center text-center">
+        <p className={status === 'error' ? 'text-red-500 mb-4' : 'text-muted-foreground'}>
+          {status === 'no-access' ? t('boards.noAccess') : t('boards.messages.loadFailed')}
+        </p>
+        {status === 'error' && <Button onClick={retry}>{t('boards.retry')}</Button>}
       </div>
     )
   }
@@ -108,7 +87,7 @@ export default function BoardsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {boards.map((board, index) => {
               // Check if board has custom background
-              const customBackground = boardBackgrounds[board.id]
+              const customBackground = board.backgroundUrl || boardBackgrounds[board.id]
               
               // Beautiful gradient backgrounds like Trello
               const gradients = [
@@ -141,6 +120,11 @@ export default function BoardsPage() {
                     {/* Subtle overlay for text readability */}
                     <div className="absolute inset-0 bg-black/20"></div>
                   </div>
+                  {board.contentStatus === 'unavailable' && (
+                    <div className="absolute top-2 right-2 z-20 rounded bg-red-600 px-2 py-0.5 text-xs text-white">
+                      {t('boards.unavailable')}
+                    </div>
+                  )}
                   {/* Board Info - Clean white background like Trello */}
                   <div className="bg-white p-4">
                     <h3 className="font-semibold text-lg mb-2 text-gray-800">
@@ -159,11 +143,11 @@ export default function BoardsPage() {
                       <div className="flex items-center space-x-4">
                         <span className="flex items-center">
                           <Folder className="w-4 h-4 mr-1" />
-                          {t('boards.listCount', { count: board.lists?.length || 0 })}
+                          {t('boards.listCount', { count: board.lists.length })}
                         </span>
                         <span className="flex items-center">
                           <Calendar className="w-4 h-4 mr-1" />
-                          {t('boards.cardCount', { count: board.lists?.reduce((acc: number, list: any) => acc + (list.cards?.length || 0), 0) || 0 })}
+                          {t('boards.cardCount', { count: board.lists.reduce((total, list) => total + list.cards.length, 0) })}
                         </span>
                       </div>
                     </div>
@@ -171,16 +155,13 @@ export default function BoardsPage() {
                     {/* Team Members */}
                     <div className="flex items-center justify-between">
                       <div className="flex -space-x-2">
-                        {board.members?.slice(0, 4).map((member: any, idx: number) => (
+                        {board.members.slice(0, 4).map(memberId => (
                           <div
-                            key={idx}
+                            key={memberId}
                             className="w-8 h-8 rounded-full border-2 border-white bg-white/20 backdrop-blur-sm flex items-center justify-center text-white font-medium text-xs shadow-sm"
-                            title={member.user?.name}
-                          >
-                            {member.user?.name?.charAt(0) ?? ''}
-                          </div>
+                          />
                         ))}
-                        {board.members?.length > 4 && (
+                        {board.members.length > 4 && (
                           <div className="w-8 h-8 rounded-full border-2 border-white bg-white/30 backdrop-blur-sm flex items-center justify-center text-white font-medium text-xs">
                             +{board.members.length - 4}
                           </div>
@@ -189,7 +170,7 @@ export default function BoardsPage() {
                       
                       {/* Quick action indicators */}
                       <div className="flex space-x-1">
-                        {board.lists?.some((list: any) => list.cards?.some((card: any) => card.dueDate)) && (
+                        {board.lists.some(list => list.cards.some(card => card.dueDate)) && (
                           <div className="w-6 h-6 rounded bg-white/20 flex items-center justify-center">
                             <Calendar className="w-3 h-3 text-white" />
                           </div>

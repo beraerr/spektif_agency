@@ -86,7 +86,11 @@
       "days": "{count, plural, one {# day} other {# days}}",
       "weeks": "{count, plural, one {# week} other {# weeks}}"
     },
-    "loadFailed": "Could not load the data"
+    "loadFailed": "Could not load the data",
+    "activityNoAccess": "You do not have access to the activity feed",
+    "activityLoadFailed": "Could not load the activity",
+    "deadlinesNoAccess": "You do not have access to the deadlines",
+    "retry": "Try again"
   },
   "boards": {
     "newBoard": "New Board",
@@ -135,7 +139,10 @@
       "deleted": "Board deleted"
     },
     "workspaceTitle": "Workspace boards",
-    "loading": "Loading boards..."
+    "loading": "Loading boards...",
+    "noAccess": "You do not have access to the boards",
+    "unavailable": "Unavailable",
+    "retry": "Try again"
   },
   "board": {
     "addCard": "Add card",

@@ -86,7 +86,11 @@
       "days": "{count, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}}",
       "weeks": "{count, plural, one {# tydzień} few {# tygodnie} many {# tygodni} other {# tygodnia}}"
     },
-    "loadFailed": "Nie udało się załadować danych"
+    "loadFailed": "Nie udało się załadować danych",
+    "activityNoAccess": "Nie masz dostępu do dziennika aktywności",
+    "activityLoadFailed": "Nie udało się wczytać aktywności",
+    "deadlinesNoAccess": "Nie masz dostępu do terminów",
+    "retry": "Spróbuj ponownie"
   },
   "boards": {
     "newBoard": "Nowa tablica",
@@ -135,7 +139,10 @@
       "deleted": "Tablica została usunięta"
     },
     "workspaceTitle": "Tablice przestrzeni roboczej",
-    "loading": "Ładowanie tablic..."
+    "loading": "Ładowanie tablic...",
+    "noAccess": "Nie masz dostępu do tablic",
+    "unavailable": "Niedostępna",
+    "retry": "Spróbuj ponownie"
   },
   "board": {
     "addCard": "Dodaj kartę",

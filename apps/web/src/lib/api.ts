@@ -36,6 +36,12 @@ interface ErrorBody {
   error?: { code?: string; message?: string; params?: Record<string, string | number> }
 }
 
+/** Answer of createEmployee / createClient: the temporary password is shown to the administrator once. */
+interface CreatedUser {
+  id: string
+  tempPassword: string
+}
+
 class ApiClient {
   private async getAuthHeaders() {
     // The Firebase SDK keeps the ID token fresh; the backend verifies it on every call.
@@ -104,7 +110,7 @@ class ApiClient {
     level?: EmployeeLevel
     salary?: Salary
   }) {
-    return this.request('/createEmployee', {
+    return this.request<CreatedUser>('/createEmployee', {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -143,7 +149,7 @@ class ApiClient {
     address?: string
     notes?: string
   }) {
-    return this.request('/createClient', {
+    return this.request<CreatedUser>('/createClient', {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -205,21 +211,7 @@ class ApiClient {
     })
   }
 
-  // Boards
-  async getBoards() {
-    // Boards are cached per signed-in user.
-    const cacheKey = cacheKeys.boards(await getCurrentUserId())
-    const cached = cache.get(cacheKey)
-    if (cached) {
-      console.log('📦 Cache hit for boards')
-      return cached
-    }
-
-    const data = await this.request('/getBoards')
-    cache.set(cacheKey, data, cacheTTL.medium)
-    return data
-  }
-
+  // Boards (the lists of boards are read live from Firestore, see hooks/use-live-boards)
   async assignUserToBoard(boardId: string, userId: string) {
     return this.request(`/updateBoard`, {
       method: 'POST',
@@ -248,7 +240,7 @@ class ApiClient {
     description?: string
     color?: string
   }) {
-    const result = await this.request('/createBoard', {
+    const result = await this.request<{ id: string }>('/createBoard', {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -537,14 +529,6 @@ class ApiClient {
     const params = new URLSearchParams()
     if (limit !== undefined) params.append('limit', String(limit))
     return this.request<Activity[]>(`/getActivities?${params.toString()}`)
-  }
-
-  /** Records what happened; the text shown to users is built from `type` and `metadata` in the viewer's language. */
-  async createActivity(type: Activity['type'], metadata?: Record<string, unknown>) {
-    return this.request('/createActivity', {
-      method: 'POST',
-      body: JSON.stringify({ type, metadata }),
-    })
   }
 
   // Card Attachments

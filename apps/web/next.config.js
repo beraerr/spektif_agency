@@ -3,6 +3,8 @@ const withNextIntl = require('next-intl/plugin')('./src/i18n.ts')
 
 const nextConfig = {
   experimental: {
+    // `@shared/*` is functions/src/shared (limits the backend and the web app must agree on).
+    externalDir: true,
     serverComponentsExternalPackages: ['@prisma/client', 'firebase', 'firebase-admin'],
   },
   images: {

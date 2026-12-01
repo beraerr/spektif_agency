@@ -1,55 +1,49 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import { apiClient } from '@/lib/api'
-import type { UpcomingDeadline } from '@/types/api'
+import { deriveDeadlines, type Deadline } from '@/lib/deadlines'
+import { useLiveBoards } from '@/contexts/live-boards-context'
+import type { LiveBoardsFailure } from '@/hooks/use-live-boards'
 
-export interface Deadline extends Omit<UpcomingDeadline, 'dueDate'> {
-  dueDate: Date
-}
+export type { Deadline }
 
-const DEADLINES_INVALIDATED_EVENT = 'spektif:deadlines-invalidated'
+/** How often "overdue" is recomputed while a dashboard stays open. */
+const CLOCK_INTERVAL_MS = 60_000
 
-/** Tells every mounted useDeadlines hook to refetch (call after changing a due date or membership). */
-export function invalidateDeadlines() {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event(DEADLINES_INVALIDATED_EVENT))
-  }
-}
-
-/** Upcoming (and overdue) deadlines for the logged-in user's organization. */
-export function useDeadlines(days?: number) {
+/**
+ * Upcoming (and overdue) deadlines, derived from the live boards of the dashboard (inside a
+ * `LiveBoardsProvider`) with the rules of the backend endpoint. They change as cards change, and
+ * a card turns overdue by itself when its time passes.
+ */
+export function useDeadlines(days?: number): {
+  deadlines: Deadline[]
+  loading: boolean
+  error: LiveBoardsFailure | null
+  retry: () => void
+} {
   const { data: session } = useSession()
   const userId = session?.user?.id
-  const organizationId = session?.user?.organizationId
+  const isAdmin = session?.user?.role?.toLowerCase() === 'admin'
+  const { boards, status, retry } = useLiveBoards()
 
-  const [deadlines, setDeadlines] = useState<Deadline[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<Error | null>(null)
-
-  const fetchDeadlines = useCallback(async () => {
-    if (!userId || !organizationId) return
-
-    try {
-      const items = await apiClient.getUpcomingDeadlines(days)
-      setDeadlines(items.map(item => ({ ...item, dueDate: new Date(item.dueDate) })))
-      setError(null)
-    } catch (err) {
-      console.error('Error fetching deadlines:', err)
-      setError(err instanceof Error ? err : new Error(String(err)))
-    } finally {
-      setLoading(false)
-    }
-  }, [userId, organizationId, days])
-
+  const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    fetchDeadlines()
-    window.addEventListener(DEADLINES_INVALIDATED_EVENT, fetchDeadlines)
-    return () => window.removeEventListener(DEADLINES_INVALIDATED_EVENT, fetchDeadlines)
-  }, [fetchDeadlines])
+    const timer = setInterval(() => setNow(new Date()), CLOCK_INTERVAL_MS)
+    return () => clearInterval(timer)
+  }, [])
 
-  return { deadlines, loading, error, refetch: fetchDeadlines }
+  const deadlines = useMemo(
+    () => (userId ? deriveDeadlines(boards, { userId, isAdmin, days, now }) : []),
+    [boards, userId, isAdmin, days, now]
+  )
+
+  return {
+    deadlines,
+    loading: status === 'loading',
+    error: status === 'no-access' || status === 'error' ? status : null,
+    retry
+  }
 }
 
 /** How far away a deadline is, as data: the view turns it into text (translated, pluralized) or a date. */

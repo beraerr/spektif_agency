@@ -6,6 +6,7 @@ import { boardPath } from '@/lib/routes'
 import { useFormat } from '@/hooks/use-format'
 import { useSession } from 'next-auth/react'
 import { Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useDeadlines, deadlineDistance, getDeadlineUrgency, type DeadlineDistance } from '@/hooks/use-deadlines'
 
 interface UpcomingDeadlinesProps {
@@ -26,7 +27,7 @@ export function UpcomingDeadlines({ limit = 5, tone = 'light' }: UpcomingDeadlin
   const t = useTranslations('dashboard')
   const format = useFormat()
   const { data: session } = useSession()
-  const { deadlines, loading, error } = useDeadlines()
+  const { deadlines, loading, error, retry } = useDeadlines()
   const organizationId = session?.user?.organizationId
 
   const distanceLabel = (distance: DeadlineDistance, dueDate: Date): string => {
@@ -53,10 +54,19 @@ export function UpcomingDeadlines({ limit = 5, tone = 'light' }: UpcomingDeadlin
     )
   }
 
-  if (error) {
+  if (error === 'no-access') {
     return (
       <div className={`text-center py-8 ${mutedText}`}>
-        <p className="text-sm text-red-500">{t('deadlinesError')}</p>
+        <p className="text-sm">{t('deadlinesNoAccess')}</p>
+      </div>
+    )
+  }
+
+  if (error === 'error') {
+    return (
+      <div className={`text-center py-8 ${mutedText}`}>
+        <p className="text-sm text-red-500 mb-3">{t('deadlinesError')}</p>
+        <Button variant="outline" size="sm" onClick={retry}>{t('retry')}</Button>
       </div>
     )
   }

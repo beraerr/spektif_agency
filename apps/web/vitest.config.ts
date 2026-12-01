@@ -4,7 +4,12 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   // The Next.js tsconfig keeps JSX untouched ("preserve"); the tests need it compiled.
   esbuild: { jsx: 'automatic' },
-  resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
+  resolve: {
+    alias: {
+      '@shared': path.resolve(__dirname, '../../functions/src/shared'),
+      '@': path.resolve(__dirname, 'src'),
+    },
+  },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],

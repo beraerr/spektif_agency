@@ -206,9 +206,14 @@ export interface PayrollResponse {
 }
 
 // Entry of the organization's activity log (see functions: getActivities)
+export const ACTIVITY_TYPES = [
+  'project_created', 'employee_added', 'client_added', 'card_moved', 'payment_received', 'payment_overdue'
+] as const
+export type ActivityType = typeof ACTIVITY_TYPES[number]
+
 export interface Activity {
   id: string
-  type: 'project_created' | 'employee_added' | 'client_added' | 'card_moved' | 'payment_received' | 'payment_overdue'
+  type: ActivityType
   userName: string | null
   projectName: string | null
   timestamp: string | null

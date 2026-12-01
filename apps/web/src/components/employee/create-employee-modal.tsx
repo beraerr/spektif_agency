@@ -96,21 +96,7 @@ export function CreateEmployeeModal({
       const result = await apiClient.createEmployee({
         ...formData,
         ...(employeeSalary ? { salary: employeeSalary } : {})
-      }) as any
-      
-      // Create activity log
-      try {
-        await apiClient.createActivity(
-          'employee_added',
-          {
-            userName: `${formData.name} ${formData.surname}`,
-            position: formData.position,
-            role: formData.role
-          }
-        )
-      } catch (activityError) {
-        console.error('Error creating activity:', activityError)
-      }
+      })
       
       toast.success(tAccounts('employeeCreated', { password: result.tempPassword }), { duration: 30000 })
       onEmployeeCreated()

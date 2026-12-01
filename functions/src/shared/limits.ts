@@ -1,0 +1,16 @@
+/**
+ * Limits that the Cloud Functions and the web app must agree on. This file has no
+ * imports on purpose: the web app imports it directly (see `@shared` in apps/web/tsconfig.json),
+ * so the live dashboards apply exactly the limits of the HTTP endpoints they replace.
+ */
+
+/** Most boards a staff user gets on the dashboard (`getBoards` and the live boards list). */
+export const MAX_BOARDS = 50;
+
+/** Window of the upcoming-deadlines list when the caller does not ask for one, in days. */
+export const DEFAULT_DEADLINE_DAYS = 14;
+
+/** Longest window a caller may ask for, in days. */
+export const MAX_DEADLINE_DAYS = 90;
+
+export const DAY_MS = 24 * 60 * 60 * 1000;

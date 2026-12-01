@@ -65,20 +65,7 @@ export function CreateClientModal({
         company: formData.company || undefined,
         address: formData.address || undefined,
         notes: formData.notes || undefined
-      }) as { tempPassword: string }
-      
-      // Create activity log
-      try {
-        await apiClient.createActivity(
-          'client_added',
-          {
-            userName: formData.name,
-            company: formData.company
-          }
-        )
-      } catch (activityError) {
-        console.error('Error creating activity:', activityError)
-      }
+      })
       
       toast.success(tAccounts('clientCreated', { password: created.tempPassword }), { duration: 30000 })
       setFormData({

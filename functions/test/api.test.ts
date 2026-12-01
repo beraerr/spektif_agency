@@ -164,6 +164,79 @@ describe('admin', () => {
   });
 });
 
+describe('activity feed', () => {
+  interface ActivityBody { id: string; type: string; userName: string | null; projectName: string | null; metadata: Record<string, unknown> | null }
+
+  async function activitiesWhere(matches: (activity: ActivityBody) => boolean): Promise<ActivityBody[]> {
+    const result = await api('admin', 'getActivities', { query: { limit: '50' } });
+    expect(result.status, result.text).toBe(200);
+    return (result.body as ActivityBody[]).filter(matches);
+  }
+
+  it('no longer lets the browser post activities', async () => {
+    const result = await api('admin', 'createActivity', { body: { type: 'project_created', metadata: {} } });
+    expect(result.status).toBe(404);
+  });
+
+  it('records exactly one activity when a board is created, and marks the board as not deleted', async () => {
+    const title = `Activity board ${Date.now()}`;
+    const created = await api('admin', 'createBoard', { body: { title } });
+    expect(created.status, created.text).toBe(200);
+    const board = created.body as { id: string; deleted: boolean };
+    expect(board.deleted).toBe(false);
+
+    const found = await activitiesWhere(activity => activity.projectName === title);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      type: 'project_created',
+      userName: `${accounts.admin.name} ${accounts.admin.surname}`,
+      metadata: { userName: `${accounts.admin.name} ${accounts.admin.surname}`, projectName: title, boardId: board.id }
+    });
+
+    await api('admin', 'updateBoard', { body: { id: board.id, deleted: true } });
+  });
+
+  it('records exactly one activity when an employee is created', async () => {
+    const name = `Activity${Date.now()}`;
+    const created = await api('admin', 'createEmployee', {
+      body: { email: `${name.toLowerCase()}@example.test`, name, surname: 'Employee', position: 'Tester', role: 'EMPLOYEE' }
+    });
+    expect(created.status, created.text).toBe(200);
+
+    const found = await activitiesWhere(activity => activity.userName === `${name} Employee`);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      type: 'employee_added',
+      metadata: { userName: `${name} Employee`, position: 'Tester', role: 'EMPLOYEE' }
+    });
+
+    await api('admin', 'deleteEmployee', { body: { id: (created.body as { id: string }).id } });
+  });
+
+  it('records exactly one activity when a client is created', async () => {
+    const name = `Activity Client ${Date.now()}`;
+    const created = await api('admin', 'createClient', {
+      body: { name, email: `client.${Date.now()}@example.test`, company: 'Activity Co' }
+    });
+    expect(created.status, created.text).toBe(201);
+
+    const found = await activitiesWhere(activity => activity.userName === name);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ type: 'client_added', metadata: { userName: name, company: 'Activity Co' } });
+
+    await api('admin', 'deleteClient', { body: { id: (created.body as { id: string }).id } });
+  });
+
+  it('records nothing when the request is rejected', async () => {
+    const title = `Rejected board ${Date.now()}`;
+    const rejected = await api('employee', 'createEmployee', { body: { email: 'x@example.test', name: title, surname: 'X' } });
+    expect(rejected.status).toBe(403);
+    const missingTitle = await api('admin', 'createBoard', { body: { title: '  ' } });
+    expect(missingTitle.status).toBe(400);
+    expect(await activitiesWhere(activity => activity.userName === `${title} X`)).toHaveLength(0);
+  });
+});
+
 describe('accounting', () => {
   interface EntryBody { id: string; status: string; amount: number | null; source: string; removed: boolean }
   const entriesToDelete: string[] = [];

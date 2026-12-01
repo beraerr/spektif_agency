@@ -25,7 +25,6 @@ import { CardModal } from '@/components/board/card-modal'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { apiClient } from '@/lib/api'
-import { invalidateDeadlines } from '@/hooks/use-deadlines'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -259,7 +258,6 @@ export default function BoardPage() {
         status: updatedCard.status ?? null
       })
 
-      invalidateDeadlines()
       toast.success(t('cardModal.cardUpdated'))
     } catch (error) {
       console.error('Failed to update card:', error)
@@ -280,7 +278,6 @@ export default function BoardPage() {
   // The list component shows the failure itself, so errors are passed on.
   const handleDeleteList = async (listId: string) => {
     await deleteList(listId)
-    invalidateDeadlines()
     toast.success(t('listMenu.deleted'))
   }
 

@@ -15,6 +15,7 @@ import {
   LastMessage, removeUserFromChannels, syncBoardChannel, syncClientChannel, syncStaffChannels
 } from "./chat/channels";
 import { writeDemoChat } from "./seed/chat";
+import { DAY_MS, DEFAULT_DEADLINE_DAYS, MAX_BOARDS, MAX_DEADLINE_DAYS } from "./shared/limits";
 import { DEMO_ADMIN, DEMO_BOARDS, DEMO_CLIENTS, DEMO_EMPLOYEES, DEMO_MANUAL_ENTRIES, DEMO_ORGANIZATION, DEMO_TIME_ZONE, DemoMonthDay } from "./seed/demo-data";
 
 // Initialize Firebase Admin.
@@ -693,8 +694,6 @@ export const getBoard = endpoint('Get board', async (req, res, actor) => {
   res.json(serializeBoard(board.id, board.data, listsSnapshot.docs, cardsSnapshot.docs, actor));
 });
 
-const MAX_BOARDS = 50;
-
 /** Boards of the actor: administrators see every board of their organization, other staff their own boards. */
 export const getBoards = endpoint('Get boards', async (_req, res, actor) => {
   assertStaffOfOrganization(actor, actor.organizationId);
@@ -742,11 +741,18 @@ export const createBoard = endpoint('Create board', async (req, res, actor) => {
     organizationId: actor.organizationId,
     color: typeof color === 'string' && color ? color : '#3B82F6',
     members: Array.from(new Set([actor.id, ...accountantIds])),
+    // The live boards list queries `deleted == false`, so the flag is always written.
+    deleted: false,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp()
   };
   const docRef = await db.collection('boards').add(boardData);
   await syncBoardChannel(actor.organizationId, docRef.id);
+  await recordActivity(actor, 'project_created', {
+    userName: actor.name,
+    projectName: boardData.title,
+    boardId: docRef.id
+  });
   res.json({ id: docRef.id, ...boardData });
 });
 
@@ -1406,6 +1412,11 @@ export const createEmployee = endpoint('Create employee', async (req, res, actor
     await addAccountantToOrganizationBoards(uid, actor.organizationId);
   }
   await syncStaffChannels(actor.organizationId);
+  await recordActivity(actor, 'employee_added', {
+    userName: `${employee.name} ${employee.surname}`,
+    position: employee.position,
+    role: employee.role
+  });
 
   // The temporary password is returned this once; it is not stored anywhere else.
   res.json({ id: uid, tempPassword, ...toUserResponse(employee, true) });
@@ -1549,6 +1560,7 @@ export const createClient = endpoint('Create client', async (req, res, actor) =>
     }
   );
   await syncClientChannel(actor.organizationId, { id: uid, name: clientName });
+  await recordActivity(actor, 'client_added', { userName: clientName, company: clientData.company });
   res.status(201).json({ id: uid, tempPassword, ...clientData });
 });
 
@@ -1615,7 +1627,29 @@ export const deleteClient = endpoint('Delete client', async (req, res, actor) =>
 // ACTIVITY LOG
 // ============================================================================
 
-const ACTIVITY_TYPES = ['project_created', 'employee_added', 'client_added', 'card_moved', 'payment_received', 'payment_overdue'];
+type ActivityType = 'project_created' | 'employee_added' | 'client_added' | 'card_moved' | 'payment_received' | 'payment_overdue';
+
+/**
+ * Writes one entry of the organization's activity feed (Admin SDK; the browser only reads the feed).
+ * Call it after the change it describes has been written. A failure is not hidden: it is logged
+ * with the activity type and rethrown, so the request answers with an error.
+ */
+async function recordActivity(actor: Actor, type: ActivityType, metadata: Record<string, string>): Promise<void> {
+  try {
+    await db.collection('organizations').doc(actor.organizationId).collection('activities').add({
+      type,
+      userName: metadata.userName ?? null,
+      projectName: metadata.projectName ?? null,
+      metadata,
+      createdBy: actor.id,
+      timestamp: Timestamp.now()
+    });
+  } catch (error) {
+    logger.error(`Could not record the "${type}" activity of organization ${actor.organizationId}`, error);
+    throw error;
+  }
+}
+
 const DEFAULT_ACTIVITY_LIMIT = 10;
 const MAX_ACTIVITY_LIMIT = 50;
 
@@ -1638,26 +1672,6 @@ export const getActivities = endpoint('Get activities', async (req, res, actor) 
       metadata: data.metadata ?? null
     };
   }));
-});
-
-export const createActivity = endpoint('Create activity', async (req, res, actor) => {
-  assertStaffOfOrganization(actor, actor.organizationId);
-  const { type, metadata } = req.body;
-  if (!ACTIVITY_TYPES.includes(type)) {
-    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `type must be one of: ${ACTIVITY_TYPES.join(', ')}`);
-  }
-  if (metadata !== undefined && (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata))) {
-    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'metadata must be an object');
-  }
-  const ref = await db.collection('organizations').doc(actor.organizationId).collection('activities').add({
-    type,
-    userName: typeof metadata?.userName === 'string' ? metadata.userName : null,
-    projectName: typeof metadata?.projectName === 'string' ? metadata.projectName : null,
-    metadata: metadata ?? null,
-    createdBy: actor.id,
-    timestamp: Timestamp.now()
-  });
-  res.status(201).json({ id: ref.id });
 });
 
 // ============================================================================
@@ -1823,6 +1837,7 @@ async function writeDemoData() {
       organizationId,
       color: board.color,
       members: board.memberIds,
+      deleted: false,
       // Boards are listed newest first; keep the declared order.
       createdAt: Timestamp.fromMillis(now - boardIndex * 1000),
       updatedAt: FieldValue.serverTimestamp()
@@ -2374,9 +2389,6 @@ export const removeCardMember = onRequest(
 // DEADLINES AND CLIENT CARDS
 // ============================================================================
 
-const DEFAULT_DEADLINE_DAYS = 14;
-const MAX_DEADLINE_DAYS = 90;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const getUpcomingDeadlines = onRequest(
   { 
