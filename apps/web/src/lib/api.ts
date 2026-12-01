@@ -311,6 +311,8 @@ class ApiClient {
   async createList(data: {
     boardId: string
     title: string
+    /** Where the list goes; the backend defaults to 0 (the front). */
+    position?: number
   }) {
     return this.request('/createList', {
       method: 'POST',
@@ -361,6 +363,8 @@ class ApiClient {
     title: string
     description?: string
     dueDate?: string
+    /** Where the card goes in its list; the backend defaults to 0 (the top). */
+    position?: number
   }) {
     return this.request('/createCard', {
       method: 'POST',

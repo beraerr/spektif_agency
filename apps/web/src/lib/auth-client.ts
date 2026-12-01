@@ -55,7 +55,7 @@ export async function signInWithCredentials(email: string, password: string): Pr
 
 let signOutInProgress = false
 
-/** Board data cached by `useBoard` in localStorage belongs to the signed-in user and must not outlive the session. */
+/** Older versions cached boards in localStorage (`board_<id>`); remove what they left behind so it does not outlive the session. */
 function clearBoardCaches(): void {
   Object.keys(localStorage)
     .filter(key => key.startsWith('board_'))

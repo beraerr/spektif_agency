@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   DndContext,
   DragEndEvent,
@@ -20,37 +20,50 @@ import {
 import { Button } from '@/components/ui/button'
 import { Plus } from 'lucide-react'
 import { useTranslations } from 'next-intl'
-import { toast } from 'sonner'
 import { DroppableList, ListData, ListChanges, ClientOption } from './droppable-list'
 import { DraggableCard, CardData } from './draggable-card'
-import { apiClient } from '@/lib/api'
 
 interface DragDropBoardProps {
   lists: ListData[]
   clients?: ClientOption[]
-  onListsChange: (lists: ListData[]) => void
+  /** Saves a card at `index` of a list (the list it is in or another one). Must report its own errors. */
+  onMoveCard: (cardId: string, listId: string, index: number) => Promise<void>
+  /** Saves the new order of the lists (all list ids). Must report its own errors. */
+  onReorderLists: (listIds: string[]) => Promise<void>
   onCardClick?: (card: CardData) => void
   onAddList?: () => void
   onAddCard?: (listId: string) => void
   onUpdateList?: (listId: string, changes: ListChanges) => void
   onDeleteList?: (listId: string) => Promise<void>
-  boardId?: string
+}
+
+/** Where a dragged card started, to tell whether it ended up somewhere else. */
+interface CardOrigin {
+  cardId: string
+  listId: string
+  index: number
 }
 
 export function DragDropBoard({
   lists,
   clients,
-  onListsChange,
+  onMoveCard,
+  onReorderLists,
   onCardClick,
   onAddList,
   onAddCard,
   onUpdateList,
-  onDeleteList,
-  boardId
+  onDeleteList
 }: DragDropBoardProps) {
   const t = useTranslations('board')
   const [activeCard, setActiveCard] = useState<CardData | null>(null)
   const [activeList, setActiveList] = useState<ListData | null>(null)
+  // The lists as they look while a card is dragged over another list. Only a preview: the board
+  // state (live from Firestore) is not touched until the card is dropped.
+  const [preview, setPreview] = useState<ListData[] | null>(null)
+  const origin = useRef<CardOrigin | null>(null)
+
+  const shownLists = preview ?? lists
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -60,10 +73,33 @@ export function DragDropBoard({
     })
   )
 
+  const findCard = (cardId: string): CardData | undefined => {
+    for (const list of shownLists) {
+      const card = list.cards.find(card => card.id === cardId)
+      if (card) return card
+    }
+    return undefined
+  }
+
+  const findList = (listId: string): ListData | undefined => {
+    return shownLists.find(list => list.id === listId)
+  }
+
+  const findListByCardId = (cardId: string): ListData | undefined => {
+    return shownLists.find(list => list.cards.some(card => card.id === cardId))
+  }
+
+  const finishDrag = () => {
+    setActiveCard(null)
+    setActiveList(null)
+    setPreview(null)
+    origin.current = null
+  }
+
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event
 
-    // Check if it's a list being dragged
+    // A list is being dragged
     if (active.data.current?.type === 'list') {
       const list = findList(active.id as string)
       if (list) {
@@ -72,10 +108,12 @@ export function DragDropBoard({
       return
     }
 
-    // Find the card being dragged
-    const card = findCard(active.id as string)
-    if (card) {
+    const cardId = active.id as string
+    const card = findCard(cardId)
+    const list = findListByCardId(cardId)
+    if (card && list) {
       setActiveCard(card)
+      origin.current = { cardId, listId: list.id, index: list.cards.findIndex(candidate => candidate.id === cardId) }
     }
   }
 
@@ -84,179 +122,72 @@ export function DragDropBoard({
 
     if (!over) return
 
-    // Skip drag over for list reordering (handled in dragEnd)
+    // List reordering is handled when the list is dropped
     if (active.data.current?.type === 'list') return
 
     const activeId = active.id as string
     const overId = over.id as string
 
-    // Find the active card and the list it's over
-    const activeCard = findCard(activeId)
+    const card = findCard(activeId)
+    if (!card) return
+
+    const fromList = findListByCardId(activeId)
     const overCard = findCard(overId)
+    const toList = overCard ? findListByCardId(overId) : findList(overId)
+    if (!fromList || !toList || fromList.id === toList.id) return
 
-    if (!activeCard) return
-
-    const activeList = findListByCardId(activeId)
-    const overList = overCard ? findListByCardId(overId) : findList(overId)
-
-    if (!activeList || !overList) return
-
-    // If moving to a different list
-    if (activeList.id !== overList.id) {
-      const newLists = [...lists]
-      const activeListIndex = newLists.findIndex(list => list.id === activeList.id)
-      const overListIndex = newLists.findIndex(list => list.id === overList.id)
-
-      // Remove card from active list
-      const cardIndex = activeList.cards.findIndex(card => card.id === activeId)
-      const [movedCard] = newLists[activeListIndex].cards.splice(cardIndex, 1)
-
-      // Add card to over list
-      const overCardIndex = overCard ? overList.cards.findIndex(card => card.id === overId) : overList.cards.length
-      newLists[overListIndex].cards.splice(overCardIndex, 0, movedCard)
-
-      onListsChange(newLists)
-    }
+    // Show the card in the list it is over
+    const toIndex = overCard ? toList.cards.findIndex(candidate => candidate.id === overId) : toList.cards.length
+    setPreview(shownLists.map(list => {
+      if (list.id === fromList.id) {
+        return { ...list, cards: list.cards.filter(candidate => candidate.id !== activeId) }
+      }
+      if (list.id === toList.id) {
+        const cards = [...list.cards]
+        cards.splice(toIndex, 0, { ...card, listId: toList.id })
+        return { ...list, cards }
+      }
+      return list
+    }))
   }
 
-  const handleDragEnd = async (event: DragEndEvent) => {
+  const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
-    setActiveCard(null)
-    setActiveList(null)
+    const cardOrigin = origin.current
 
-    if (!over) return
+    if (!over) {
+      finishDrag()
+      return
+    }
 
     const activeId = active.id as string
     const overId = over.id as string
 
-    if (activeId === overId) return
-
-    try {
-      // Handle list reordering
-      if (active.data.current?.type === 'list') {
-        const activeIndex = lists.findIndex(list => list.id === activeId)
-        const overIndex = lists.findIndex(list => list.id === overId)
-
-        if (activeIndex !== -1 && overIndex !== -1) {
-          const newLists = arrayMove(lists, activeIndex, overIndex)
-          
-          // Update UI immediately for better UX
-          onListsChange(newLists)
-          
-          // API call for list reordering
-          if (boardId) {
-            try {
-              await apiClient.reorderLists(boardId, newLists.map((list, index) => ({
-                id: list.id,
-                position: index
-              })))
-            } catch (error) {
-              console.error('Failed to reorder lists:', error)
-              // Revert UI change on error
-              onListsChange(lists)
-            }
-          }
-        }
-        return
-      }
-
-      // Handle card movement
-      const activeCard = findCard(activeId)
-      const overCard = findCard(overId)
-
-      if (!activeCard) return
-
-      const activeList = findListByCardId(activeId)
-      const overList = overCard ? findListByCardId(overId) : findList(overId)
-
-      if (!activeList || !overList) return
-
-      // If in the same list, reorder
-      if (activeList.id === overList.id) {
-        const newLists = [...lists]
-        const listIndex = newLists.findIndex(list => list.id === activeList.id)
-        const oldIndex = activeList.cards.findIndex(card => card.id === activeId)
-        const newIndex = overCard ? overList.cards.findIndex(card => card.id === overId) : overList.cards.length
-
-        newLists[listIndex].cards = arrayMove(newLists[listIndex].cards, oldIndex, newIndex)
-        
-        // Update UI immediately for better UX
-        onListsChange(newLists)
-        
-        // API call for card reordering
-        if (boardId) {
-          try {
-            await apiClient.moveCard(activeCard.id, {
-              listId: overList.id,
-              position: newIndex,
-              boardId: boardId
-            })
-          } catch (error) {
-            console.error('Failed to reorder card:', error)
-            toast.error(t('moveFailed'))
-            // Revert UI change on error
-            onListsChange(lists)
-          }
-        }
-      } else {
-        // Moving card to different list
-        const newLists = [...lists]
-        
-        // Remove from source list
-        const sourceListIndex = newLists.findIndex(list => list.id === activeList.id)
-        newLists[sourceListIndex].cards = newLists[sourceListIndex].cards.filter(card => card.id !== activeId)
-        
-        // Add to target list
-        const targetListIndex = newLists.findIndex(list => list.id === overList.id)
-        const newCard = { ...activeCard, listId: overList.id }
-        newLists[targetListIndex].cards.push(newCard)
-        
-        // Update UI immediately for better UX
-        onListsChange(newLists)
-        
-        // API call for card movement
-        if (boardId) {
-          try {
-            await apiClient.moveCard(activeCard.id, {
-              listId: overList.id,
-              position: newLists[targetListIndex].cards.length - 1,
-              boardId: boardId
-            })
-          } catch (error) {
-            console.error('Failed to move card:', error)
-            toast.error(t('moveFailed'))
-            // Revert UI change on error
-            onListsChange(lists)
-          }
-        }
-      }
-    } catch (error) {
-      console.error('Drag drop error:', error)
-      // On error, revert the UI change by refetching data
-      // This would need to be passed down as a prop
-      // fetchBoard()
+    // Lists are never previewed, so `shownLists` is the board order here.
+    if (active.data.current?.type === 'list') {
+      const activeIndex = shownLists.findIndex(list => list.id === activeId)
+      const overIndex = shownLists.findIndex(list => list.id === overId)
+      finishDrag()
+      if (activeIndex === -1 || overIndex === -1 || activeIndex === overIndex) return
+      void onReorderLists(arrayMove(shownLists, activeIndex, overIndex).map(list => list.id))
+      return
     }
-  }
 
-  const findCard = (cardId: string): CardData | undefined => {
-    for (const list of lists) {
-      const card = list.cards.find(card => card.id === cardId)
-      if (card) return card
-    }
-    return undefined
-  }
+    const card = findCard(activeId)
+    const activeCardList = findListByCardId(activeId)
+    const overCard = findCard(overId)
+    const overList = overCard ? findListByCardId(overId) : findList(overId)
+    finishDrag()
+    if (!card || !activeCardList || !overList || !cardOrigin) return
 
-  const findList = (listId: string): ListData | undefined => {
-    return lists.find(list => list.id === listId)
-  }
+    // The card is either already in the list it was dropped on (it was previewed there) or in its own list.
+    const targetList = activeCardList.id === overList.id ? overList : activeCardList
+    const oldIndex = targetList.cards.findIndex(candidate => candidate.id === activeId)
+    const overIndex = overCard ? targetList.cards.findIndex(candidate => candidate.id === overId) : -1
+    const newIndex = activeId === overId || overIndex === -1 ? oldIndex : overIndex
 
-  const findListByCardId = (cardId: string): ListData | undefined => {
-    for (const list of lists) {
-      if (list.cards.some(card => card.id === cardId)) {
-        return list
-      }
-    }
-    return undefined
+    if (targetList.id === cardOrigin.listId && newIndex === cardOrigin.index) return
+    void onMoveCard(activeId, targetList.id, newIndex)
   }
 
   return (
@@ -266,10 +197,11 @@ export function DragDropBoard({
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
+      onDragCancel={finishDrag}
     >
       <div className="flex space-x-4 overflow-x-auto pb-6 px-6 h-full">
-        <SortableContext items={lists.map(list => list.id)} strategy={horizontalListSortingStrategy}>
-          {lists.map((list) => (
+        <SortableContext items={shownLists.map(list => list.id)} strategy={horizontalListSortingStrategy}>
+          {shownLists.map((list) => (
             <DroppableList
               key={list.id}
               list={list}

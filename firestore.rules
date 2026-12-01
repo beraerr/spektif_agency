@@ -109,6 +109,48 @@ service cloud.firestore {
       }
     }
 
+    // ------------------------------------------------------------------
+    // Boards: read-only for the browser (live board view). Every write goes
+    // through the Cloud Functions. The read rule mirrors the backend:
+    // assertBoardMember (staff of the board's organization, administrators or
+    // listed members) and the `deleted` flag. Clients read nothing here.
+    // Lists, cards and comments are readable exactly when the board is.
+    // ------------------------------------------------------------------
+
+    function boardPath(boardId) {
+      return /databases/$(database)/documents/boards/$(boardId);
+    }
+
+    function isStaffOf(orgId) {
+      return inOrganization(orgId) && request.auth.token.role in ['admin', 'employee', 'accountant'];
+    }
+
+    function mayReadBoard(board) {
+      return board.get('deleted', false) != true
+        && isStaffOf(board.get('organizationId', ''))
+        && (request.auth.token.role == 'admin' || request.auth.uid in board.get('members', []));
+    }
+
+    match /boards/{boardId} {
+      allow get, list: if mayReadBoard(resource.data);
+      allow create, update, delete: if false;
+
+      match /lists/{listId} {
+        allow get, list: if mayReadBoard(get(boardPath(boardId)).data);
+        allow create, update, delete: if false;
+      }
+
+      match /cards/{cardId} {
+        allow get, list: if mayReadBoard(get(boardPath(boardId)).data);
+        allow create, update, delete: if false;
+
+        match /comments/{commentId} {
+          allow get, list: if mayReadBoard(get(boardPath(boardId)).data);
+          allow create, update, delete: if false;
+        }
+      }
+    }
+
     // Everything else is only reachable through the Cloud Functions (Admin SDK).
     match /{document=**} {
       allow read, write: if false;

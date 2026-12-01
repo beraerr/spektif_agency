@@ -1,7 +1,8 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useSession } from 'next-auth/react'
+import { onSnapshot } from 'firebase/firestore'
 import { useTranslations } from 'next-intl'
 import { useFormat } from '@/hooks/use-format'
 import {
@@ -54,6 +55,9 @@ import { DatePickerModal } from './date-picker-modal'
 import { AttachmentModal } from './attachment-modal'
 import { ChecklistManager } from './checklist-manager'
 import { apiClient } from '@/lib/api'
+import { waitForFirebaseUser } from '@/lib/firebase'
+import { trackListener } from '@/lib/chat'
+import { commentsQuery, parseComment, parseDocuments } from '@/lib/board-realtime'
 import { canAccessAccounting, canEditCard, canManageAdministrative } from '@/lib/permissions'
 import { CardAccountingBox } from '@/components/accounting/card-accounting-box'
 import {
@@ -100,24 +104,31 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
   const t = useTranslations('cardModal')
   const tScopes = useTranslations('scopes')
   const tStatus = useTranslations('cardStatus')
+  // The card comes from the live board. `title` and `description` are only the text being typed;
+  // the `pending…` values show a saved change until the card (and the snapshot) has caught up.
   const [title, setTitle] = useState(card?.title || '')
+  const [pendingTitle, setPendingTitle] = useState<string | null>(null)
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [description, setDescription] = useState(card?.description || '')
+  const [pendingDescription, setPendingDescription] = useState<string | null>(null)
   const [isEditingDescription, setIsEditingDescription] = useState(false)
   const [newComment, setNewComment] = useState('')
   // The checklist is stored on the card; every change is saved through onUpdate.
   const checklist = card?.checklist ?? []
   const [comments, setComments] = useState<Comment[]>([])
   const [isLoadingComments, setIsLoadingComments] = useState(false)
+  const [commentsFailed, setCommentsFailed] = useState(false)
 
   const [showDatePicker, setShowDatePicker] = useState(false)
   const [showAttachmentModal, setShowAttachmentModal] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [isArchiving, setIsArchiving] = useState(false)
-  const [cardDueDate, setCardDueDate] = useState<Date | undefined>(
-    card?.dueDate ? new Date(card.dueDate) : undefined
-  )
+  const [pendingDueDate, setPendingDueDate] = useState<Date | null>(null)
+  const liveDueDate = useMemo(() => (card?.dueDate ? new Date(card.dueDate) : undefined), [card?.dueDate])
+  const cardDueDate = pendingDueDate ?? liveDueDate
+  const shownTitle = pendingTitle ?? card?.title ?? ''
+  const shownDescription = pendingDescription ?? card?.description ?? ''
   // Bumped after the scopes were saved, so the accounting box loads the entry the backend just created.
   const [accountingReloadKey, setAccountingReloadKey] = useState(0)
   const [availableMembers, setAvailableMembers] = useState<AvailableMember[]>([])
@@ -131,34 +142,60 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
   useEffect(() => {
     setTitle(card?.title || '')
     setDescription(card?.description || '')
-    setCardDueDate(card?.dueDate ? new Date(card.dueDate) : undefined)
+    setPendingTitle(null)
+    setPendingDescription(null)
+    setPendingDueDate(null)
     setIsEditingTitle(false)
     setIsEditingDescription(false)
     setNewComment('')
   }, [card?.id])
 
-  // Fetch comments when card opens
+  // Live comments of the open card (created through the API, delivered by Firestore)
+  const cardId = card?.id
   useEffect(() => {
-    const fetchComments = async () => {
-      if (!card?.id || !boardId || !isOpen) return
-      
-      try {
-        setIsLoadingComments(true)
-        const fetchedComments = await apiClient.getComments(card.id, boardId)
-        setComments(fetchedComments || [])
-      } catch (error) {
-        console.error('Error fetching comments:', error)
-        toast.error(t('commentsLoadFailed'))
-        setComments([])
-      } finally {
-        setIsLoadingComments(false)
-      }
+    setComments([])
+    setCommentsFailed(false)
+    if (!isOpen || !cardId || !boardId) return
+    let cancelled = false
+    let unsubscribe: (() => void) | undefined
+    setIsLoadingComments(true)
+
+    const failed = (what: string, error: unknown) => {
+      console.error(`Comments of card ${cardId} (board ${boardId}): ${what}:`, error)
+      setCommentsFailed(true)
+      setIsLoadingComments(false)
     }
 
-    if (isOpen && card?.id && boardId) {
-      fetchComments()
+    waitForFirebaseUser()
+      .then(user => {
+        if (cancelled) return
+        if (!user) throw new Error('There is no signed-in Firebase user')
+        unsubscribe = trackListener('comments', onSnapshot(
+          commentsQuery(boardId, cardId),
+          snapshot => {
+            if (cancelled) return
+            try {
+              setComments(parseDocuments(snapshot.docs, commentDoc => parseComment(commentDoc, cardId)))
+              setCommentsFailed(false)
+              setIsLoadingComments(false)
+            } catch (error) {
+              failed('could not read the snapshot', error)
+            }
+          },
+          error => {
+            if (!cancelled) failed('the listener failed', error)
+          }
+        ))
+      })
+      .catch(error => {
+        if (!cancelled) failed('could not start listening', error)
+      })
+
+    return () => {
+      cancelled = true
+      unsubscribe?.()
     }
-  }, [card?.id, boardId, isOpen])
+  }, [cardId, boardId, isOpen])
 
   // Fetch available members when card changes
   useEffect(() => {
@@ -253,11 +290,8 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
     }
 
     try {
-      // The backend takes the author from the signed-in user
-      const createdComment = await apiClient.createComment(card.id, boardId, newComment.trim())
-
-      // Add comment to local state
-      setComments([...comments, createdComment])
+      // The backend takes the author from the signed-in user; the comment list updates through its listener
+      await apiClient.createComment(card.id, boardId, newComment.trim())
       setNewComment('')
       toast.success(t('commentAdded'))
     } catch (error) {
@@ -378,7 +412,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
         <DialogHeader className="flex-row items-start justify-between space-y-0 p-6 pb-0">
           <div className="flex-1 min-w-0">
             <DialogTitle className="sr-only">{t('title')}</DialogTitle>
-            <DialogDescription className="sr-only">{title}</DialogDescription>
+            <DialogDescription className="sr-only">{shownTitle}</DialogDescription>
             {isEditingTitle ? (
               <div className="space-y-2">
                 <Textarea
@@ -392,9 +426,15 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                   <Button 
                     size="sm" 
                     disabled={!title.trim()}
-                    onClick={() => {
+                    onClick={async () => {
+                      const newTitle = title.trim()
                       setIsEditingTitle(false)
-                      onUpdate?.({ ...card, title: title.trim() })
+                      setPendingTitle(newTitle)
+                      try {
+                        await onUpdate?.({ ...card, title: newTitle })
+                      } finally {
+                        setPendingTitle(null)
+                      }
                     }}
                   >
                     {t('save')}
@@ -403,7 +443,6 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                     variant="ghost" 
                     size="sm" 
                     onClick={() => {
-                      setTitle(card.title)
                       setIsEditingTitle(false)
                     }}
                   >
@@ -414,10 +453,14 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
             ) : (
               <div
                 className={readOnly ? '' : 'cursor-pointer group'}
-                onClick={() => !readOnly && setIsEditingTitle(true)}
+                onClick={() => {
+                  if (readOnly) return
+                  setTitle(card.title)
+                  setIsEditingTitle(true)
+                }}
               >
                 <h2 className="text-xl font-semibold text-foreground">
-                  {title || t('titlePlaceholder')}
+                  {shownTitle || t('titlePlaceholder')}
                 </h2>
                 {!readOnly && (
                   <p className="text-sm text-muted-foreground mt-1 group-hover:text-foreground transition-colors">
@@ -482,7 +525,10 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setIsEditingDescription(!isEditingDescription)}
+                      onClick={() => {
+                        if (!isEditingDescription) setDescription(card.description || '')
+                        setIsEditingDescription(!isEditingDescription)
+                      }}
                     >
                       {t('edit')}
                     </Button>
@@ -497,14 +543,19 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                       className="min-h-[100px]"
                     />
                     <div className="flex space-x-2">
-                      <Button size="sm" onClick={() => {
+                      <Button size="sm" onClick={async () => {
+                        const newDescription = description
                         setIsEditingDescription(false)
-                        onUpdate?.({ ...card, description })
+                        setPendingDescription(newDescription)
+                        try {
+                          await onUpdate?.({ ...card, description: newDescription })
+                        } finally {
+                          setPendingDescription(null)
+                        }
                       }}>
                         {t('save')}
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => {
-                        setDescription(card.description || '')
                         setIsEditingDescription(false)
                       }}>
                         {t('cancel')}
@@ -516,10 +567,14 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                     className={`border border-transparent rounded p-3 transition-all duration-200 min-h-[60px] flex items-center ${
                       readOnly ? '' : 'cursor-pointer hover:border-border/50'
                     }`}
-                    onClick={() => !readOnly && setIsEditingDescription(true)}
+                    onClick={() => {
+                      if (readOnly) return
+                      setDescription(card.description || '')
+                      setIsEditingDescription(true)
+                    }}
                   >
-                    {description ? (
-                      <LinkifiedText text={description} className="text-sm text-foreground" />
+                    {shownDescription ? (
+                      <LinkifiedText text={shownDescription} className="text-sm text-foreground" />
                     ) : (
                       <span className="text-muted-foreground">{t('descriptionPlaceholder')}</span>
                     )}
@@ -672,6 +727,10 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                     <div className="flex items-center justify-center py-4">
                       <Loader2 className="w-4 h-4 animate-spin mr-2" />
                       <span className="text-sm text-muted-foreground">{t('loadingComments')}</span>
+                    </div>
+                  ) : commentsFailed ? (
+                    <div role="alert" className="text-center py-4 text-sm text-destructive">
+                      {t('commentsLoadFailed')}
                     </div>
                   ) : comments.length === 0 ? (
                     <div className="text-center py-4 text-sm text-muted-foreground">
@@ -928,9 +987,13 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
         <DatePickerModal
           isOpen={showDatePicker}
           onClose={() => setShowDatePicker(false)}
-          onSave={(date) => {
-            setCardDueDate(date)
-            onUpdate?.({ ...card, dueDate: date.toISOString() })
+          onSave={async (date) => {
+            setPendingDueDate(date)
+            try {
+              await onUpdate?.({ ...card, dueDate: date.toISOString() })
+            } finally {
+              setPendingDueDate(null)
+            }
           }}
           currentDate={cardDueDate}
         />

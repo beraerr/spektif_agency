@@ -151,6 +151,7 @@
     "loadFailed": "Could not load the board",
     "retry": "Try again",
     "notFound": "Board not found",
+    "noAccess": "You do not have access to this board",
     "untitled": "Board",
     "allMembers": "All members ({count})",
     "removeMemberHint": "{name} – click to remove",
@@ -164,7 +165,8 @@
       "listCreateFailed": "Could not create the list",
       "cardCreated": "Card created",
       "cardCreateFailed": "Could not create the card",
-      "positionsSaveFailed": "Could not save the list order"
+      "positionsSaveFailed": "Could not save the list order",
+      "cardUnavailable": "This card was archived or deleted by someone else"
     }
   },
   "calendar": {

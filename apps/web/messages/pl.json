@@ -151,6 +151,7 @@
     "loadFailed": "Nie udało się załadować tablicy",
     "retry": "Spróbuj ponownie",
     "notFound": "Nie znaleziono tablicy",
+    "noAccess": "Nie masz dostępu do tej tablicy",
     "untitled": "Tablica",
     "allMembers": "Wszyscy członkowie ({count})",
     "removeMemberHint": "{name} – kliknij, aby usunąć",
@@ -164,7 +165,8 @@
       "listCreateFailed": "Nie udało się utworzyć listy",
       "cardCreated": "Karta została utworzona",
       "cardCreateFailed": "Nie udało się utworzyć karty",
-      "positionsSaveFailed": "Nie udało się zapisać kolejności list"
+      "positionsSaveFailed": "Nie udało się zapisać kolejności list",
+      "cardUnavailable": "Ta karta została zarchiwizowana lub usunięta przez kogoś innego"
     }
   },
   "calendar": {

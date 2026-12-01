@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
@@ -12,12 +12,14 @@ import {
   Users,
   Settings,
   Loader2,
+  Lock,
   Archive
 } from 'lucide-react'
 import { DragDropBoard } from '@/components/board/drag-drop-board'
 import { ListData, CardData, ListChanges, ClientOption } from '@/components/board/droppable-list'
 import { ArchivedCardsDialog } from '@/components/board/archived-cards-dialog'
 import { useBoard } from '@/hooks/use-board'
+import { useErrorMessage } from '@/hooks/use-error-message'
 import { toast } from 'sonner'
 import { CardModal } from '@/components/board/card-modal'
 import { ThemeSwitcher } from '@/components/theme-switcher'
@@ -40,27 +42,31 @@ export default function BoardPage() {
   const searchParams = useSearchParams()
   const requestedCardId = searchParams.get('card')
 
-  // Use real API hook instead of mock data
-  const { 
-    board, 
-    loading, 
-    error, 
-    createList, 
-    updateList, 
-    deleteList, 
-    createCard, 
-    updateCard, 
-    moveCard, 
-    deleteCard, 
+  const errorMessage = useErrorMessage()
+
+  // The board is live: changes made in this or any other window arrive through Firestore listeners.
+  const {
+    board,
+    status,
+    retry,
+    createList,
+    updateList,
+    deleteList,
+    createCard,
+    updateCard,
+    moveCard,
+    deleteCard,
     archiveCard,
     restoreCard,
-    updateListsOrder,
-    updateBoard,
-    refetch: fetchBoard
+    reorderLists,
+    updateBoard
   } = useBoard(boardId)
 
-  const [selectedCard, setSelectedCard] = useState<CardData | null>(null)
+  // The open card is looked up in the live board, so edits of other people show up without reopening it.
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
   const [isCardModalOpen, setIsCardModalOpen] = useState(false)
+  // Cards this user archived or deleted: their disappearance is not news.
+  const removedByUser = useRef(new Set<string>())
   const [availableMembers, setAvailableMembers] = useState<any[]>([])
   const [showMemberDropdown, setShowMemberDropdown] = useState(false)
   const [showAllMembersDropdown, setShowAllMembersDropdown] = useState(false)
@@ -105,12 +111,8 @@ export default function BoardPage() {
   // Handle member addition/removal
   const handleAddMember = async (memberId: string) => {
     try {
-      const currentMembers = board?.members || []
-      // Handle both string array and object array formats
-      const memberIds = currentMembers.map(m => 
-        typeof m === 'string' ? m : (m?.userId || m?.id)
-      )
-      
+      const memberIds = board?.members ?? []
+
       if (memberIds.includes(memberId)) {
         toast.error(t('boards.messages.memberAlreadyAdded'))
         return
@@ -119,7 +121,6 @@ export default function BoardPage() {
       // Add the new member ID
       const newMembers = [...memberIds, memberId]
       
-      // Update board optimistically - UI updates immediately
       await updateBoard({
         members: newMembers
       })
@@ -134,13 +135,8 @@ export default function BoardPage() {
 
   const handleRemoveMember = async (memberId: string) => {
     try {
-      const currentMembers = board?.members || []
-      // Handle both string array and object array formats
-      const newMembers = currentMembers
-        .map(m => typeof m === 'string' ? m : (m?.userId || m?.id))
-        .filter(id => id !== memberId)
-      
-      // Update board optimistically - UI updates immediately
+      const newMembers = (board?.members ?? []).filter(id => id !== memberId)
+
       await updateBoard({
         members: newMembers
       })
@@ -152,133 +148,107 @@ export default function BoardPage() {
     }
   }
 
-  // Polling for updates
-  useEffect(() => {
-    const handlePollForUpdates = (event: CustomEvent) => {
-      if (event.detail?.boardId === boardId) {
-        // Refetch board data
-        fetchBoard()
-      }
-    }
-
-    window.addEventListener('poll-for-updates', handlePollForUpdates as EventListener)
-
-    return () => {
-      window.removeEventListener('poll-for-updates', handlePollForUpdates as EventListener)
-    }
-  }, [boardId])
-
-  // Real-time event listeners
-  useEffect(() => {
-    const handleRealtimeCardUpdate = (event: CustomEvent) => {
-      console.log('🔄 Real-time card update received:', event.detail)
-      // Force refresh board data when real-time updates are received from other users
-      fetchBoard(true) // Force refresh to bypass cache
-    }
-
-    const handleRealtimeListUpdate = (event: CustomEvent) => {
-      console.log('📝 Real-time list update received:', event.detail)
-      // Force refresh board data when real-time updates are received from other users
-      fetchBoard(true) // Force refresh to bypass cache
-    }
-
-    window.addEventListener('realtime-card-updated', handleRealtimeCardUpdate as EventListener)
-    window.addEventListener('realtime-list-updated', handleRealtimeListUpdate as EventListener)
-
-    return () => {
-      window.removeEventListener('realtime-card-updated', handleRealtimeCardUpdate as EventListener)
-      window.removeEventListener('realtime-list-updated', handleRealtimeListUpdate as EventListener)
-    }
-  }, [fetchBoard])
-
   // Clients of the organization that a list can be assigned to
   const clientOptions: ClientOption[] = availableMembers
     .filter(member => member.type === 'client')
     .map(member => ({ id: member.id, name: member.name }))
 
   // Convert board data to ListData format for drag-drop component
-  const lists: ListData[] = board?.lists?.map(list => ({
+  const lists = useMemo<ListData[]>(() => (board?.lists ?? []).map(list => ({
     id: list.id,
     title: list.title,
     isDone: list.isDone === true,
     clientId: list.clientId ?? null,
-    cards: list.cards?.map(card => ({
+    cards: list.cards.map(card => ({
       id: card.id,
       title: card.title,
       description: card.description || '',
       dueDate: card.dueDate,
-      listId: (card as any).listId || list.id, // Preserve listId
-      scopes: card.scopes || [],
+      listId: card.listId,
+      scopes: card.scopes,
       status: card.status,
-      memberIds: (card as any).memberIds || [],
-      attachments: (card.attachments || []) as any[],
+      memberIds: card.memberIds,
+      attachments: card.attachments,
       checklist: card.checklist ?? []
-    })) || []
-  })) || []
+    }))
+  })), [board])
+
+  const selectedCard = useMemo<CardData | null>(() => {
+    if (!selectedCardId) return null
+    for (const list of lists) {
+      const card = list.cards.find(candidate => candidate.id === selectedCardId)
+      if (card) return card
+    }
+    return null
+  }, [lists, selectedCardId])
+
+  const closeCardModal = () => {
+    if (selectedCardId) removedByUser.current.delete(selectedCardId)
+    setIsCardModalOpen(false)
+    setSelectedCardId(null)
+  }
 
   // Open the card named in ?card= (used by deadline links) once the board has loaded
   const [openedRequestedCardId, setOpenedRequestedCardId] = useState<string | null>(null)
   useEffect(() => {
     if (!requestedCardId || openedRequestedCardId === requestedCardId) return
-    for (const list of lists) {
-      const card = list.cards.find(c => c.id === requestedCardId)
-      if (card) {
-        setSelectedCard(card)
-        setIsCardModalOpen(true)
-        setOpenedRequestedCardId(requestedCardId)
-        return
-      }
+    if (lists.some(list => list.cards.some(card => card.id === requestedCardId))) {
+      setSelectedCardId(requestedCardId)
+      setIsCardModalOpen(true)
+      setOpenedRequestedCardId(requestedCardId)
     }
   }, [requestedCardId, openedRequestedCardId, lists])
 
-  const handleListsChange = async (newLists: ListData[]) => {
+  // The open card was archived or deleted (by someone else, unless this user did it): close it and say so.
+  useEffect(() => {
+    if (!selectedCardId || status !== 'ready' || selectedCard) return
+    const removedHere = removedByUser.current.delete(selectedCardId)
+    setIsCardModalOpen(false)
+    setSelectedCardId(null)
+    if (!removedHere) {
+      toast.info(t('board.messages.cardUnavailable'))
+    }
+  }, [selectedCardId, selectedCard, status, t])
+
+  // Drag-and-drop shows its result at once and rolls back with its own error message (see useBoard).
+  const handleMoveCard = async (cardId: string, listId: string, index: number) => {
     try {
-      // Convert back to List format and update positions
-      const updatedLists = newLists.map((listData, index) => ({
-        id: listData.id,
-        title: listData.title,
-        name: listData.title,
-        position: index,
-        cards: listData.cards || []
-      }))
-      
-      await updateListsOrder(updatedLists as any)
+      await moveCard(cardId, listId, index)
     } catch (error) {
-      console.error('Failed to update list positions:', error)
-      toast.error(t('board.messages.positionsSaveFailed'))
+      console.error('Failed to move card:', error)
+      toast.error(t('board.moveFailed'), { description: errorMessage(error) })
+    }
+  }
+
+  const handleReorderLists = async (listIds: string[]) => {
+    try {
+      await reorderLists(listIds)
+    } catch (error) {
+      console.error('Failed to reorder lists:', error)
+      toast.error(t('board.messages.positionsSaveFailed'), { description: errorMessage(error) })
     }
   }
 
   const handleCardClick = (card: CardData) => {
-    setSelectedCard(card)
+    setSelectedCardId(card.id)
     setIsCardModalOpen(true)
   }
 
-  const handleCardModalClose = () => {
-    setIsCardModalOpen(false)
-    setSelectedCard(null)
+  // Archive and delete: remember the card so its disappearance is not reported as someone else's change.
+  const handleCardRemoval = async (card: CardData, remove: (cardId: string) => Promise<void>) => {
+    removedByUser.current.add(card.id)
+    try {
+      await remove(card.id)
+    } catch (error) {
+      removedByUser.current.delete(card.id)
+      throw error
+    }
   }
 
   const handleCardUpdate = async (updatedCard: CardData) => {
-    const previousCard = selectedCard
     try {
-      // Use listId from the card if available, otherwise find it from board state
-      let cardListId: string | undefined = updatedCard.listId
-      if (!cardListId) {
-        for (const list of board?.lists || []) {
-          const card = list.cards.find(c => c.id === updatedCard.id)
-          if (card) {
-            cardListId = (card as any).listId || list.id
-            break
-          }
-        }
-      }
-      
-      // Update local state immediately for real-time UI
-      setSelectedCard({ ...updatedCard, listId: cardListId })
-      
-      // Update card in database (membership is changed through add/remove member endpoints)
-      // This also updates the board state automatically via the hook
+      // Membership is changed through the add/remove member endpoints. The board state updates
+      // itself when the change arrives from Firestore.
       await updateCard(updatedCard.id, {
         title: updatedCard.title,
         description: updatedCard.description,
@@ -286,21 +256,14 @@ export default function BoardPage() {
         attachments: updatedCard.attachments,
         checklist: updatedCard.checklist ?? [],
         scopes: updatedCard.scopes ?? [],
-        status: updatedCard.status ?? null,
-        listId: cardListId // Preserve listId
+        status: updatedCard.status ?? null
       })
-      
+
       invalidateDeadlines()
-      
-      // Don't call fetchBoard() here - the hook already updated the state
-      // Only refresh if there's a real-time update from another user
       toast.success(t('cardModal.cardUpdated'))
     } catch (error) {
       console.error('Failed to update card:', error)
       toast.error(t('cardModal.cardUpdateFailed'))
-      // Show what is actually stored again
-      setSelectedCard(previousCard)
-      fetchBoard(true)
     }
   }
 
@@ -344,8 +307,7 @@ export default function BoardPage() {
     }
   }
 
-  // Show loading state
-  if (loading) {
+  if (status === 'loading') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
         <div className="text-center">
@@ -356,13 +318,12 @@ export default function BoardPage() {
     )
   }
 
-  // Show error state
-  if (error) {
+  if (status === 'error') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-50 to-pink-100">
         <div className="text-center">
           <p className="text-red-600 mb-4">{t('board.loadFailed')}</p>
-          <Button onClick={() => window.location.reload()}>
+          <Button onClick={retry}>
             {t('board.retry')}
           </Button>
         </div>
@@ -370,8 +331,19 @@ export default function BoardPage() {
     )
   }
 
-  // Show empty state if no board
-  if (!board) {
+  if (status === 'no-access') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-slate-100">
+        <div className="text-center">
+          <Lock className="w-8 h-8 mx-auto mb-4 text-gray-500" />
+          <p className="text-gray-700">{t('board.noAccess')}</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Not found (or, defensively, no board data although the status says ready)
+  if (status === 'not-found' || !board) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-slate-100">
         <div className="text-center">
@@ -398,20 +370,14 @@ export default function BoardPage() {
 
           <div className="flex items-center space-x-3">
             <div className="flex items-center space-x-1">
-              {board?.members?.slice(0, 3).map((boardMember, index) => {
-                // Handle both string (userId) and object ({ userId, id, ... }) formats
-                const memberId = typeof boardMember === 'string' ? boardMember : (boardMember?.userId || boardMember?.id)
-                if (!memberId) return null
-                
+              {board?.members?.slice(0, 3).map(memberId => {
                 const member = availableMembers.find(m => m.id === memberId)
                 if (!member) return null
                 
                 const initials = member.name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)
-                const memberKey = typeof boardMember === 'string' ? boardMember : (boardMember?.id || `member-${index}`)
-                
                 return (
                   <Avatar 
-                    key={memberKey} 
+                    key={memberId} 
                     className="w-8 h-8 border-2 border-white/30 cursor-pointer hover:scale-110 transition-transform"
                     onClick={() => handleRemoveMember(memberId)}
                     title={t('board.removeMemberHint', { name: member.name })}
@@ -435,20 +401,14 @@ export default function BoardPage() {
                     <div className="p-2">
                       <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2 px-2">{t('board.allMembers', { count: board.members.length })}</p>
                       {/* Show all members except the first 3 that are already displayed */}
-                      {board.members.slice(3).map((boardMember, index) => {
-                        // Handle both string (userId) and object ({ userId, id, ... }) formats
-                        const memberId = typeof boardMember === 'string' ? boardMember : (boardMember?.userId || boardMember?.id)
-                        if (!memberId) return null
-                        
+                      {board.members.slice(3).map(memberId => {
                         const member = availableMembers.find(m => m.id === memberId)
                         if (!member) return null
                         
                         const initials = member.name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)
-                        const memberKey = typeof boardMember === 'string' ? boardMember : (boardMember?.id || `member-${index + 3}`)
-                        
                         return (
                           <DropdownMenuItem
-                            key={memberKey}
+                            key={memberId}
                             className="flex items-center justify-between cursor-pointer px-2 py-2 hover:bg-gray-100 dark:hover:bg-gray-700"
                             onSelect={(e) => e.preventDefault()}
                           >
@@ -500,13 +460,7 @@ export default function BoardPage() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56 bg-white dark:bg-gray-800">
                   {availableMembers
-                    .filter(m => {
-                      // Handle both string array and object array formats
-                      const memberIds = (board?.members || []).map(bm => 
-                        typeof bm === 'string' ? bm : (bm?.userId || bm?.id)
-                      )
-                      return !memberIds.includes(m.id)
-                    })
+                    .filter(m => !board?.members?.includes(m.id))
                     .map(member => (
                       <DropdownMenuItem
                         key={member.id}
@@ -557,13 +511,13 @@ export default function BoardPage() {
           <DragDropBoard
             lists={lists}
             clients={clientOptions}
-            onListsChange={handleListsChange}
+            onMoveCard={handleMoveCard}
+            onReorderLists={handleReorderLists}
             onCardClick={handleCardClick}
             onAddList={handleAddList}
             onAddCard={handleAddCard}
             onUpdateList={handleListUpdate}
             onDeleteList={handleDeleteList}
-            boardId={boardId}
           />
         </div>
       </main>
@@ -572,10 +526,10 @@ export default function BoardPage() {
       <CardModal
         card={selectedCard}
         isOpen={isCardModalOpen}
-        onClose={handleCardModalClose}
+        onClose={closeCardModal}
         onUpdate={handleCardUpdate}
-        onArchive={async (card) => { await archiveCard(card.id) }}
-        onDelete={async (card) => { await deleteCard(card.id) }}
+        onArchive={card => handleCardRemoval(card, archiveCard)}
+        onDelete={card => handleCardRemoval(card, deleteCard)}
         boardId={boardId}
       />
 

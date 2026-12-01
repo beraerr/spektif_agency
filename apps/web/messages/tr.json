@@ -151,6 +151,7 @@
     "loadFailed": "Board yüklenemedi",
     "retry": "Tekrar dene",
     "notFound": "Board bulunamadı",
+    "noAccess": "Bu board’a erişiminiz yok",
     "untitled": "Board",
     "allMembers": "Tüm üyeler ({count})",
     "removeMemberHint": "{name} – kaldırmak için tıklayın",
@@ -164,7 +165,8 @@
       "listCreateFailed": "Liste oluşturulamadı",
       "cardCreated": "Kart oluşturuldu",
       "cardCreateFailed": "Kart oluşturulamadı",
-      "positionsSaveFailed": "Liste sırası kaydedilemedi"
+      "positionsSaveFailed": "Liste sırası kaydedilemedi",
+      "cardUnavailable": "Bu kart başka biri tarafından arşivlendi veya silindi"
     }
   },
   "calendar": {

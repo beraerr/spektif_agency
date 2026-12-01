@@ -17,7 +17,7 @@ export interface Attachment {
   name: string
   url: string
   size: number
-  mimeType: string
+  mimeType?: string
   uploadedAt: string
 }
 

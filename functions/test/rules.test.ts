@@ -21,6 +21,7 @@ beforeAll(async () => {
   });
   await environment.withSecurityRulesDisabled(async context => {
     await context.firestore().doc('boards/x').set({ title: 'x', organizationId, members: [accounts.employee.id] });
+    await context.firestore().doc('boards/not-mine').set({ title: 'not mine', organizationId, members: [] });
   });
 });
 
@@ -35,8 +36,9 @@ describe('firestore rules', () => {
     level: 'staff'
   }).firestore();
 
-  it('deny a direct read of a board to a signed-in employee, even a member', async () => {
-    await assertFails(employee().doc('boards/x').get());
+  // Members may read their boards since Phase 5A (see board-rules.test.ts); other boards stay closed.
+  it('deny a direct read of a board the signed-in employee is not a member of', async () => {
+    await assertFails(employee().doc('boards/not-mine').get());
   });
 
   it('deny a direct write', async () => {

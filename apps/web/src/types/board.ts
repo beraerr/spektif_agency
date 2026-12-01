@@ -12,7 +12,8 @@ export interface Board {
   createdAt: string
   updatedAt: string
   lists: List[]
-  members: BoardMember[]
+  /** User ids of the staff members of the board (administrators are not necessarily listed). */
+  members: string[]
   _count?: {
     lists: number
   }
@@ -50,7 +51,7 @@ export interface Card {
   position: number
   archived: boolean
   archivedAt?: string | null
-  createdBy: string
+  createdBy?: string
   memberIds: string[] // User document IDs (employees and clients)
   attachments: Attachment[]
   checklist?: ChecklistItem[]
