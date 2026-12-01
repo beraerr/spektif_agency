@@ -293,7 +293,8 @@
       "removed": "Usunięto",
       "payroll": "Lista płac",
       "payrollSource": "Wynagrodzenia",
-      "employees": "{count, plural, one {# pracownik} few {# pracowników} many {# pracowników} other {# pracownika}}"
+      "employees": "{count, plural, one {# pracownik} few {# pracowników} many {# pracowników} other {# pracownika}}",
+      "paidNeedsAmount": "Najpierw wpisz kwotę"
     },
     "filters": {
       "search": "Szukaj po tytule",
@@ -331,7 +332,8 @@
       "loadFailed": "Nie udało się wczytać wpisu księgowego",
       "noEntry": "Brak wpisu księgowego dla tej karty",
       "saved": "Księgowość zapisana",
-      "saveFailed": "Nie udało się zapisać księgowości"
+      "saveFailed": "Nie udało się zapisać księgowości",
+      "paidNeedsAmount": "Opłacony wpis musi mieć kwotę."
     },
     "salary": {
       "label": "Miesięczne wynagrodzenie",
@@ -709,6 +711,7 @@
     "INTERNAL_ERROR": "Wystąpił problem po naszej stronie. Spróbuj ponownie później.",
     "NETWORK_ERROR": "Nie można połączyć się z serwerem. Sprawdź połączenie i spróbuj ponownie.",
     "NOT_SIGNED_IN": "Nie jesteś zalogowany.",
-    "UNKNOWN_ERROR": "Coś poszło nie tak. Spróbuj ponownie."
+    "UNKNOWN_ERROR": "Coś poszło nie tak. Spróbuj ponownie.",
+    "ACCOUNTING_AMOUNT_REQUIRED": "Wpisu bez kwoty nie można oznaczyć jako opłaconego."
   }
 }

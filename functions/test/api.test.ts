@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEMO_BOARDS } from '../src/seed/demo-data';
 import { accounts, call, organizationId, signIn } from './helpers';
 
@@ -161,6 +161,136 @@ describe('admin', () => {
   it('sees every board of the organization', async () => {
     const result = await api('admin', 'getBoards');
     expect((result.body as unknown[]).length).toBe(DEMO_BOARDS.length);
+  });
+});
+
+describe('accounting', () => {
+  interface EntryBody { id: string; status: string; amount: number | null; source: string; removed: boolean }
+  const entriesToDelete: string[] = [];
+  const cardsToDelete: { cardId: string; boardId: string }[] = [];
+
+  const entryRequest = (role: Role, endpoint: string, id: string, fields: Record<string, unknown> = {}) =>
+    api(role, endpoint, { body: { organizationId, id, ...fields } });
+
+  async function createManualEntry(role: Role, fields: Record<string, unknown> = {}) {
+    const result = await api(role, 'createAccountingEntry', {
+      body: {
+        organizationId,
+        title: `Test income ${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        type: 'income',
+        amount: 120.5,
+        currency: 'EUR',
+        date: new Date().toISOString(),
+        status: 'pending',
+        ...fields
+      }
+    });
+    expect(result.status, result.text).toBe(201);
+    const entry = result.body as EntryBody;
+    entriesToDelete.push(entry.id);
+    return entry;
+  }
+
+  /** A card with the accounting scope; its entry has the id of the card and no amount yet. */
+  async function createCardEntry() {
+    const board = DEMO_BOARDS[0];
+    const created = await api('admin', 'createCard', {
+      body: { boardId: board.id, listId: board.lists[0].id, title: `Accounting test card ${Date.now()}` }
+    });
+    expect(created.status, created.text).toBe(200);
+    const cardId = (created.body as { id: string }).id;
+    cardsToDelete.push({ cardId, boardId: board.id });
+    const scoped = await api('admin', 'updateCard', { body: { id: cardId, boardId: board.id, scopes: ['accounting'] } });
+    expect(scoped.status, scoped.text).toBe(200);
+    return { cardId, boardId: board.id };
+  }
+
+  async function findEntry(id: string) {
+    const result = await api('admin', 'getAccountingEntries', { query: { organizationId } });
+    expect(result.status, result.text).toBe(200);
+    return (result.body as { entries: EntryBody[] }).entries.find(entry => entry.id === id);
+  }
+
+  afterAll(async () => {
+    for (const id of entriesToDelete) await entryRequest('admin', 'deleteAccountingEntry', id);
+    for (const { cardId, boardId } of cardsToDelete) await api('admin', 'deleteCard', { body: { cardId, boardId } });
+  });
+
+  it('lets the admin create, update and pay a manual entry', async () => {
+    const entry = await createManualEntry('admin');
+    const updated = await entryRequest('admin', 'updateAccountingEntry', entry.id, { amount: 300 });
+    expect(updated.status, updated.text).toBe(200);
+    const paid = await entryRequest('admin', 'updateAccountingEntry', entry.id, { status: 'paid' });
+    expect(paid.status, paid.text).toBe(200);
+    expect(await findEntry(entry.id)).toMatchObject({ status: 'paid', amount: 300 });
+  });
+
+  it('lets the accountant mark an entry as paid', async () => {
+    const entry = await createManualEntry('admin');
+    const paid = await entryRequest('accountant', 'updateAccountingEntry', entry.id, { status: 'paid' });
+    expect(paid.status, paid.text).toBe(200);
+    expect(await findEntry(entry.id)).toMatchObject({ status: 'paid' });
+  });
+
+  it('does not create a paid entry without an amount', async () => {
+    const result = await api('admin', 'createAccountingEntry', {
+      body: { organizationId, title: 'No amount', type: 'income', amount: null, currency: 'EUR', date: new Date().toISOString(), status: 'paid' }
+    });
+    expect(result.status).toBe(400);
+  });
+
+  it('rejects "paid" on an entry without an amount', async () => {
+    const { cardId } = await createCardEntry();
+    expect(await findEntry(cardId)).toMatchObject({ amount: null, status: 'pending', source: 'card' });
+    const result = await entryRequest('admin', 'updateAccountingEntry', cardId, { status: 'paid' });
+    expect(result.status, result.text).toBe(400);
+    expect((result.body as { error: { code: string } }).error.code).toBe('ACCOUNTING_AMOUNT_REQUIRED');
+    expect(await findEntry(cardId)).toMatchObject({ status: 'pending' });
+  });
+
+  it('rejects clearing the amount of a paid entry', async () => {
+    const { cardId } = await createCardEntry();
+    const withAmount = await entryRequest('admin', 'updateAccountingEntry', cardId, { amount: 50, status: 'paid' });
+    expect(withAmount.status, withAmount.text).toBe(200);
+    const cleared = await entryRequest('admin', 'updateAccountingEntry', cardId, { amount: null });
+    expect(cleared.status, cleared.text).toBe(400);
+    expect((cleared.body as { error: { code: string } }).error.code).toBe('ACCOUNTING_AMOUNT_REQUIRED');
+    expect(await findEntry(cardId)).toMatchObject({ status: 'paid', amount: 50 });
+  });
+
+  it('allows clearing the amount together with going back to pending', async () => {
+    const { cardId } = await createCardEntry();
+    await entryRequest('admin', 'updateAccountingEntry', cardId, { amount: 50, status: 'paid' });
+    const result = await entryRequest('admin', 'updateAccountingEntry', cardId, { amount: null, status: 'pending' });
+    expect(result.status, result.text).toBe(200);
+    expect(await findEntry(cardId)).toMatchObject({ status: 'pending', amount: null });
+  });
+
+  it('does not delete a card entry', async () => {
+    const { cardId } = await createCardEntry();
+    const result = await entryRequest('admin', 'deleteAccountingEntry', cardId);
+    expect(result.status, result.text).toBe(400);
+    expect((result.body as { error: { code: string } }).error.code).toBe('ACCOUNTING_CARD_ENTRY_NOT_DELETABLE');
+  });
+
+  it('does not change a removed entry', async () => {
+    const { cardId, boardId } = await createCardEntry();
+    const archived = await api('admin', 'archiveCard', { body: { cardId, boardId } });
+    expect(archived.status, archived.text).toBe(200);
+    expect(await findEntry(cardId)).toMatchObject({ removed: true });
+    const result = await entryRequest('admin', 'updateAccountingEntry', cardId, { amount: 10 });
+    expect(result.status, result.text).toBe(409);
+    expect((result.body as { error: { code: string } }).error.code).toBe('ACCOUNTING_ENTRY_REMOVED');
+  });
+
+  it('keeps accounting away from employees', async () => {
+    const read = await api('employee', 'getAccountingEntries', { query: { organizationId } });
+    expect(read.status).toBe(403);
+    expect((read.body as { error: { code: string } }).error.code).toBe('ACCOUNTING_FORBIDDEN');
+    const entry = await createManualEntry('admin');
+    const write = await entryRequest('employee', 'updateAccountingEntry', entry.id, { status: 'paid' });
+    expect(write.status).toBe(403);
+    expect((write.body as { error: { code: string } }).error.code).toBe('ACCOUNTING_FORBIDDEN');
   });
 });
 

@@ -55,7 +55,7 @@ type ErrorCode =
   | 'USER_NOT_IN_ORGANIZATION' | 'CLIENT_NOT_IN_ORGANIZATION' | 'BOARD_MEMBERS_STAFF_ONLY'
   | 'EMAIL_ALREADY_EXISTS' | 'EMAIL_OR_PASSWORD_INVALID' | 'PASSWORD_TOO_SHORT'
   | 'OWN_ADMIN_ROLE_REMOVAL' | 'OWN_ACCOUNT_DELETION'
-  | 'ACCOUNTING_ENTRY_REMOVED' | 'ACCOUNTING_CARD_ENTRY_NOT_DELETABLE'
+  | 'ACCOUNTING_AMOUNT_REQUIRED' | 'ACCOUNTING_ENTRY_REMOVED' | 'ACCOUNTING_CARD_ENTRY_NOT_DELETABLE'
   | 'DIRECT_MESSAGE_SELF' | 'DIRECT_MESSAGE_STAFF_ONLY' | 'CLIENT_CHANNEL_STAFF_ONLY'
   | 'SEED_EMULATOR_ONLY'
   | 'VALIDATION_REQUIRED_FIELD' | 'VALIDATION_INVALID_FIELD' | 'VALIDATION_UNSUPPORTED_FIELDS'
@@ -2675,6 +2675,21 @@ function parseEntryChanges(
   return changes;
 }
 
+/**
+ * An entry can only be paid when it has an amount. The check looks at the entry as it will be stored
+ * (stored document plus changes), so it also catches "clear the amount of a paid entry".
+ */
+function assertPaidEntryHasAmount(stored: FirebaseFirestore.DocumentData | null, changes: Record<string, unknown>): void {
+  const status = changes.status !== undefined ? changes.status : stored?.status;
+  let amount: unknown = stored?.amount;
+  if (changes.amount !== undefined) {
+    amount = changes.amount instanceof FieldValue ? null : changes.amount;
+  }
+  if (status === 'paid' && typeof amount !== 'number') {
+    throw new HttpError(400, 'ACCOUNTING_AMOUNT_REQUIRED', 'An entry without an amount cannot be marked as paid');
+  }
+}
+
 /** Body of an entry request without the fields that identify the call. */
 function entryFieldsOf(body: Record<string, unknown>): Record<string, unknown> {
   const { organizationId: _organizationId, id: _id, ...fields } = body;
@@ -2756,6 +2771,7 @@ export const createAccountingEntry = accountingEndpoint('Create accounting entry
   assertAccountingOrganization(actor, organizationId);
 
   const changes = parseEntryChanges(entryFieldsOf(req.body), 'manual', 'create');
+  assertPaidEntryHasAmount(null, changes);
   const ref = accountingEntries(organizationId).doc();
   await ref.set({
     ...changes,
@@ -2776,6 +2792,7 @@ export const updateAccountingEntry = accountingEndpoint('Update accounting entry
   }
   const source = entry.data.source === 'card' ? 'card' : 'manual';
   const changes = parseEntryChanges(entryFieldsOf(req.body), source, 'update');
+  assertPaidEntryHasAmount(entry.data, changes);
   await entry.ref.update({ ...changes, updatedAt: FieldValue.serverTimestamp() });
   res.json(serializeAccountingEntry(entry.ref.id, (await entry.ref.get()).data() as FirebaseFirestore.DocumentData));
 });

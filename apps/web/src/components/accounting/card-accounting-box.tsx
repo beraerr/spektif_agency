@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { apiClient } from '@/lib/api'
+import { useErrorMessage } from '@/hooks/use-error-message'
 import { fromDateInputValue, parseAmountInput, toDateInputValue } from '@/lib/accounting'
 import { ACCOUNTING_STATUSES, ACCOUNTING_TYPES, type AccountingEntry, type AccountingStatus, type AccountingType } from '@/types/api'
 import { CURRENCIES, type Currency } from '@/types/board'
@@ -98,6 +99,7 @@ function CardEntryForm({ entry, showDate, readOnly, onSaved }: CardEntryFormProp
   const { data: session } = useSession()
   const t = useTranslations('accounting')
   const format = useFormat()
+  const errorMessage = useErrorMessage()
   const [type, setType] = useState<AccountingType>(entry.type)
   const [amount, setAmount] = useState(entry.amount === null ? '' : String(entry.amount))
   const [currency, setCurrency] = useState<Currency>(entry.currency)
@@ -106,9 +108,12 @@ function CardEntryForm({ entry, showDate, readOnly, onSaved }: CardEntryFormProp
   const [isSaving, setIsSaving] = useState(false)
   const organizationId = session?.user?.organizationId
 
+  const trimmedAmount = amount.trim()
+  const paidWithoutAmount = status === 'paid' && trimmedAmount === ''
+
   const save = async () => {
-    if (!organizationId) return
-    const trimmed = amount.trim()
+    if (!organizationId || paidWithoutAmount) return
+    const trimmed = trimmedAmount
     const parsedAmount = trimmed === '' ? null : parseAmountInput(trimmed)
     if (trimmed !== '' && parsedAmount === null) {
       toast.error(t('amountInvalid'))
@@ -127,7 +132,7 @@ function CardEntryForm({ entry, showDate, readOnly, onSaved }: CardEntryFormProp
       toast.success(t('cardBox.saved'))
     } catch (error) {
       console.error(`Failed to save accounting entry ${entry.id}:`, error)
-      toast.error(t('cardBox.saveFailed'))
+      toast.error(errorMessage(error))
     } finally {
       setIsSaving(false)
     }
@@ -159,6 +164,7 @@ function CardEntryForm({ entry, showDate, readOnly, onSaved }: CardEntryFormProp
             inputMode="decimal"
             value={amount}
             disabled={readOnly}
+            aria-invalid={paidWithoutAmount}
             onChange={event => setAmount(event.target.value)}
           />
         </div>
@@ -190,12 +196,22 @@ function CardEntryForm({ entry, showDate, readOnly, onSaved }: CardEntryFormProp
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
             {ACCOUNTING_STATUSES.map(option => (
-              <SelectItem key={option} value={option}>{t(option)}</SelectItem>
+              <SelectItem
+                key={option}
+                value={option}
+                disabled={option === 'paid' && trimmedAmount === '' && status !== 'paid'}
+                title={option === 'paid' && trimmedAmount === '' ? t('tables.paidNeedsAmount') : undefined}
+              >
+                {t(option)}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
+        {paidWithoutAmount && (
+          <p role="alert" className="text-xs text-destructive">{t('cardBox.paidNeedsAmount')}</p>
+        )}
       </div>
-      <Button size="sm" className="w-full" disabled={readOnly || isSaving || date === ''} onClick={save}>
+      <Button size="sm" className="w-full" disabled={readOnly || isSaving || date === '' || paidWithoutAmount} onClick={save}>
         {isSaving && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
         {t('save')}
       </Button>

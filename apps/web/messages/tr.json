@@ -293,7 +293,8 @@
       "removed": "Kaldırıldı",
       "payroll": "Maaş bordrosu",
       "payrollSource": "Maaşlar",
-      "employees": "{count, plural, one {# çalışan} other {# çalışan}}"
+      "employees": "{count, plural, one {# çalışan} other {# çalışan}}",
+      "paidNeedsAmount": "Önce bir tutar girin"
     },
     "filters": {
       "search": "Başlığa göre ara",
@@ -331,7 +332,8 @@
       "loadFailed": "Muhasebe kaydı yüklenemedi",
       "noEntry": "Bu kart için muhasebe kaydı bulunamadı",
       "saved": "Muhasebe kaydedildi",
-      "saveFailed": "Muhasebe kaydedilemedi"
+      "saveFailed": "Muhasebe kaydedilemedi",
+      "paidNeedsAmount": "Ödendi olarak işaretlenen kaydın bir tutarı olmalıdır."
     },
     "salary": {
       "label": "Aylık maaş",
@@ -709,6 +711,7 @@
     "INTERNAL_ERROR": "Bizim tarafımızda bir sorun oluştu. Lütfen daha sonra tekrar deneyin.",
     "NETWORK_ERROR": "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
     "NOT_SIGNED_IN": "Giriş yapmadınız.",
-    "UNKNOWN_ERROR": "Bir şeyler ters gitti. Lütfen tekrar deneyin."
+    "UNKNOWN_ERROR": "Bir şeyler ters gitti. Lütfen tekrar deneyin.",
+    "ACCOUNTING_AMOUNT_REQUIRED": "Tutarı olmayan bir kayıt ödendi olarak işaretlenemez."
   }
 }

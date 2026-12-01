@@ -13,7 +13,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { apiClient } from '@/lib/api'
+import { apiClient, ApiError } from '@/lib/api'
+import { useErrorMessage } from '@/hooks/use-error-message'
 import { boardPath } from '@/lib/routes'
 import {
   currentPeriod,
@@ -45,6 +46,7 @@ const monthInputValue = (period: Period): string =>
 export function AccountingSection({ organizationId }: AccountingSectionProps) {
   const t = useTranslations('accounting')
   const format = useFormat()
+  const errorMessage = useErrorMessage()
   const now = useMemo(() => new Date(), [])
 
   const [entries, setEntries] = useState<AccountingEntry[]>([])
@@ -79,8 +81,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
       setEmployees(payrollResponse.employees)
     } catch (error) {
       console.error(`Failed to load the accounting data of organization ${organizationId}:`, error)
-      const status = (error as { response?: { status?: number } }).response?.status
-      setLoadError(status === 403 ? 'forbidden' : 'failed')
+      setLoadError(error instanceof ApiError && error.status === 403 ? 'forbidden' : 'failed')
     } finally {
       setIsLoading(false)
     }
@@ -147,7 +148,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
     } catch (error) {
       console.error(`Failed to change the status of accounting entry ${entry.id}:`, error)
       replaceEntry(previous)
-      toast.error(t('messages.statusFailed'))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -253,12 +254,15 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
       </td>
       <td className="py-2 pr-4 text-right whitespace-nowrap">{renderAmount(entry)}</td>
       <td className="py-2 pr-4 text-center">
-        <Checkbox
-          aria-label={t('paid')}
-          checked={entry.status === 'paid'}
-          disabled={entry.removed}
-          onCheckedChange={checked => togglePaid(entry, checked === true)}
-        />
+        {/* A disabled control gets no hover events, so the hint sits on a wrapper. */}
+        <span className="inline-flex" title={entry.amount === null && !entry.removed ? t('tables.paidNeedsAmount') : undefined}>
+          <Checkbox
+            aria-label={t('paid')}
+            checked={entry.status === 'paid'}
+            disabled={entry.removed || entry.amount === null}
+            onCheckedChange={checked => togglePaid(entry, checked === true)}
+          />
+        </span>
       </td>
       <td className="py-2 text-right whitespace-nowrap">
         {entry.source === 'manual' && (
@@ -394,7 +398,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
                 <CardTitle className="text-sm font-medium">{kpi.label}</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{format.currency((kpi.totals[baseCurrency] ?? 0) / 100, baseCurrency)}</div>
+                <div className="text-2xl font-bold whitespace-nowrap tabular-nums lg:text-xl xl:text-2xl">{format.currency((kpi.totals[baseCurrency] ?? 0) / 100, baseCurrency)}</div>
                 {others.map(currency => {
                   const cents = kpi.totals[currency] ?? 0
                   return (

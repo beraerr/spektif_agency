@@ -293,7 +293,8 @@
       "removed": "Removed",
       "payroll": "Payroll",
       "payrollSource": "Salaries",
-      "employees": "{count, plural, one {# employee} other {# employees}}"
+      "employees": "{count, plural, one {# employee} other {# employees}}",
+      "paidNeedsAmount": "Enter an amount first"
     },
     "filters": {
       "search": "Search by title",
@@ -331,7 +332,8 @@
       "loadFailed": "Could not load the accounting entry",
       "noEntry": "No accounting entry found for this card",
       "saved": "Accounting saved",
-      "saveFailed": "Could not save accounting"
+      "saveFailed": "Could not save accounting",
+      "paidNeedsAmount": "A paid entry needs an amount."
     },
     "salary": {
       "label": "Monthly salary",
@@ -709,6 +711,7 @@
     "INTERNAL_ERROR": "Something went wrong on our side. Please try again later.",
     "NETWORK_ERROR": "Could not reach the server. Check your connection and try again.",
     "NOT_SIGNED_IN": "You are not signed in.",
-    "UNKNOWN_ERROR": "Something went wrong. Please try again."
+    "UNKNOWN_ERROR": "Something went wrong. Please try again.",
+    "ACCOUNTING_AMOUNT_REQUIRED": "An entry without an amount cannot be marked as paid."
   }
 }
