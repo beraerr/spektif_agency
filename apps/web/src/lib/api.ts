@@ -42,6 +42,22 @@ interface CreatedUser {
   tempPassword: string
 }
 
+/** What every staff member gets from getEmployees (administrators and accountants get more). */
+export interface StaffSummary {
+  id: string
+  name: string
+  surname?: string
+  role: string
+}
+
+/** What every staff member gets from getClients. */
+export interface ClientSummary {
+  id: string
+  name: string
+  company?: string
+  email?: string
+}
+
 class ApiClient {
   private async getAuthHeaders() {
     // The Firebase SDK keeps the ID token fresh; the backend verifies it on every call.
@@ -118,12 +134,12 @@ class ApiClient {
 
   async getEmployees() {
     // The backend adds salaries to the response only for ADMIN and ACCOUNTANT.
-    return this.request('/getEmployees')
+    return this.request<StaffSummary[]>('/getEmployees')
   }
 
   // Clients
   async getClients() {
-    return this.request('/getClients')
+    return this.request<ClientSummary[]>('/getClients')
   }
 
   // Chat
@@ -418,7 +434,8 @@ class ApiClient {
     })
   }
 
-  async updateBoardBackground(boardId: string, backgroundUrl: string) {
+  /** `null` removes the background. */
+  async updateBoardBackground(boardId: string, backgroundUrl: string | null) {
     const result = await this.request('/updateBoardBackground', {
       method: 'POST',
       body: JSON.stringify({ boardId, backgroundUrl }),

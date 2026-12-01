@@ -142,7 +142,9 @@
     "loading": "Loading boards...",
     "noAccess": "You do not have access to the boards",
     "unavailable": "Unavailable",
-    "retry": "Try again"
+    "retry": "Try again",
+    "unknownMember": "Unknown user",
+    "membersLoadFailed": "Could not load the board members"
   },
   "board": {
     "addCard": "Add card",

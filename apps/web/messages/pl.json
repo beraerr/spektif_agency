@@ -142,7 +142,9 @@
     "loading": "Ładowanie tablic...",
     "noAccess": "Nie masz dostępu do tablic",
     "unavailable": "Niedostępna",
-    "retry": "Spróbuj ponownie"
+    "retry": "Spróbuj ponownie",
+    "unknownMember": "Nieznany użytkownik",
+    "membersLoadFailed": "Nie udało się wczytać członków tablicy"
   },
   "board": {
     "addCard": "Dodaj kartę",

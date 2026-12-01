@@ -746,13 +746,17 @@ export const createBoard = endpoint('Create board', async (req, res, actor) => {
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp()
   };
-  const docRef = await db.collection('boards').add(boardData);
-  await syncBoardChannel(actor.organizationId, docRef.id);
-  await recordActivity(actor, 'project_created', {
+  // The board and its activity are written together or not at all.
+  const docRef = db.collection('boards').doc();
+  const batch = db.batch();
+  batch.set(docRef, boardData);
+  addActivityToBatch(batch, actor, 'project_created', {
     userName: actor.name,
     projectName: boardData.title,
     boardId: docRef.id
   });
+  await batch.commit();
+  await syncBoardChannel(actor.organizationId, docRef.id);
   res.json({ id: docRef.id, ...boardData });
 });
 
@@ -1405,18 +1409,22 @@ export const createEmployee = endpoint('Create employee', async (req, res, actor
   const tempPassword = generateTempPassword();
   const uid = await provisionUser(
     { email: employee.email, displayName: `${employee.name} ${employee.surname}`, password: tempPassword },
-    uidToUse => db.collection('users').doc(uidToUse).set({ ...employee, createdAt: new Date(), updatedAt: new Date() })
-      .then(() => undefined)
+    async uidToUse => {
+      // The user document and its activity are written together or not at all.
+      const batch = db.batch();
+      batch.set(db.collection('users').doc(uidToUse), { ...employee, createdAt: new Date(), updatedAt: new Date() });
+      addActivityToBatch(batch, actor, 'employee_added', {
+        userName: `${employee.name} ${employee.surname}`,
+        position: employee.position,
+        role: employee.role
+      });
+      await batch.commit();
+    }
   );
   if (normalizeRole(employee.role) === 'accountant') {
     await addAccountantToOrganizationBoards(uid, actor.organizationId);
   }
   await syncStaffChannels(actor.organizationId);
-  await recordActivity(actor, 'employee_added', {
-    userName: `${employee.name} ${employee.surname}`,
-    position: employee.position,
-    role: employee.role
-  });
 
   // The temporary password is returned this once; it is not stored anywhere else.
   res.json({ id: uid, tempPassword, ...toUserResponse(employee, true) });
@@ -1555,12 +1563,15 @@ export const createClient = endpoint('Create client', async (req, res, actor) =>
     { email: clientData.email, displayName: clientName, password: tempPassword },
     async uidToUse => {
       // Clients live in both collections: `clients` for management, `users` for login.
-      await db.collection('clients').doc(uidToUse).set({ id: uidToUse, ...clientData });
-      await db.collection('users').doc(uidToUse).set({ id: uidToUse, ...clientData });
+      // Both documents and the activity are written together or not at all.
+      const batch = db.batch();
+      batch.set(db.collection('clients').doc(uidToUse), { id: uidToUse, ...clientData });
+      batch.set(db.collection('users').doc(uidToUse), { id: uidToUse, ...clientData });
+      addActivityToBatch(batch, actor, 'client_added', { userName: clientName, company: clientData.company });
+      await batch.commit();
     }
   );
   await syncClientChannel(actor.organizationId, { id: uid, name: clientName });
-  await recordActivity(actor, 'client_added', { userName: clientName, company: clientData.company });
   res.status(201).json({ id: uid, tempPassword, ...clientData });
 });
 
@@ -1630,24 +1641,18 @@ export const deleteClient = endpoint('Delete client', async (req, res, actor) =>
 type ActivityType = 'project_created' | 'employee_added' | 'client_added' | 'card_moved' | 'payment_received' | 'payment_overdue';
 
 /**
- * Writes one entry of the organization's activity feed (Admin SDK; the browser only reads the feed).
- * Call it after the change it describes has been written. A failure is not hidden: it is logged
- * with the activity type and rethrown, so the request answers with an error.
+ * Adds one entry of the organization's activity feed (Admin SDK; the browser only reads the feed) to
+ * `batch`, so it is committed atomically with the change it describes.
  */
-async function recordActivity(actor: Actor, type: ActivityType, metadata: Record<string, string>): Promise<void> {
-  try {
-    await db.collection('organizations').doc(actor.organizationId).collection('activities').add({
-      type,
-      userName: metadata.userName ?? null,
-      projectName: metadata.projectName ?? null,
-      metadata,
-      createdBy: actor.id,
-      timestamp: Timestamp.now()
-    });
-  } catch (error) {
-    logger.error(`Could not record the "${type}" activity of organization ${actor.organizationId}`, error);
-    throw error;
-  }
+function addActivityToBatch(batch: FirebaseFirestore.WriteBatch, actor: Actor, type: ActivityType, metadata: Record<string, string>): void {
+  batch.create(db.collection('organizations').doc(actor.organizationId).collection('activities').doc(), {
+    type,
+    userName: metadata.userName ?? null,
+    projectName: metadata.projectName ?? null,
+    metadata,
+    createdBy: actor.id,
+    timestamp: Timestamp.now()
+  });
 }
 
 const DEFAULT_ACTIVITY_LIMIT = 10;
@@ -2220,6 +2225,10 @@ export const moveCard = onRequest(
           return sendError(res, 400, 'VALIDATION_REQUIRED_FIELD', 'Card ID, List ID, and position are required');
         }
 
+        if (typeof position !== 'number' || !Number.isFinite(position)) {
+          return sendError(res, 400, 'VALIDATION_INVALID_FIELD', 'position must be a finite number');
+        }
+
         const actor = await authenticate(req);
         const located = await requireCard(actor, cardId, requestedBoardId);
         assertCanEditCard(actor, located.data);
@@ -2270,11 +2279,18 @@ export const reorderLists = endpoint('Reorder lists', async (req, res, actor) =>
 
 export const updateBoardBackground = endpoint('Update board background', async (req, res, actor) => {
   const { boardId, backgroundUrl } = req.body;
-  if (typeof backgroundUrl !== 'string' || !backgroundUrl) {
-    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Board ID and background URL are required');
+  if (typeof boardId !== 'string' || !boardId) {
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Board ID is required');
+  }
+  // null removes the background; a non-empty string sets it.
+  if (backgroundUrl !== null && (typeof backgroundUrl !== 'string' || !backgroundUrl)) {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'backgroundUrl must be a non-empty string, or null to remove it');
   }
   const board = await requireBoard(actor, boardId);
-  await board.ref.update({ backgroundUrl, updatedAt: FieldValue.serverTimestamp() });
+  await board.ref.update({
+    backgroundUrl: backgroundUrl === null ? FieldValue.delete() : backgroundUrl,
+    updatedAt: FieldValue.serverTimestamp()
+  });
   res.json({ success: true });
 });
 

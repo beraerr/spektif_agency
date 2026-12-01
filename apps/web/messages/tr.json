@@ -142,7 +142,9 @@
     "loading": "Board'lar yükleniyor...",
     "noAccess": "Panolara erişim izniniz yok",
     "unavailable": "Kullanılamıyor",
-    "retry": "Tekrar dene"
+    "retry": "Tekrar dene",
+    "unknownMember": "Bilinmeyen kullanıcı",
+    "membersLoadFailed": "Pano üyeleri yüklenemedi"
   },
   "board": {
     "addCard": "Kart ekle",

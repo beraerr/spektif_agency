@@ -28,6 +28,8 @@ import { LiveBoardsProvider, useLiveBoards } from '@/contexts/live-boards-contex
 import { useFormat } from '@/hooks/use-format'
 import { useErrorMessage } from '@/hooks/use-error-message'
 import { boardPath, loginPath } from '@/lib/routes'
+import { initialsOf } from '@/lib/people'
+import { BoardMemberAvatars } from '@/components/board/board-member-avatars'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 import { ChatUnreadBadge } from '@/components/chat/chat-unread-badge'
 
@@ -417,6 +419,13 @@ function HomeView({ session }: { session: Session }) {
   )
 }
 
+/** A person who can be put on a board: an employee or a client. */
+interface AvailableMember {
+  id: string
+  name: string
+  type: 'employee' | 'client'
+}
+
 function TemplatesView({ session }: { session: Session }) {
   const t = useTranslations()
   const router = useRouter()
@@ -426,8 +435,13 @@ function TemplatesView({ session }: { session: Session }) {
   const [showBoardSettings, setShowBoardSettings] = useState<string | null>(null)
   const [boardBackgrounds, setBoardBackgrounds] = useState<{[key: string]: string}>({})
   const [isCreating, setIsCreating] = useState(false)
-  const [availableMembers, setAvailableMembers] = useState<any[]>([]) // Employees + Clients
+  const [availableMembers, setAvailableMembers] = useState<AvailableMember[]>([]) // Employees + Clients
   const [loadingMembers, setLoadingMembers] = useState(false)
+  const [membersLoaded, setMembersLoaded] = useState(false)
+  const people = useMemo(
+    () => new Map(availableMembers.map((member): [string, { name: string }] => [member.id, { name: member.name }])),
+    [availableMembers]
+  )
 
   // Load saved backgrounds from localStorage
   useEffect(() => {
@@ -444,29 +458,26 @@ function TemplatesView({ session }: { session: Session }) {
         setLoadingMembers(true)
         if (!organizationId) return
         const [employees, clients] = await Promise.all([
-          apiClient.getEmployees() as Promise<any[]>,
-          apiClient.getClients() as Promise<any[]>
+          apiClient.getEmployees(),
+          apiClient.getClients()
         ])
         
         // Combine employees and clients
-        const allMembers = [
-          ...(employees || []).map(emp => ({
+        const allMembers: AvailableMember[] = [
+          ...employees.map((emp): AvailableMember => ({
             id: emp.id,
             name: `${emp.name} ${emp.surname || ''}`.trim(),
-            email: emp.email,
-            type: 'employee',
-            role: emp.role
+            type: 'employee'
           })),
-          ...(clients || []).map(client => ({
+          ...clients.map((client): AvailableMember => ({
             id: client.id,
-            name: client.name || client.company,
-            email: client.email,
-            type: 'client',
-            role: 'client'
+            name: client.name || client.company || '',
+            type: 'client'
           }))
         ]
         
         setAvailableMembers(allMembers)
+        setMembersLoaded(true)
       } catch (error) {
         console.error('Error loading members:', error)
       } finally {
@@ -478,13 +489,17 @@ function TemplatesView({ session }: { session: Session }) {
   }, [])
 
   // Save backgrounds to localStorage, board context, and database
-  const saveBoardBackground = async (boardId: string, backgroundUrl: string) => {
-    const newBackgrounds = { ...boardBackgrounds, [boardId]: backgroundUrl }
+  // `null` removes the background.
+  const saveBoardBackground = async (boardId: string, backgroundUrl: string | null) => {
+    const newBackgrounds = { ...boardBackgrounds }
+    if (backgroundUrl === null) delete newBackgrounds[boardId]
+    else newBackgrounds[boardId] = backgroundUrl
     setBoardBackgrounds(newBackgrounds)
     localStorage.setItem('boardBackgrounds', JSON.stringify(newBackgrounds))
     
     // Also save to global context for use in board pages
-    localStorage.setItem(`boardBackground_${boardId}`, backgroundUrl)
+    if (backgroundUrl === null) localStorage.removeItem(`boardBackground_${boardId}`)
+    else localStorage.setItem(`boardBackground_${boardId}`, backgroundUrl)
     
     // Save to database so all users see the same background
     try {
@@ -757,19 +772,7 @@ function TemplatesView({ session }: { session: Session }) {
                   
                   {/* Team Members */}
                   <div className="flex items-center justify-between">
-                    <div className="flex -space-x-2">
-                      {board.members.slice(0, 4).map(memberId => (
-                        <div
-                          key={memberId}
-                          className="w-8 h-8 rounded-full border-2 border-gray-300 bg-blue-500 flex items-center justify-center text-white font-medium text-xs shadow-sm"
-                        />
-                      ))}
-                      {board.members.length > 4 && (
-                        <div className="w-8 h-8 rounded-full border-2 border-white bg-white/30 backdrop-blur-sm flex items-center justify-center text-white font-medium text-xs">
-                          +{board.members.length - 4}
-                        </div>
-                      )}
-                    </div>
+                    <BoardMemberAvatars memberIds={board.members} people={people} loaded={membersLoaded} />
                     
                     {/* Quick action indicators */}
                     <div className="flex space-x-1">
@@ -853,7 +856,7 @@ function TemplatesView({ session }: { session: Session }) {
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          saveBoardBackground(board.id, '')
+                          saveBoardBackground(board.id, null)
                           setShowBoardSettings(null)
                         }}
                         className="w-full"
@@ -868,14 +871,32 @@ function TemplatesView({ session }: { session: Session }) {
                       <div className="space-y-2 max-h-40 overflow-y-auto">
                         {board.members.map(memberId => {
                           const member = availableMembers.find(m => m.id === memberId)
-                          if (!member) return null
+                          if (!member) {
+                            // Not in the employee/client lists (for example a deleted user): it can still be removed.
+                            return (
+                              <div key={memberId} className="flex items-center justify-between p-2 bg-gray-50 rounded">
+                                <div className="flex items-center space-x-2">
+                                  <div className="w-6 h-6 rounded-full flex items-center justify-center text-xs bg-gray-200 text-gray-500">?</div>
+                                  <p className="text-xs font-medium text-gray-500">{t('boards.unknownMember')}</p>
+                                </div>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => handleRemoveBoardMember(board.id, memberId)}
+                                  className="h-6 w-6 p-0 text-red-500 hover:text-red-700"
+                                >
+                                  <X className="w-3 h-3" />
+                                </Button>
+                              </div>
+                            )
+                          }
                           return (
                             <div key={memberId} className="flex items-center justify-between p-2 bg-gray-50 rounded">
                               <div className="flex items-center space-x-2">
                                 <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
                                   member.type === 'employee' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'
                                 }`}>
-                                  {member.name.charAt(0)}
+                                  {initialsOf(member.name)}
                                 </div>
                                 <div>
                                   <p className="text-xs font-medium">{member.name}</p>

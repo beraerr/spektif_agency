@@ -227,13 +227,81 @@ describe('activity feed', () => {
     await api('admin', 'deleteClient', { body: { id: (created.body as { id: string }).id } });
   });
 
-  it('records nothing when the request is rejected', async () => {
-    const title = `Rejected board ${Date.now()}`;
+  it('records nothing and creates nothing when validation rejects the request', async () => {
+    const stamp = Date.now();
+    const boardsBefore = ((await api('admin', 'getBoards')).body as unknown[]).length;
+    expect((await api('admin', 'createBoard', { body: { title: '  ' } })).status).toBe(400);
+    expect(((await api('admin', 'getBoards')).body as unknown[]).length).toBe(boardsBefore);
+
+    const email = `invalid.${stamp}@example.test`;
+    const employee = await api('admin', 'createEmployee', { body: { email, name: `Invalid${stamp}` } });
+    expect(employee.status).toBe(400);
+    const client = await api('admin', 'createClient', { body: { name: `Invalid Client ${stamp}` } });
+    expect(client.status).toBe(400);
+
+    expect(await activitiesWhere(activity => (activity.userName ?? '').includes(String(stamp)))).toHaveLength(0);
+    // No Auth user was left behind either: the e-mail address is still free.
+    const created = await api('admin', 'createEmployee', { body: { email, name: 'Valid', surname: 'After', position: 'Tester', role: 'EMPLOYEE' } });
+    expect(created.status, created.text).toBe(200);
+    await api('admin', 'deleteEmployee', { body: { id: (created.body as { id: string }).id } });
+  });
+
+  it('records nothing when the actor may not create the user', async () => {
+    const title = `Rejected ${Date.now()}`;
     const rejected = await api('employee', 'createEmployee', { body: { email: 'x@example.test', name: title, surname: 'X' } });
     expect(rejected.status).toBe(403);
-    const missingTitle = await api('admin', 'createBoard', { body: { title: '  ' } });
-    expect(missingTitle.status).toBe(400);
     expect(await activitiesWhere(activity => activity.userName === `${title} X`)).toHaveLength(0);
+  });
+});
+
+describe('board background', () => {
+  const boardId = DEMO_BOARDS[0].id;
+  const backgroundOf = async () => {
+    const result = await api('admin', 'getBoard', { query: { boardId } });
+    expect(result.status, result.text).toBe(200);
+    return result.body as { backgroundUrl?: string };
+  };
+
+  it('sets a background and removes it with null (the field is gone)', async () => {
+    const set = await api('admin', 'updateBoardBackground', { body: { boardId, backgroundUrl: 'https://example.test/bg.png' } });
+    expect(set.status, set.text).toBe(200);
+    expect((await backgroundOf()).backgroundUrl).toBe('https://example.test/bg.png');
+
+    const removed = await api('admin', 'updateBoardBackground', { body: { boardId, backgroundUrl: null } });
+    expect(removed.status, removed.text).toBe(200);
+    expect(await backgroundOf()).not.toHaveProperty('backgroundUrl');
+  });
+
+  it('rejects anything else with VALIDATION_INVALID_FIELD, and a missing board id', async () => {
+    for (const backgroundUrl of ['', 5, {}, undefined]) {
+      const result = await api('admin', 'updateBoardBackground', { body: { boardId, backgroundUrl } });
+      expect(result.status, JSON.stringify(backgroundUrl)).toBe(400);
+      expect(result.text).toContain('VALIDATION_INVALID_FIELD');
+    }
+    const missing = await api('admin', 'updateBoardBackground', { body: { backgroundUrl: null } });
+    expect(missing.status).toBe(400);
+    expect(missing.text).toContain('VALIDATION_REQUIRED_FIELD');
+  });
+});
+
+describe('moveCard', () => {
+  const list = DEMO_BOARDS[0].lists.find(candidate => candidate.cards.length > 0)!;
+  const card = list.cards[0];
+
+  it('requires a finite numeric position', async () => {
+    for (const position of ['1', null, {}, true]) {
+      const result = await api('admin', 'moveCard', { body: { cardId: card.id, listId: list.id, boardId: DEMO_BOARDS[0].id, position } });
+      expect(result.status, JSON.stringify(position)).toBe(400);
+      expect(result.text).toContain('VALIDATION_INVALID_FIELD');
+    }
+    // JSON cannot carry NaN or Infinity: they arrive as null and are rejected the same way.
+    const infinite = await api('admin', 'moveCard', { body: { cardId: card.id, listId: list.id, position: Infinity } });
+    expect(infinite.status).toBe(400);
+  });
+
+  it('still moves a card to a numeric position', async () => {
+    const result = await api('admin', 'moveCard', { body: { cardId: card.id, listId: list.id, boardId: DEMO_BOARDS[0].id, position: 0.5 } });
+    expect(result.status, result.text).toBe(200);
   });
 });
 

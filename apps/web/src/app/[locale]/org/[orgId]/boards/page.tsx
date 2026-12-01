@@ -10,6 +10,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Folder, Plus, Calendar, MessageSquare } from 'lucide-react'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { BoardMemberAvatars } from '@/components/board/board-member-avatars'
+import { useStaffNames } from '@/hooks/use-staff-names'
 import { LiveBoardsProvider, useLiveBoards } from '@/contexts/live-boards-context'
 
 export default function BoardsPage() {
@@ -26,6 +28,7 @@ function BoardsOverview() {
   const orgId = params.orgId as string
   const t = useTranslations()
   const { boards, status, retry } = useLiveBoards()
+  const { people, loaded } = useStaffNames()
   const [boardBackgrounds, setBoardBackgrounds] = useState<{[key: string]: string}>({})
 
   // Load saved backgrounds from localStorage
@@ -154,19 +157,7 @@ function BoardsOverview() {
                     
                     {/* Team Members */}
                     <div className="flex items-center justify-between">
-                      <div className="flex -space-x-2">
-                        {board.members.slice(0, 4).map(memberId => (
-                          <div
-                            key={memberId}
-                            className="w-8 h-8 rounded-full border-2 border-white bg-white/20 backdrop-blur-sm flex items-center justify-center text-white font-medium text-xs shadow-sm"
-                          />
-                        ))}
-                        {board.members.length > 4 && (
-                          <div className="w-8 h-8 rounded-full border-2 border-white bg-white/30 backdrop-blur-sm flex items-center justify-center text-white font-medium text-xs">
-                            +{board.members.length - 4}
-                          </div>
-                        )}
-                      </div>
+                      <BoardMemberAvatars memberIds={board.members} people={people} loaded={loaded} />
                       
                       {/* Quick action indicators */}
                       <div className="flex space-x-1">
