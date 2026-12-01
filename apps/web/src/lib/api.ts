@@ -15,14 +15,25 @@ import type { Card, Comment, EmployeeLevel, Salary } from '@/types'
 import { config } from './config'
 import { getApiToken, getCurrentUserId, signOutEverywhere } from './auth-client'
 
-/** An answer of the backend that was not a success (status 0 = the request never arrived). */
+/**
+ * An answer of the backend that was not a success (status 0 = the request never arrived).
+ * `code` is the stable error code of the backend (see lib/errors.ts); `message` is English and meant for logs.
+ */
 export class ApiError extends Error {
-  readonly response: { status: number; data: unknown }
+  readonly status: number
+  readonly code: string | null
+  readonly params: Record<string, string | number> | null
 
-  constructor(message: string, status: number, data: unknown) {
+  constructor(message: string, status: number, code: string | null = null, params: Record<string, string | number> | null = null) {
     super(message)
-    this.response = { status, data }
+    this.status = status
+    this.code = code
+    this.params = params
   }
+}
+
+interface ErrorBody {
+  error?: { code?: string; message?: string; params?: Record<string, string | number> }
 }
 
 class ApiClient {
@@ -48,26 +59,31 @@ class ApiClient {
     } catch (error) {
       console.error(`[API] Network error on ${options.method || 'GET'} ${endpoint}:`, error)
       throw new ApiError(
-        error instanceof Error ? error.message : 'Network error. Check that the Firebase emulators are running.',
+        error instanceof Error ? error.message : 'Network error',
         0,
-        null
+        'NETWORK_ERROR'
       )
     }
 
     if (!response.ok) {
       const errorText = await response.text()
-      let errorData: { error?: string } = {}
+      let body: ErrorBody = {}
       try {
-        errorData = JSON.parse(errorText)
-      } catch {
-        errorData = { error: errorText }
+        body = JSON.parse(errorText) as ErrorBody
+      } catch (parseError) {
+        console.error(`[API] ${options.method || 'GET'} ${endpoint}: the error response is not JSON:`, parseError, errorText)
       }
-      console.error(`[API] ${options.method || 'GET'} ${endpoint} failed with ${response.status}:`, errorData)
+      console.error(`[API] ${options.method || 'GET'} ${endpoint} failed with ${response.status}:`, body.error ?? errorText)
       if (response.status === 401) {
         // The backend does not accept our Firebase session any more.
         signOutEverywhere().catch(signOutError => console.error('[auth] Sign-out failed:', signOutError))
       }
-      throw new ApiError(errorData.error || `API Error: ${response.status} ${response.statusText}`, response.status, errorData)
+      throw new ApiError(
+        body.error?.message ?? `API error: ${response.status} ${response.statusText}`,
+        response.status,
+        body.error?.code ?? null,
+        body.error?.params ?? null
+      )
     }
 
     return response.json() as Promise<T>
@@ -519,10 +535,11 @@ class ApiClient {
     return this.request<Activity[]>(`/getActivities?${params.toString()}`)
   }
 
-  async createActivity(type: Activity['type'], message: string, metadata?: Record<string, unknown>) {
+  /** Records what happened; the text shown to users is built from `type` and `metadata` in the viewer's language. */
+  async createActivity(type: Activity['type'], metadata?: Record<string, unknown>) {
     return this.request('/createActivity', {
       method: 'POST',
-      body: JSON.stringify({ type, message, metadata }),
+      body: JSON.stringify({ type, metadata }),
     })
   }
 

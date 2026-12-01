@@ -2,8 +2,7 @@
 
 import { useState } from 'react'
 import { getSession } from 'next-auth/react'
-import { useParams, useRouter } from 'next/navigation'
-import Link from 'next/link'
+import { Link, useRouter } from '@/lib/navigation'
 import { useTranslations } from 'next-intl'
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,7 +14,6 @@ import { InvalidCredentialsError, signInWithCredentials } from '@/lib/auth-clien
 import { config } from '@/lib/config'
 import { DEMO_ACCOUNTS } from '@/lib/demo-accounts'
 import { homePath } from '@/lib/routes'
-import type { Locale } from '@/lib/locales'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -24,8 +22,6 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const router = useRouter()
   const t = useTranslations()
-
-  const locale = useParams().locale as Locale
 
   const login = async (loginEmail: string, loginPassword: string) => {
     setIsLoading(true)
@@ -37,7 +33,7 @@ export default function LoginPage() {
       if (!session) {
         throw new Error('Signed in, but NextAuth returned no session')
       }
-      router.push(homePath(session.user.role, locale))
+      router.push(homePath(session.user.role))
     } catch (error) {
       if (error instanceof InvalidCredentialsError) {
         setError(t('auth.invalidCredentials'))
@@ -72,8 +68,8 @@ export default function LoginPage() {
               <span className="text-black font-bold text-xl">S</span>
             </div>
             <div className="text-left">
-              <div className="text-2xl font-bold text-brand-primary">spektif</div>
-              <div className="text-sm text-muted-foreground">Digital Strategies</div>
+              <div className="text-2xl font-bold text-brand-primary">{t('common.brandName')}</div>
+              <div className="text-sm text-muted-foreground">{t('common.tagline')}</div>
             </div>
           </Link>
         </div>
@@ -100,7 +96,7 @@ export default function LoginPage() {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="ornek@spektif.com"
+                  placeholder={t('common.emailPlaceholder')}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required

@@ -37,7 +37,7 @@ export function useDeadlines(days?: number) {
       setError(null)
     } catch (err) {
       console.error('Error fetching deadlines:', err)
-      setError(err instanceof Error ? err : new Error('Failed to fetch deadlines'))
+      setError(err instanceof Error ? err : new Error(String(err)))
     } finally {
       setLoading(false)
     }
@@ -52,19 +52,26 @@ export function useDeadlines(days?: number) {
   return { deadlines, loading, error, refetch: fetchDeadlines }
 }
 
-// Format deadline to Turkish relative time
-export function formatDeadline(date: Date): string {
-  const now = new Date()
+/** How far away a deadline is, as data: the view turns it into text (translated, pluralized) or a date. */
+export type DeadlineDistance =
+  | { kind: 'overdue' }
+  | { kind: 'today' }
+  | { kind: 'tomorrow' }
+  | { kind: 'days'; count: number }
+  | { kind: 'weeks'; count: number }
+  | { kind: 'date' }
+
+export function deadlineDistance(date: Date, now: Date = new Date()): DeadlineDistance {
   const diffMs = date.getTime() - now.getTime()
   const diffHours = Math.floor(diffMs / 3600000)
   const diffDays = Math.floor(diffMs / 86400000)
 
-  if (diffMs < 0) return 'Gecikmiş'
-  if (diffHours < 24) return 'Bugün'
-  if (diffDays === 1) return 'Yarın'
-  if (diffDays < 7) return `${diffDays} gün`
-  if (diffDays < 30) return `${Math.floor(diffDays / 7)} hafta`
-  return date.toLocaleDateString('tr-TR')
+  if (diffMs < 0) return { kind: 'overdue' }
+  if (diffHours < 24) return { kind: 'today' }
+  if (diffDays === 1) return { kind: 'tomorrow' }
+  if (diffDays < 7) return { kind: 'days', count: diffDays }
+  if (diffDays < 30) return { kind: 'weeks', count: Math.floor(diffDays / 7) }
+  return { kind: 'date' }
 }
 
 // Get urgency color based on deadline

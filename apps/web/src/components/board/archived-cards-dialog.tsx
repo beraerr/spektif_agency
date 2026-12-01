@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { useFormat } from '@/hooks/use-format'
 import { toast } from 'sonner'
 import { Loader2, Lock, RotateCcw, Trash2 } from 'lucide-react'
 import {
@@ -28,7 +29,7 @@ interface ArchivedCardsDialogProps {
 
 export function ArchivedCardsDialog({ isOpen, onClose, boardId, onRestore }: ArchivedCardsDialogProps) {
   const { data: session } = useSession()
-  const locale = useLocale()
+  const format = useFormat()
   const t = useTranslations('archivedCards')
   const [cards, setCards] = useState<Card[]>([])
   const [isLoading, setIsLoading] = useState(false)
@@ -117,7 +118,7 @@ export function ArchivedCardsDialog({ isOpen, onClose, boardId, onRestore }: Arc
                       </p>
                       {card.archivedAt && (
                         <p className="text-xs text-muted-foreground">
-                          {t('archivedOn', { date: new Date(card.archivedAt).toLocaleDateString(locale) })}
+                          {t('archivedOn', { date: format.date(card.archivedAt) })}
                         </p>
                       )}
                     </div>

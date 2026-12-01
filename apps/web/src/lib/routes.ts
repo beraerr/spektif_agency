@@ -1,23 +1,21 @@
-import { DEFAULT_LOCALE, locales, type Locale } from './locales'
+/** Locale-less application paths. Run them through the helpers of `lib/navigation` to get a localized URL. */
 
-/** Locale of a pathname such as "/en/dashboard" (the default locale when there is none). */
-export function localeFromPathname(pathname: string): Locale {
-  const segment = pathname.split('/')[1]
-  return (locales as readonly string[]).includes(segment) ? (segment as Locale) : DEFAULT_LOCALE
-}
-
-export function loginPath(locale: Locale): string {
-  return `/${locale}/auth/login`
+export function loginPath(): string {
+  return '/auth/login'
 }
 
 /** The landing page of a role: clients and employees have their own dashboard, everyone else uses /dashboard. */
-export function homePath(role: string, locale: Locale): string {
+export function homePath(role: string): string {
   switch (role.toLowerCase().trim()) {
     case 'client':
-      return `/${locale}/client/dashboard`
+      return '/client/dashboard'
     case 'employee':
-      return `/${locale}/employee/dashboard`
+      return '/employee/dashboard'
     default:
-      return `/${locale}/dashboard`
+      return '/dashboard'
   }
+}
+
+export function boardPath(orgId: string, boardId: string): string {
+  return `/org/${orgId}/board/${boardId}`
 }

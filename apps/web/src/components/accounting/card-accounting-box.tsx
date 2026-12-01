@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { useFormat } from '@/hooks/use-format'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -96,7 +97,7 @@ interface CardEntryFormProps {
 function CardEntryForm({ entry, showDate, readOnly, onSaved }: CardEntryFormProps) {
   const { data: session } = useSession()
   const t = useTranslations('accounting')
-  const locale = useLocale()
+  const format = useFormat()
   const [type, setType] = useState<AccountingType>(entry.type)
   const [amount, setAmount] = useState(entry.amount === null ? '' : String(entry.amount))
   const [currency, setCurrency] = useState<Currency>(entry.currency)
@@ -136,7 +137,7 @@ function CardEntryForm({ entry, showDate, readOnly, onSaved }: CardEntryFormProp
     <div className="space-y-2">
       {showDate && entry.date && (
         <p className="text-xs font-medium text-muted-foreground">
-          {new Date(entry.date).toLocaleDateString(locale, { month: 'long', year: 'numeric' })}
+          {format.monthYear(entry.date)}
         </p>
       )}
       <div className="space-y-1">

@@ -2,7 +2,8 @@
 
 import React from 'react'
 import { useSession } from 'next-auth/react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { useFormat } from '@/hooks/use-format'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Card, CardContent } from '@/components/ui/card'
@@ -47,7 +48,7 @@ const statusStyles: Record<CardStatus, string> = {
 
 export function DraggableCard({ card, onClick }: DraggableCardProps) {
   const { data: session } = useSession()
-  const locale = useLocale()
+  const format = useFormat()
   const tStatus = useTranslations('cardStatus')
   // Cards the user may not edit (e.g. administrative ones) cannot be dragged either.
   const canDrag = canEditCard(session?.user, card)
@@ -118,7 +119,7 @@ export function DraggableCard({ card, onClick }: DraggableCardProps) {
           <div className="flex items-center text-xs text-gray-500 dark:text-gray-400 mb-2">
             <Clock className="w-3 h-3 mr-1" />
             <span className={getDueDateColor(card.dueDate)}>
-              {new Date(card.dueDate).toLocaleDateString(locale)}
+              {format.date(card.dueDate)}
             </span>
           </div>
         )}

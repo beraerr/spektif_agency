@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
 import { apiClient } from '@/lib/api'
-import { Board, List, Card } from './use-boards'
+import type { Board, List, Card } from '@/types'
 import type { UpdateCardDto, UpdateListDto } from '@/types/api'
 import { invalidateDeadlines } from './use-deadlines'
 
@@ -76,7 +76,8 @@ export function useBoard(boardId: string) {
       
       return newList
     } catch (err) {
-      throw new Error(err instanceof Error ? err.message : 'Failed to create list')
+      console.error('Failed to create list:', err)
+      throw err
     }
   }
 
@@ -95,7 +96,8 @@ export function useBoard(boardId: string) {
       
       return updatedList
     } catch (err) {
-      throw new Error(err instanceof Error ? err.message : 'Failed to update list')
+      console.error('Failed to update list:', err)
+      throw err
     }
   }
 
@@ -110,7 +112,8 @@ export function useBoard(boardId: string) {
         lists: prev.lists.filter(list => list.id !== listId)
       } : null)
     } catch (err) {
-      throw new Error(err instanceof Error ? err.message : 'Failed to delete list')
+      console.error('Failed to delete list:', err)
+      throw err
     }
   }
 
@@ -145,7 +148,8 @@ export function useBoard(boardId: string) {
       
       return cardWithListId
     } catch (err) {
-      throw new Error(err instanceof Error ? err.message : 'Failed to create card')
+      console.error('Failed to create card:', err)
+      throw err
     }
   }
 
@@ -191,7 +195,8 @@ export function useBoard(boardId: string) {
       
       return updatedCard
     } catch (err) {
-      throw new Error(err instanceof Error ? err.message : 'Failed to update card')
+      console.error('Failed to update card:', err)
+      throw err
     }
   }
 
@@ -240,7 +245,8 @@ export function useBoard(boardId: string) {
     } catch (err) {
       // Revert optimistic update on error
       fetchBoard()
-      throw new Error(err instanceof Error ? err.message : 'Failed to move card')
+      console.error('Failed to move card:', err)
+      throw err
     }
   }
 
@@ -251,7 +257,8 @@ export function useBoard(boardId: string) {
       await apiClient.deleteCard(cardId, board.id)
       removeCardFromState(cardId)
     } catch (err) {
-      throw new Error(err instanceof Error ? err.message : 'Failed to delete card')
+      console.error('Failed to delete card:', err)
+      throw err
     }
   }
 
@@ -274,7 +281,8 @@ export function useBoard(boardId: string) {
       await apiClient.archiveCard(cardId, board.id)
       removeCardFromState(cardId)
     } catch (err) {
-      throw new Error(err instanceof Error ? err.message : 'Failed to archive card')
+      console.error('Failed to archive card:', err)
+      throw err
     }
   }
 
@@ -289,7 +297,8 @@ export function useBoard(boardId: string) {
       // Reload without the full-page loading state so the open dialog stays in place.
       setBoard(await apiClient.getBoard(board.id, true) as Board)
     } catch (err) {
-      throw new Error(err instanceof Error ? err.message : 'Failed to restore card')
+      console.error('Failed to restore card:', err)
+      throw err
     }
   }
 
@@ -310,7 +319,8 @@ export function useBoard(boardId: string) {
     } catch (err) {
       // Revert optimistic update on error
       fetchBoard()
-      throw new Error(err instanceof Error ? err.message : 'Failed to reorder lists')
+      console.error('Failed to reorder lists:', err)
+      throw err
     }
   }
 
@@ -343,7 +353,8 @@ export function useBoard(boardId: string) {
     } catch (err) {
       // Revert optimistic update on error
       fetchBoard(true)
-      throw new Error(err instanceof Error ? err.message : 'Failed to update board')
+      console.error('Failed to update board:', err)
+      throw err
     }
   }
 

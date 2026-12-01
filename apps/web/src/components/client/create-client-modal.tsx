@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
 import { useTranslations } from 'next-intl'
+import { useErrorMessage } from '@/hooks/use-error-message'
 
 interface CreateClientData {
   name: string
@@ -29,7 +30,10 @@ export function CreateClientModal({
   onClose, 
   onClientCreated
 }: CreateClientModalProps) {
-  const t = useTranslations('accounts')
+  const tAccounts = useTranslations('accounts')
+  const t = useTranslations('clients')
+  const tCommon = useTranslations('common')
+  const errorMessage = useErrorMessage()
   const [formData, setFormData] = useState<CreateClientData>({
     name: '',
     email: '',
@@ -48,7 +52,7 @@ export function CreateClientModal({
     e.preventDefault()
     
     if (!formData.name || !formData.email) {
-      toast.error('İsim ve email zorunludur')
+      toast.error(t('messages.nameAndEmailRequired'))
       return
     }
 
@@ -67,7 +71,6 @@ export function CreateClientModal({
       try {
         await apiClient.createActivity(
           'client_added',
-          `<span class="font-medium">${formData.name}</span> yeni müşteri olarak eklendi`,
           {
             userName: formData.name,
             company: formData.company
@@ -77,7 +80,7 @@ export function CreateClientModal({
         console.error('Error creating activity:', activityError)
       }
       
-      toast.success(t('clientCreated', { password: created.tempPassword }), { duration: 30000 })
+      toast.success(tAccounts('clientCreated', { password: created.tempPassword }), { duration: 30000 })
       setFormData({
         name: '',
         email: '',
@@ -90,7 +93,7 @@ export function CreateClientModal({
       onClose()
     } catch (error) {
       console.error('Error creating client:', error)
-      toast.error('Müşteri oluşturulurken hata oluştu')
+      toast.error(errorMessage(error))
     } finally {
       setIsSubmitting(false)
     }
@@ -100,16 +103,16 @@ export function CreateClientModal({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-md p-0 bg-background border-border">
         <DialogHeader className="px-6 pt-6 pb-4 border-b border-border">
-          <DialogTitle>Yeni Müşteri Ekle</DialogTitle>
+          <DialogTitle>{t('createTitle')}</DialogTitle>
         </DialogHeader>
         
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {/* Name */}
           <div className="space-y-2">
-            <Label htmlFor="name">İsim *</Label>
+            <Label htmlFor="name">{t('name')} *</Label>
             <Input
               id="name"
-              placeholder="Müşteri adı"
+              placeholder={t('namePlaceholder')}
               value={formData.name}
               onChange={(e) => handleInputChange('name', e.target.value)}
               className="bg-background border-input"
@@ -119,11 +122,11 @@ export function CreateClientModal({
 
           {/* Email */}
           <div className="space-y-2">
-            <Label htmlFor="email">Email *</Label>
+            <Label htmlFor="email">{t('email')} *</Label>
             <Input
               id="email"
               type="email"
-              placeholder="musteri@example.com"
+              placeholder={tCommon('emailPlaceholder')}
               value={formData.email}
               onChange={(e) => handleInputChange('email', e.target.value)}
               className="bg-background border-input"
@@ -133,10 +136,10 @@ export function CreateClientModal({
 
           {/* Phone */}
           <div className="space-y-2">
-            <Label htmlFor="phone">Telefon</Label>
+            <Label htmlFor="phone">{t('phone')}</Label>
             <Input
               id="phone"
-              placeholder="+90 555 123 4567"
+              placeholder={t('phonePlaceholder')}
               value={formData.phone}
               onChange={(e) => handleInputChange('phone', e.target.value)}
               className="bg-background border-input"
@@ -145,10 +148,10 @@ export function CreateClientModal({
 
           {/* Company */}
           <div className="space-y-2">
-            <Label htmlFor="company">Şirket</Label>
+            <Label htmlFor="company">{t('company')}</Label>
             <Input
               id="company"
-              placeholder="Şirket adı"
+              placeholder={t('companyPlaceholder')}
               value={formData.company}
               onChange={(e) => handleInputChange('company', e.target.value)}
               className="bg-background border-input"
@@ -157,10 +160,10 @@ export function CreateClientModal({
 
           {/* Address */}
           <div className="space-y-2">
-            <Label htmlFor="address">Adres</Label>
+            <Label htmlFor="address">{t('address')}</Label>
             <Input
               id="address"
-              placeholder="Adres bilgisi"
+              placeholder={t('addressPlaceholder')}
               value={formData.address}
               onChange={(e) => handleInputChange('address', e.target.value)}
               className="bg-background border-input"
@@ -169,10 +172,10 @@ export function CreateClientModal({
 
           {/* Notes */}
           <div className="space-y-2">
-            <Label htmlFor="notes">Notlar</Label>
+            <Label htmlFor="notes">{t('notes')}</Label>
             <Input
               id="notes"
-              placeholder="Müşteri notları"
+              placeholder={t('notesPlaceholder')}
               value={formData.notes}
               onChange={(e) => handleInputChange('notes', e.target.value)}
               className="bg-background border-input"
@@ -187,13 +190,13 @@ export function CreateClientModal({
               onClick={onClose}
               disabled={isSubmitting}
             >
-              İptal
+              {tCommon('cancel')}
             </Button>
             <Button
               type="submit"
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Oluşturuluyor...' : 'Oluştur'}
+              {isSubmitting ? t('creating') : t('create')}
             </Button>
           </div>
         </form>

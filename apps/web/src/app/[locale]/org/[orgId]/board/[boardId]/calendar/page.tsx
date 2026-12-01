@@ -2,6 +2,9 @@
 
 import { apiClient } from '@/lib/api'
 import { useParams } from 'next/navigation'
+import { useTranslations } from 'next-intl'
+import { useFormat } from '@/hooks/use-format'
+import { WEEK_STARTS_ON } from '@/lib/format'
 import { useEffect, useState, useCallback } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -45,7 +48,7 @@ const useCardEvents = (orgId: string, boardId?: string) => {
             id: card.id,
             title: card.title,
             date: card.dueDate,
-            boardTitle: card.list?.board?.title || 'Unknown Board',
+            boardTitle: card.list?.board?.title ?? '',
             listTitle: card.list?.title,
             description: card.description,
             isCompleted: card.isCompleted || false,
@@ -99,6 +102,9 @@ const useCardEvents = (orgId: string, boardId?: string) => {
 export default function BoardCalendarPage() {
   const params = useParams()
   const { orgId, boardId } = params
+  const t = useTranslations('calendar')
+  const tCommon = useTranslations('common')
+  const format = useFormat()
   const { events, dayTasks, loading, addDayTask, updateDayTask, deleteDayTask } = useCardEvents(orgId as string, boardId as string)
   const [currentDate, setCurrentDate] = useState(new Date())
   const [selectedDay, setSelectedDay] = useState<string | null>(null)
@@ -112,12 +118,12 @@ export default function BoardCalendarPage() {
   const currentMonth = currentDate.getMonth()
   const currentYear = currentDate.getFullYear()
 
-  const monthNames = [
-    'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-    'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'
+  const dayNames = format.weekdayNames()
+  const taskTypes: { value: DayTask['type']; color: string }[] = [
+    { value: 'task', color: 'blue' },
+    { value: 'deadline', color: 'red' },
+    { value: 'note', color: 'yellow' }
   ]
-
-  const dayNames = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi']
 
   const navigateMonth = (direction: 'prev' | 'next') => {
     const newDate = new Date(currentDate)
@@ -148,7 +154,8 @@ export default function BoardCalendarPage() {
   const getDaysInMonth = () => {
     const firstDay = new Date(currentYear, currentMonth, 1)
     const lastDay = new Date(currentYear, currentMonth + 1, 0)
-    const firstDayWeekday = firstDay.getDay()
+    // Number of cells before the 1st: weeks start on Monday (WEEK_STARTS_ON).
+    const firstDayWeekday = (firstDay.getDay() - WEEK_STARTS_ON + 7) % 7
     const daysInMonth = lastDay.getDate()
     
     const days = []
@@ -211,7 +218,7 @@ export default function BoardCalendarPage() {
       <div className="min-h-screen flex items-center justify-center relative">
         <div className="text-center relative z-10">
           <div className="w-12 h-12 border-4 border-white border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-lg font-medium text-white">Planner yukleniyor...</p>
+          <p className="text-lg font-medium text-white">{t('loading')}</p>
         </div>
       </div>
     )
@@ -229,9 +236,9 @@ export default function BoardCalendarPage() {
                 <div className="w-8 h-8 bg-white/20 backdrop-blur-sm rounded flex items-center justify-center">
                   <CalendarIcon className="w-5 h-5 text-white" />
                 </div>
-                <h1 className="text-xl font-semibold text-white">Planner</h1>
+                <h1 className="text-xl font-semibold text-white">{t('planner')}</h1>
                 <Badge variant="outline" className="text-xs border-white/30 text-white bg-white/10">
-                  {events.length} kart planlandı
+                  {t('cardsPlanned', { count: events.length })}
                 </Badge>
               </div>
             </div>
@@ -242,7 +249,7 @@ export default function BoardCalendarPage() {
                   <ChevronLeft className="w-4 h-4" />
                 </Button>
                 <span className="text-sm font-medium min-w-[120px] text-center text-white">
-                  {monthNames[currentMonth]} {currentYear}
+                  {format.monthYear(currentDate)}
                 </span>
                 <Button variant="ghost" size="sm" onClick={() => navigateMonth('next')} className="text-white hover:bg-white/10">
                   <ChevronRight className="w-4 h-4" />
@@ -255,7 +262,7 @@ export default function BoardCalendarPage() {
                 onClick={goToToday}
                 className="text-white border-white/30 hover:bg-white/10"
               >
-                Bugün
+                {t('today')}
               </Button>
             </div>
           </div>
@@ -354,7 +361,7 @@ export default function BoardCalendarPage() {
                     
                     {(cardEvents.length + taskEvents.length) > 3 && (
                       <div className="text-xs text-white/60 text-center py-1 bg-white/5 rounded">
-                        +{(cardEvents.length + taskEvents.length) - 3} daha
+                        {t('more', { count: (cardEvents.length + taskEvents.length) - 3 })}
                       </div>
                     )}
                   </div>
@@ -372,10 +379,7 @@ export default function BoardCalendarPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold text-white">
-                  {new Date(selectedDay).toLocaleDateString('tr-TR', { 
-                    day: 'numeric', 
-                    month: 'long' 
-                  })} için Yeni Öğe
+                  {t('newItemFor', { date: format.dayMonthLong(`${selectedDay}T00:00:00`) })}
                 </h3>
                 <Button variant="ghost" size="sm" onClick={() => setShowAddTask(false)} className="text-white hover:bg-slate-700">
                   <X className="w-4 h-4" />
@@ -384,45 +388,41 @@ export default function BoardCalendarPage() {
               
               <div className="space-y-4">
                 <div>
-                  <label className="text-sm font-medium mb-2 block text-white">Tür</label>
+                  <label className="text-sm font-medium mb-2 block text-white">{t('itemType')}</label>
                   <div className="flex space-x-2">
-                    {[
-                      { value: 'task', label: 'Görev', color: 'blue' },
-                      { value: 'deadline', label: 'Deadline', color: 'red' },
-                      { value: 'note', label: 'Not', color: 'yellow' }
-                    ].map(type => (
+                    {taskTypes.map(type => (
                       <Button
                         key={type.value}
                         variant={newTaskType === type.value ? 'default' : 'outline'}
                         size="sm"
-                        onClick={() => setNewTaskType(type.value as any)}
+                        onClick={() => setNewTaskType(type.value)}
                         className={newTaskType === type.value 
                           ? `bg-${type.color}-600 text-white border-${type.color}-600` 
                           : 'border-slate-600 text-white hover:bg-slate-700'
                         }
                       >
-                        {type.label}
+                        {t(`itemTypes.${type.value}`)}
                       </Button>
                     ))}
                   </div>
                 </div>
                 
                 <div>
-                  <label className="text-sm font-medium mb-2 block text-white">Başlık</label>
+                  <label className="text-sm font-medium mb-2 block text-white">{t('itemTitle')}</label>
                   <Input
                     value={newTaskTitle}
                     onChange={(e) => setNewTaskTitle(e.target.value)}
-                    placeholder="Başlık yazın..."
+                    placeholder={t('itemTitlePlaceholder')}
                     className="w-full bg-slate-700 border-slate-600 text-white placeholder-slate-400"
                   />
                 </div>
                 
                 <div>
-                  <label className="text-sm font-medium mb-2 block text-white">Açıklama (İsteğe bağlı)</label>
+                  <label className="text-sm font-medium mb-2 block text-white">{t('itemDescription')}</label>
                   <textarea
                     value={newTaskDescription}
                     onChange={(e) => setNewTaskDescription(e.target.value)}
-                    placeholder="Açıklama yazın..."
+                    placeholder={t('itemDescriptionPlaceholder')}
                     rows={3}
                     className="w-full p-2 bg-slate-700 border border-slate-600 rounded-md text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   />
@@ -436,14 +436,14 @@ export default function BoardCalendarPage() {
                   className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
                 >
                   <Plus className="w-4 h-4 mr-2" />
-                  Ekle
+                  {tCommon('add')}
                 </Button>
                 <Button 
                   variant="outline" 
                   onClick={() => setShowAddTask(false)}
                   className="border-slate-600 text-white hover:bg-slate-700"
                 >
-                  İptal
+                  {tCommon('cancel')}
                 </Button>
               </div>
             </CardContent>

@@ -1,12 +1,13 @@
 'use client'
 
 import React, { useState } from 'react'
+import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Progress } from '@/components/ui/progress'
 import type { ChecklistItem } from '@/types/board'
-import { CheckSquare, Clock, Users, MoreHorizontal, X, Plus } from 'lucide-react'
+import { CheckSquare, X, Plus } from 'lucide-react'
 
 
 interface ChecklistManagerProps {
@@ -16,6 +17,8 @@ interface ChecklistManagerProps {
 }
 
 export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistManagerProps) {
+  const t = useTranslations('checklist')
+  const tCommon = useTranslations('common')
   const [isAddingItem, setIsAddingItem] = useState(false)
   const [newItemText, setNewItemText] = useState('')
   const [hideCompleted, setHideCompleted] = useState(false)
@@ -64,7 +67,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-3">
           <CheckSquare className="w-5 h-5 text-gray-600 dark:text-gray-400" />
-          <h3 className="font-semibold text-gray-900 dark:text-white">Checklist</h3>
+          <h3 className="font-semibold text-gray-900 dark:text-white">{t('title')}</h3>
           {totalCount > 0 && (
             <span className="text-sm text-gray-500 dark:text-gray-400">
               {completedCount}/{totalCount}
@@ -79,7 +82,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
               onClick={() => setHideCompleted(!hideCompleted)}
               className="text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
             >
-              {hideCompleted ? 'Show' : 'Hide'} checked items
+              {hideCompleted ? t('showChecked') : t('hideChecked')}
             </Button>
           )}
           <Button
@@ -88,7 +91,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
             onClick={onDelete}
             className="text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
           >
-            Delete
+            {t('delete')}
           </Button>
         </div>
       </div>
@@ -99,7 +102,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
           <div className="flex items-center justify-between text-sm">
             <span className="text-gray-600 dark:text-gray-400">{progressPercentage}%</span>
             <span className="text-gray-500 dark:text-gray-500">
-              {completedCount} of {totalCount} complete
+              {t('progress', { done: completedCount, total: totalCount })}
             </span>
           </div>
           <Progress 
@@ -128,7 +131,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
           <Input
             value={newItemText}
             onChange={(e) => setNewItemText(e.target.value)}
-            placeholder="Add an item"
+            placeholder={t('itemPlaceholder')}
             className="bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600"
             onKeyDown={(e) => {
               if (e.key === 'Enter') addItem()
@@ -141,7 +144,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
           />
           <div className="flex space-x-2">
             <Button size="sm" onClick={addItem} disabled={!newItemText.trim()}>
-              Add
+              {tCommon('add')}
             </Button>
             <Button 
               variant="ghost" 
@@ -151,15 +154,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
                 setNewItemText('')
               }}
             >
-              Cancel
-            </Button>
-            <Button variant="ghost" size="sm" className="ml-auto">
-              <Users className="w-4 h-4 mr-1" />
-              Assign
-            </Button>
-            <Button variant="ghost" size="sm">
-              <Clock className="w-4 h-4 mr-1" />
-              Due date
+              {tCommon('cancel')}
             </Button>
           </div>
         </div>
@@ -170,7 +165,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
           className="w-full justify-start text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
         >
           <Plus className="w-4 h-4 mr-2" />
-          Add an item
+          {t('addItem')}
         </Button>
       )}
     </div>
@@ -185,6 +180,7 @@ interface ChecklistItemComponentProps {
 }
 
 function ChecklistItemComponent({ item, onToggle, onDelete, onUpdateText }: ChecklistItemComponentProps) {
+  const t = useTranslations('checklist')
   const [isEditing, setIsEditing] = useState(false)
   const [editText, setEditText] = useState(item.text)
 
@@ -237,16 +233,10 @@ function ChecklistItemComponent({ item, onToggle, onDelete, onUpdateText }: Chec
           variant="ghost"
           size="sm"
           onClick={onDelete}
+          aria-label={t('removeItem')}
           className="h-6 w-6 p-0 text-gray-400 hover:text-red-500"
         >
           <X className="w-3 h-3" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-6 w-6 p-0 text-gray-400 hover:text-gray-600"
-        >
-          <MoreHorizontal className="w-3 h-3" />
         </Button>
       </div>
     </div>

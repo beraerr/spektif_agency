@@ -41,20 +41,52 @@ const cors = require('cors')({ origin: true });
 // SHARED HELPERS
 // ============================================================================
 
-/** Error that carries the HTTP status the endpoint should answer with. */
+/**
+ * Stable machine-readable identifier of an error. The web app maps the code to a translated text (`errors.<code>`);
+ * the English `message` is for logs and API consumers only. Keep both in sync with apps/web/messages/*.json.
+ */
+type ErrorCode =
+  | 'AUTH_REQUIRED' | 'AUTH_TOKEN_INVALID' | 'AUTH_UNKNOWN_USER'
+  | 'ADMIN_ONLY' | 'STAFF_ONLY' | 'CLIENT_ONLY' | 'ACCOUNTING_FORBIDDEN'
+  | 'ORGANIZATION_MISMATCH' | 'BOARD_NOT_MEMBER' | 'CLIENT_CANNOT_MODIFY_CARDS' | 'CARD_ADMIN_ONLY'
+  | 'ORGANIZATION_NOT_FOUND' | 'BOARD_NOT_FOUND' | 'CARD_NOT_FOUND' | 'LIST_NOT_FOUND' | 'ATTACHMENT_NOT_FOUND'
+  | 'ATTACHMENT_BOARD_MISMATCH' | 'USER_NOT_FOUND' | 'CLIENT_NOT_FOUND' | 'EMPLOYEE_NOT_FOUND'
+  | 'ACCOUNTING_ENTRY_NOT_FOUND'
+  | 'USER_NOT_IN_ORGANIZATION' | 'CLIENT_NOT_IN_ORGANIZATION' | 'BOARD_MEMBERS_STAFF_ONLY'
+  | 'EMAIL_ALREADY_EXISTS' | 'EMAIL_OR_PASSWORD_INVALID' | 'PASSWORD_TOO_SHORT'
+  | 'OWN_ADMIN_ROLE_REMOVAL' | 'OWN_ACCOUNT_DELETION'
+  | 'ACCOUNTING_ENTRY_REMOVED' | 'ACCOUNTING_CARD_ENTRY_NOT_DELETABLE'
+  | 'DIRECT_MESSAGE_SELF' | 'DIRECT_MESSAGE_STAFF_ONLY' | 'CLIENT_CHANNEL_STAFF_ONLY'
+  | 'SEED_EMULATOR_ONLY'
+  | 'VALIDATION_REQUIRED_FIELD' | 'VALIDATION_INVALID_FIELD' | 'VALIDATION_UNSUPPORTED_FIELDS'
+  | 'INTERNAL_ERROR';
+
+type ErrorParams = Record<string, string | number>;
+
+/** Error that carries the HTTP status and the error code the endpoint should answer with. */
 class HttpError extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(
+    public readonly status: number,
+    public readonly code: ErrorCode,
+    message: string,
+    public readonly params?: ErrorParams
+  ) {
     super(message);
   }
+}
+
+/** Writes the error body: `{ error: { code, message, params? } }`. */
+function sendError(res: Response, status: number, code: ErrorCode, message: string, params?: ErrorParams) {
+  return res.status(status).json({ error: { code, message, ...(params ? { params } : {}) } });
 }
 
 /** Sends the right response for an error thrown inside an endpoint handler. */
 function respondWithError(res: Response, context: string, error: unknown) {
   if (error instanceof HttpError) {
-    return res.status(error.status).json({ error: error.message });
+    return sendError(res, error.status, error.code, error.message, error.params);
   }
   logger.error(`${context} error:`, error);
-  return res.status(500).json({ error: 'Internal server error' });
+  return sendError(res, 500, 'INTERNAL_ERROR', 'Internal server error');
 }
 
 /**
@@ -70,7 +102,7 @@ function parseDueDate(value: unknown): Timestamp | null | undefined {
       return Timestamp.fromDate(date);
     }
   }
-  throw new HttpError(400, 'dueDate must be a valid ISO date string or null');
+  throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'dueDate must be a valid ISO date string or null');
 }
 
 /** Converts a stored card into its API shape (dueDate as ISO string). */
@@ -124,11 +156,11 @@ async function locateCard(cardId: string, boardId?: string) {
  */
 async function requireCard(actor: Actor, cardId: unknown, boardId?: unknown) {
   if (typeof cardId !== 'string' || !cardId) {
-    throw new HttpError(400, 'Card ID is required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Card ID is required');
   }
   const located = await locateCard(cardId, typeof boardId === 'string' && boardId ? boardId : undefined);
   if (!located) {
-    throw new HttpError(404, 'Card not found');
+    throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found');
   }
   await requireBoard(actor, located.boardId);
   return { ...located, cardId };
@@ -182,14 +214,14 @@ function isOneOf<T extends string>(allowed: readonly T[], value: unknown): value
 
 function parseScopes(value: unknown): Scope[] {
   if (!Array.isArray(value) || !value.every(item => isOneOf(SCOPES, item))) {
-    throw new HttpError(400, `scopes must be an array containing only: ${SCOPES.join(', ')}`);
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `scopes must be an array containing only: ${SCOPES.join(', ')}`);
   }
   return Array.from(new Set(value as Scope[]));
 }
 
 function parseEmployeeLevel(value: unknown): EmployeeLevel {
   if (!isOneOf(EMPLOYEE_LEVELS, value)) {
-    throw new HttpError(400, `level must be one of: ${EMPLOYEE_LEVELS.join(', ')}`);
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `level must be one of: ${EMPLOYEE_LEVELS.join(', ')}`);
   }
   return value;
 }
@@ -203,7 +235,7 @@ interface ChecklistItem {
 /** Validates a checklist sent by a client: [{ id, text, done }] with unique ids and non-empty text. */
 function parseChecklist(value: unknown): ChecklistItem[] {
   if (!Array.isArray(value)) {
-    throw new HttpError(400, 'checklist must be an array');
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'checklist must be an array');
   }
   const ids = new Set<string>();
   return value.map((item: unknown) => {
@@ -211,10 +243,10 @@ function parseChecklist(value: unknown): ChecklistItem[] {
     if (!candidate || typeof candidate.id !== 'string' || !candidate.id
         || typeof candidate.text !== 'string' || !candidate.text.trim()
         || typeof candidate.done !== 'boolean') {
-      throw new HttpError(400, 'checklist items must be { id: string, text: non-empty string, done: boolean }');
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'checklist items must be { id: string, text: non-empty string, done: boolean }');
     }
     if (ids.has(candidate.id)) {
-      throw new HttpError(400, 'checklist item ids must be unique');
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'checklist item ids must be unique');
     }
     ids.add(candidate.id);
     return { id: candidate.id, text: candidate.text.trim(), done: candidate.done };
@@ -246,7 +278,7 @@ function bearerToken(req: Request): string {
   const header = req.get('authorization') ?? '';
   const match = /^Bearer\s+(\S+)$/i.exec(header);
   if (!match) {
-    throw new HttpError(401, 'Authentication required');
+    throw new HttpError(401, 'AUTH_REQUIRED', 'Authentication required');
   }
   return match[1];
 }
@@ -264,11 +296,11 @@ async function authenticate(req: Request): Promise<Actor> {
     uid = (await admin.auth().verifyIdToken(token, true)).uid;
   } catch (error) {
     logger.warn('ID token verification failed', { code: (error as { code?: string }).code });
-    throw new HttpError(401, 'Invalid or expired token');
+    throw new HttpError(401, 'AUTH_TOKEN_INVALID', 'Invalid or expired token');
   }
   const userDoc = await db.collection('users').doc(uid).get();
   if (!userDoc.exists || userDoc.data()?.deleted === true) {
-    throw new HttpError(401, 'Unknown user');
+    throw new HttpError(401, 'AUTH_UNKNOWN_USER', 'Unknown user');
   }
   const user = userDoc.data() as FirebaseFirestore.DocumentData;
   return {
@@ -299,14 +331,14 @@ async function syncUserClaims(uid: string): Promise<void> {
 
 function assertAdmin(actor: Actor): void {
   if (actor.role !== 'admin') {
-    throw new HttpError(403, 'This action is only available to administrators');
+    throw new HttpError(403, 'ADMIN_ONLY', 'This action is only available to administrators');
   }
 }
 
 /** The resource must belong to the actor's organization. */
 function assertSameOrganization(actor: Actor, organizationId: unknown): void {
   if (typeof organizationId !== 'string' || organizationId === '' || actor.organizationId !== organizationId) {
-    throw new HttpError(403, 'Resource belongs to another organization');
+    throw new HttpError(403, 'ORGANIZATION_MISMATCH', 'Resource belongs to another organization');
   }
 }
 
@@ -315,19 +347,19 @@ function assertBoardMember(actor: Actor, board: FirebaseFirestore.DocumentData):
   assertStaffOfOrganization(actor, board.organizationId);
   const members: unknown[] = Array.isArray(board.members) ? board.members : [];
   if (actor.role !== 'admin' && !members.includes(actor.id)) {
-    throw new HttpError(403, 'You are not a member of this board');
+    throw new HttpError(403, 'BOARD_NOT_MEMBER', 'You are not a member of this board');
   }
 }
 
 /** Loads a board (404 when missing) and checks that the actor may use it. */
 async function requireBoard(actor: Actor, boardId: unknown) {
   if (typeof boardId !== 'string' || !boardId) {
-    throw new HttpError(400, 'Board ID is required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Board ID is required');
   }
   const ref = db.collection('boards').doc(boardId);
   const doc = await ref.get();
   if (!doc.exists) {
-    throw new HttpError(404, 'Board not found');
+    throw new HttpError(404, 'BOARD_NOT_FOUND', 'Board not found');
   }
   const data = doc.data() as FirebaseFirestore.DocumentData;
   assertBoardMember(actor, data);
@@ -357,23 +389,23 @@ function canManageAdministrative(actor: Actor): boolean {
  */
 function assertCanEditCard(actor: Actor, card: FirebaseFirestore.DocumentData): void {
   if (actor.role === 'client') {
-    throw new HttpError(403, 'Clients cannot modify cards');
+    throw new HttpError(403, 'CLIENT_CANNOT_MODIFY_CARDS', 'Clients cannot modify cards');
   }
   if (card.organizationId !== actor.organizationId) {
-    throw new HttpError(403, 'Card belongs to another organization');
+    throw new HttpError(403, 'ORGANIZATION_MISMATCH', 'Card belongs to another organization');
   }
   if (isAdministrativeCard(card) && !canManageAdministrative(actor)) {
-    throw new HttpError(403, 'This card is restricted to administrators and directors');
+    throw new HttpError(403, 'CARD_ADMIN_ONLY', 'This card is restricted to administrators and directors');
   }
 }
 
 /** Staff of the board's organization; clients are rejected. */
 function assertStaffOfOrganization(actor: Actor, organizationId: string): void {
   if (!NON_CLIENT_ROLES.includes(actor.role)) {
-    throw new HttpError(403, 'This action is only available to staff users');
+    throw new HttpError(403, 'STAFF_ONLY', 'This action is only available to staff users');
   }
   if (actor.organizationId !== organizationId) {
-    throw new HttpError(403, 'Resource belongs to another organization');
+    throw new HttpError(403, 'ORGANIZATION_MISMATCH', 'Resource belongs to another organization');
   }
 }
 
@@ -411,7 +443,7 @@ async function loadCardEntries(organizationId: string, cardId: string) {
 async function loadBaseCurrency(organizationId: string): Promise<Currency> {
   const organizationDoc = await db.collection('organizations').doc(organizationId).get();
   if (!organizationDoc.exists) {
-    throw new HttpError(404, 'Organization not found');
+    throw new HttpError(404, 'ORGANIZATION_NOT_FOUND', 'Organization not found');
   }
   const baseCurrency = organizationDoc.data()?.baseCurrency;
   if (baseCurrency === undefined) return DEFAULT_CURRENCY;
@@ -494,7 +526,7 @@ const ACCOUNTING_ROLES = ['admin', 'accountant'];
  */
 function assertCanAccessAccounting(actor: Actor): void {
   if (!ACCOUNTING_ROLES.includes(actor.role)) {
-    throw new HttpError(403, 'Accounting is only available to administrators and accountants');
+    throw new HttpError(403, 'ACCOUNTING_FORBIDDEN', 'Accounting is only available to administrators and accountants');
   }
 }
 
@@ -506,7 +538,7 @@ function canAccessAccounting(actor: Actor, organizationId: string): boolean {
 function assertAccountingOrganization(actor: Actor, organizationId: string): void {
   assertCanAccessAccounting(actor);
   if (actor.organizationId !== organizationId) {
-    throw new HttpError(403, 'Resource belongs to another organization');
+    throw new HttpError(403, 'ORGANIZATION_MISMATCH', 'Resource belongs to another organization');
   }
 }
 
@@ -520,7 +552,7 @@ function parseSalary(value: unknown): Salary | null {
   if (value === null) return null;
   const candidate = value as Partial<Record<keyof Salary, unknown>> | undefined;
   if (typeof value !== 'object' || !candidate || !isOneOf(CURRENCIES, candidate.currency)) {
-    throw new HttpError(400, `salary must be null or { amount, currency } with currency one of: ${CURRENCIES.join(', ')}`);
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `salary must be null or { amount, currency } with currency one of: ${CURRENCIES.join(', ')}`);
   }
   return { amount: parseAmount(candidate.amount, 'salary.amount'), currency: candidate.currency };
 }
@@ -528,10 +560,10 @@ function parseSalary(value: unknown): Salary | null {
 /** Positive amount with at most 2 decimals. */
 function parseAmount(value: unknown, field: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    throw new HttpError(400, `${field} must be a number greater than 0`);
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `${field} must be a number greater than 0`);
   }
   if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) {
-    throw new HttpError(400, `${field} must have at most 2 decimals`);
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `${field} must have at most 2 decimals`);
   }
   return Math.round(value * 100) / 100;
 }
@@ -567,11 +599,11 @@ function normalizeRole(role: unknown): string {
 async function requireOrgUser(userId: string, organizationId: string) {
   const userDoc = await db.collection('users').doc(userId).get();
   if (!userDoc.exists) {
-    throw new HttpError(400, 'User not found');
+    throw new HttpError(400, 'USER_NOT_FOUND', 'User not found');
   }
   const user = userDoc.data() as FirebaseFirestore.DocumentData;
   if (user.organizationId !== organizationId) {
-    throw new HttpError(400, 'User does not belong to this organization');
+    throw new HttpError(400, 'USER_NOT_IN_ORGANIZATION', 'User does not belong to this organization');
   }
   const result: FirebaseFirestore.DocumentData = { ...user, id: userDoc.id };
   return result;
@@ -695,7 +727,7 @@ export const createBoard = endpoint('Create board', async (req, res, actor) => {
   assertStaffOfOrganization(actor, actor.organizationId);
   const { title, description, color } = req.body;
   if (typeof title !== 'string' || !title.trim()) {
-    throw new HttpError(400, 'Title is required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Title is required');
   }
 
   // Accountants work on every board like employees, so new boards stay visible to them.
@@ -726,7 +758,7 @@ export const updateBoard = endpoint('Update board', async (req, res, actor) => {
 
   const unknownFields = Object.keys(updateData).filter(key => !UPDATABLE_BOARD_FIELDS.includes(key));
   if (unknownFields.length > 0) {
-    throw new HttpError(400, `Unsupported board field(s): ${unknownFields.join(', ')}`);
+    throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported board field(s): ${unknownFields.join(', ')}`);
   }
 
   // Deleting a board deletes its cards and lists too.
@@ -750,33 +782,33 @@ export const updateBoard = endpoint('Update board', async (req, res, actor) => {
   const changes: Record<string, unknown> = {};
   if (updateData.title !== undefined) {
     if (typeof updateData.title !== 'string' || !updateData.title.trim()) {
-      throw new HttpError(400, 'title must be a non-empty string');
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'title must be a non-empty string');
     }
     changes.title = updateData.title.trim();
   }
   for (const field of ['description', 'color'] as const) {
     if (updateData[field] !== undefined) {
       if (typeof updateData[field] !== 'string') {
-        throw new HttpError(400, `${field} must be a string`);
+        throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `${field} must be a string`);
       }
       changes[field] = updateData[field];
     }
   }
   if (updateData.pinned !== undefined) {
     if (typeof updateData.pinned !== 'boolean') {
-      throw new HttpError(400, 'pinned must be a boolean');
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'pinned must be a boolean');
     }
     changes.pinned = updateData.pinned;
   }
   if (updateData.members !== undefined) {
     if (!Array.isArray(updateData.members) || !updateData.members.every((member: unknown) => typeof member === 'string')) {
-      throw new HttpError(400, 'members must be an array of user IDs');
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'members must be an array of user IDs');
     }
     const memberIds: string[] = Array.from(new Set<string>(updateData.members));
     for (const memberId of memberIds) {
       const member = await requireOrgUser(memberId, actor.organizationId);
       if (!NON_CLIENT_ROLES.includes(normalizeRole(member.role))) {
-        throw new HttpError(400, 'Only staff users can be board members');
+        throw new HttpError(400, 'BOARD_MEMBERS_STAFF_ONLY', 'Only staff users can be board members');
       }
     }
     changes.members = memberIds;
@@ -806,7 +838,7 @@ export const createList = onRequest(
       const { boardId, title, position } = req.body;
 
       if (!boardId || typeof title !== 'string' || !title.trim()) {
-        return res.status(400).json({ error: 'Board ID and title are required' });
+        return sendError(res, 400, 'VALIDATION_REQUIRED_FIELD', 'Board ID and title are required');
       }
       await requireBoard(actor, boardId);
 
@@ -852,11 +884,11 @@ async function assertClientBelongsToBoard(clientId: string, boardId: string): Pr
     db.collection('clients').doc(clientId).get()
   ]);
   if (!boardDoc.exists) {
-    throw new HttpError(404, 'Board not found');
+    throw new HttpError(404, 'BOARD_NOT_FOUND', 'Board not found');
   }
   const client = clientDoc.data();
   if (!clientDoc.exists || client?.deleted === true || client?.organizationId !== boardDoc.data()?.organizationId) {
-    throw new HttpError(400, 'Client does not belong to this board\'s organization');
+    throw new HttpError(400, 'CLIENT_NOT_IN_ORGANIZATION', 'Client does not belong to this board\'s organization');
   }
 }
 
@@ -872,17 +904,17 @@ export const updateList = onRequest(
       const { id: listId, boardId: requestedBoardId, ...updateData } = req.body;
 
       if (!listId) {
-        return res.status(400).json({ error: 'List ID is required' });
+        return sendError(res, 400, 'VALIDATION_REQUIRED_FIELD', 'List ID is required');
       }
 
       const unknownFields = Object.keys(updateData).filter(key => !UPDATABLE_LIST_FIELDS.includes(key));
       if (unknownFields.length > 0) {
-        throw new HttpError(400, `Unsupported list field(s): ${unknownFields.join(', ')}`);
+        throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported list field(s): ${unknownFields.join(', ')}`);
       }
 
       const located = await locateList(listId, typeof requestedBoardId === 'string' ? requestedBoardId : undefined);
       if (!located) {
-        throw new HttpError(404, 'List not found');
+        throw new HttpError(404, 'LIST_NOT_FOUND', 'List not found');
       }
       await requireBoard(actor, located.boardId);
 
@@ -890,19 +922,19 @@ export const updateList = onRequest(
 
       if (updateData.title !== undefined) {
         if (typeof updateData.title !== 'string' || !updateData.title.trim()) {
-          throw new HttpError(400, 'title must be a non-empty string');
+          throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'title must be a non-empty string');
         }
         changes.title = updateData.title.trim();
       }
       if (updateData.position !== undefined) {
         if (typeof updateData.position !== 'number' || !Number.isFinite(updateData.position)) {
-          throw new HttpError(400, 'position must be a number');
+          throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'position must be a number');
         }
         changes.position = updateData.position;
       }
       if (updateData.isDone !== undefined) {
         if (typeof updateData.isDone !== 'boolean') {
-          throw new HttpError(400, 'isDone must be a boolean');
+          throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'isDone must be a boolean');
         }
         changes.isDone = updateData.isDone;
       }
@@ -911,7 +943,7 @@ export const updateList = onRequest(
           changes.clientId = null;
         } else {
           if (typeof updateData.clientId !== 'string' || !updateData.clientId) {
-            throw new HttpError(400, 'clientId must be a client ID or null');
+            throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'clientId must be a client ID or null');
           }
           await assertClientBelongsToBoard(updateData.clientId, located.boardId);
           changes.clientId = updateData.clientId;
@@ -951,15 +983,15 @@ export const createCard = onRequest(
       const { boardId, listId, title, description, dueDate, position } = req.body;
 
       if (!boardId || !listId || !title) {
-        return res.status(400).json({ error: 'Board ID, List ID, and title are required' });
+        return sendError(res, 400, 'VALIDATION_REQUIRED_FIELD', 'Board ID, List ID, and title are required');
       }
 
       if (actor.role === 'client') {
-        throw new HttpError(403, 'Clients cannot modify cards');
+        throw new HttpError(403, 'CLIENT_CANNOT_MODIFY_CARDS', 'Clients cannot modify cards');
       }
       const board = await requireBoard(actor, boardId);
       if (!await locateList(listId, board.id)) {
-        throw new HttpError(404, 'List not found on this board');
+        throw new HttpError(404, 'LIST_NOT_FOUND', 'List not found on this board');
       }
 
       const cardData = {
@@ -1016,20 +1048,20 @@ export const updateCard = onRequest(
       // never writable through here.
       const unknownFields = Object.keys(updateData).filter(key => !UPDATABLE_CARD_FIELDS.includes(key));
       if (unknownFields.length > 0) {
-        throw new HttpError(400, `Unsupported card field(s): ${unknownFields.join(', ')}`);
+        throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported card field(s): ${unknownFields.join(', ')}`);
       }
 
       const changes: Record<string, unknown> = {};
 
       if (updateData.title !== undefined) {
         if (typeof updateData.title !== 'string' || !updateData.title.trim()) {
-          throw new HttpError(400, 'title must be a non-empty string');
+          throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'title must be a non-empty string');
         }
         changes.title = updateData.title.trim();
       }
       if (updateData.description !== undefined) {
         if (typeof updateData.description !== 'string') {
-          throw new HttpError(400, 'description must be a string');
+          throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'description must be a string');
         }
         changes.description = updateData.description;
       }
@@ -1039,19 +1071,19 @@ export const updateCard = onRequest(
       }
       if (updateData.listId !== undefined) {
         if (typeof updateData.listId !== 'string' || !updateData.listId) {
-          throw new HttpError(400, 'listId must be a string');
+          throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'listId must be a string');
         }
         changes.listId = updateData.listId;
       }
       if (updateData.position !== undefined) {
         if (typeof updateData.position !== 'number' || !Number.isFinite(updateData.position)) {
-          throw new HttpError(400, 'position must be a number');
+          throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'position must be a number');
         }
         changes.position = updateData.position;
       }
       if (updateData.attachments !== undefined) {
         if (!Array.isArray(updateData.attachments)) {
-          throw new HttpError(400, 'attachments must be an array');
+          throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'attachments must be an array');
         }
         changes.attachments = updateData.attachments;
       }
@@ -1062,13 +1094,13 @@ export const updateCard = onRequest(
         const scopes = parseScopes(updateData.scopes);
         const addsAdministrative = scopes.includes('administrative') && !isAdministrativeCard(located.data);
         if (addsAdministrative && !canManageAdministrative(actor)) {
-          throw new HttpError(403, 'Only administrators and directors can mark a card as administrative');
+          throw new HttpError(403, 'CARD_ADMIN_ONLY', 'Only administrators and directors can mark a card as administrative');
         }
         changes.scopes = scopes;
       }
       if (updateData.status !== undefined) {
         if (updateData.status !== null && !isOneOf(CARD_STATUSES, updateData.status)) {
-          throw new HttpError(400, `status must be null or one of: ${CARD_STATUSES.join(', ')}`);
+          throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `status must be null or one of: ${CARD_STATUSES.join(', ')}`);
         }
         changes.status = updateData.status === null ? FieldValue.delete() : updateData.status;
       }
@@ -1095,7 +1127,7 @@ export const updateCard = onRequest(
 export const uploadFile = endpoint('Upload file', async (req, res, actor) => {
   const { boardId, cardId, fileName, fileType, fileData } = req.body;
   if (!boardId || typeof fileName !== 'string' || !fileName || typeof fileData !== 'string' || !fileData) {
-    throw new HttpError(400, 'Board ID, file name, and file data are required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Board ID, file name, and file data are required');
   }
 
   // Uploading to a card is a card modification.
@@ -1140,7 +1172,7 @@ export const uploadFile = endpoint('Upload file', async (req, res, actor) => {
 
 export const getCards = endpoint('Get cards', async (req, res, actor) => {
   if (typeof req.query.boardId !== 'string' || !req.query.boardId) {
-    throw new HttpError(400, 'Board ID is required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Board ID is required');
   }
   const board = await requireBoard(actor, req.query.boardId);
   // Archived cards are never listed; staff see administrative cards.
@@ -1163,14 +1195,14 @@ function serializeComment(id: string, data: FirebaseFirestore.DocumentData) {
     text: data.text,
     createdAt: toIsoString(data.createdAt),
     updatedAt: toIsoString(data.updatedAt),
-    author: data.author ?? { id: data.authorId, name: 'Unknown' }
+    author: data.author ?? { id: data.authorId, name: '' }
   };
 }
 
 export const createComment = endpoint('Create comment', async (req, res, actor) => {
   const { cardId, boardId, text } = req.body;
   if (!cardId || !boardId || typeof text !== 'string' || !text.trim()) {
-    throw new HttpError(400, 'Card ID, Board ID and text are required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Card ID, Board ID and text are required');
   }
   const located = await requireCard(actor, cardId, boardId);
   assertCanEditCard(actor, located.data);
@@ -1192,7 +1224,7 @@ export const createComment = endpoint('Create comment', async (req, res, actor) 
 export const getComments = endpoint('Get comments', async (req, res, actor) => {
   const { cardId, boardId } = req.query;
   if (!cardId || !boardId) {
-    throw new HttpError(400, 'Card ID and Board ID are required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Card ID and Board ID are required');
   }
   // Comments are internal: staff members of the card's board only (requireCard checks it).
   const located = await requireCard(actor, cardId, boardId);
@@ -1203,7 +1235,7 @@ export const getComments = endpoint('Get comments', async (req, res, actor) => {
 export const deleteComment = endpoint('Delete comment', async (req, res, actor) => {
   const { commentId, cardId, boardId } = req.body;
   if (!commentId || !cardId || !boardId) {
-    throw new HttpError(400, 'Comment ID, Card ID, and Board ID are required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Comment ID, Card ID, and Board ID are required');
   }
   const located = await requireCard(actor, cardId, boardId);
   assertCanEditCard(actor, located.data);
@@ -1232,14 +1264,14 @@ const MIN_PASSWORD_LENGTH = 6;
 function parseStaffRole(value: unknown): string {
   const role = normalizeRole(value);
   if (!isOneOf(STAFF_ROLES, role)) {
-    throw new HttpError(400, `role must be one of: ${STAFF_ROLES.join(', ')}`);
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `role must be one of: ${STAFF_ROLES.join(', ')}`);
   }
   return role.toUpperCase();
 }
 
 function requiredString(value: unknown, field: string): string {
   if (typeof value !== 'string' || !value.trim()) {
-    throw new HttpError(400, `${field} must be a non-empty string`);
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `${field} must be a non-empty string`);
   }
   return value.trim();
 }
@@ -1247,14 +1279,14 @@ function requiredString(value: unknown, field: string): string {
 function optionalString(value: unknown, field: string): string {
   if (value === undefined || value === null) return '';
   if (typeof value !== 'string') {
-    throw new HttpError(400, `${field} must be a string`);
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `${field} must be a string`);
   }
   return value.trim();
 }
 
 function parsePassword(value: unknown): string {
   if (typeof value !== 'string' || value.length < MIN_PASSWORD_LENGTH) {
-    throw new HttpError(400, `password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+    throw new HttpError(400, 'PASSWORD_TOO_SHORT', `password must be at least ${MIN_PASSWORD_LENGTH} characters`, { min: MIN_PASSWORD_LENGTH });
   }
   return value;
 }
@@ -1266,9 +1298,9 @@ function generateTempPassword(): string {
 /** Maps Firebase Auth failures of account changes to HTTP errors; anything else is returned unchanged. */
 function toAuthHttpError(error: unknown): unknown {
   const code = (error as { code?: string }).code;
-  if (code === 'auth/email-already-exists') return new HttpError(409, 'A user with this email already exists');
-  if (code === 'auth/invalid-email' || code === 'auth/invalid-password') return new HttpError(400, 'Invalid email or password');
-  if (code === 'auth/user-not-found') return new HttpError(404, 'User not found');
+  if (code === 'auth/email-already-exists') return new HttpError(409, 'EMAIL_ALREADY_EXISTS', 'A user with this email already exists');
+  if (code === 'auth/invalid-email' || code === 'auth/invalid-password') return new HttpError(400, 'EMAIL_OR_PASSWORD_INVALID', 'Invalid email or password');
+  if (code === 'auth/user-not-found') return new HttpError(404, 'USER_NOT_FOUND', 'User not found');
   return error;
 }
 
@@ -1305,14 +1337,14 @@ async function provisionUser(
 /** Loads a user of the actor's organization of the given kind ('client' or 'staff'); 404 otherwise. */
 async function requireManagedUser(actor: Actor, userId: unknown, kind: 'client' | 'staff') {
   if (typeof userId !== 'string' || !userId) {
-    throw new HttpError(400, 'ID is required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'ID is required');
   }
   const ref = db.collection('users').doc(userId);
   const doc = await ref.get();
   const data = doc.data();
   const isClient = normalizeRole(data?.role) === 'client';
   if (!data || data.deleted === true || data.organizationId !== actor.organizationId || isClient !== (kind === 'client')) {
-    throw new HttpError(404, kind === 'client' ? 'Client not found' : 'Employee not found');
+    throw new HttpError(404, kind === 'client' ? 'CLIENT_NOT_FOUND' : 'EMPLOYEE_NOT_FOUND', kind === 'client' ? 'Client not found' : 'Employee not found');
   }
   return { ref, data };
 }
@@ -1388,7 +1420,7 @@ export const updateEmployee = endpoint('Update employee', async (req, res, actor
 
   const unknownFields = Object.keys(updateData).filter(key => !UPDATABLE_EMPLOYEE_FIELDS.includes(key));
   if (unknownFields.length > 0) {
-    throw new HttpError(400, `Unsupported employee field(s): ${unknownFields.join(', ')}`);
+    throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported employee field(s): ${unknownFields.join(', ')}`);
   }
 
   const changes: Record<string, unknown> = {};
@@ -1401,7 +1433,7 @@ export const updateEmployee = endpoint('Update employee', async (req, res, actor
   if (updateData.role !== undefined) {
     const role = parseStaffRole(updateData.role);
     if (employee.ref.id === actor.id && normalizeRole(role) !== 'admin') {
-      throw new HttpError(400, 'You cannot remove your own administrator role');
+      throw new HttpError(400, 'OWN_ADMIN_ROLE_REMOVAL', 'You cannot remove your own administrator role');
     }
     changes.role = role;
   }
@@ -1459,7 +1491,7 @@ export const deleteEmployee = endpoint('Delete employee', async (req, res, actor
   assertAdmin(actor);
   const employee = await requireManagedUser(actor, req.body.id, 'staff');
   if (employee.ref.id === actor.id) {
-    throw new HttpError(400, 'You cannot delete your own account');
+    throw new HttpError(400, 'OWN_ACCOUNT_DELETION', 'You cannot delete your own account');
   }
   await disableUser(employee.ref);
   await removeUserFromChannels(actor.organizationId, employee.ref.id);
@@ -1530,7 +1562,7 @@ export const updateClient = endpoint('Update client', async (req, res, actor) =>
 
   const unknownFields = Object.keys(updateData).filter(key => !UPDATABLE_CLIENT_FIELDS.includes(key));
   if (unknownFields.length > 0) {
-    throw new HttpError(400, `Unsupported client field(s): ${unknownFields.join(', ')}`);
+    throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported client field(s): ${unknownFields.join(', ')}`);
   }
 
   const changes: Record<string, string> = {};
@@ -1542,7 +1574,7 @@ export const updateClient = endpoint('Update client', async (req, res, actor) =>
   }
   if (updateData.status !== undefined) {
     if (!CLIENT_STATUSES.includes(updateData.status)) {
-      throw new HttpError(400, `status must be one of: ${CLIENT_STATUSES.join(', ')}`);
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `status must be one of: ${CLIENT_STATUSES.join(', ')}`);
     }
     changes.status = updateData.status;
   }
@@ -1591,7 +1623,7 @@ export const getActivities = endpoint('Get activities', async (req, res, actor) 
   assertStaffOfOrganization(actor, actor.organizationId);
   const limit = req.query.limit === undefined ? DEFAULT_ACTIVITY_LIMIT : Number(req.query.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ACTIVITY_LIMIT) {
-    throw new HttpError(400, `limit must be an integer between 1 and ${MAX_ACTIVITY_LIMIT}`);
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `limit must be an integer between 1 and ${MAX_ACTIVITY_LIMIT}`);
   }
   const snapshot = await db.collection('organizations').doc(actor.organizationId)
     .collection('activities').orderBy('timestamp', 'desc').limit(limit).get();
@@ -1600,7 +1632,6 @@ export const getActivities = endpoint('Get activities', async (req, res, actor) 
     return {
       id: doc.id,
       type: data.type,
-      message: data.message,
       userName: data.userName ?? null,
       projectName: data.projectName ?? null,
       timestamp: toIsoString(data.timestamp),
@@ -1611,16 +1642,15 @@ export const getActivities = endpoint('Get activities', async (req, res, actor) 
 
 export const createActivity = endpoint('Create activity', async (req, res, actor) => {
   assertStaffOfOrganization(actor, actor.organizationId);
-  const { type, message, metadata } = req.body;
+  const { type, metadata } = req.body;
   if (!ACTIVITY_TYPES.includes(type)) {
-    throw new HttpError(400, `type must be one of: ${ACTIVITY_TYPES.join(', ')}`);
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `type must be one of: ${ACTIVITY_TYPES.join(', ')}`);
   }
   if (metadata !== undefined && (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata))) {
-    throw new HttpError(400, 'metadata must be an object');
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'metadata must be an object');
   }
   const ref = await db.collection('organizations').doc(actor.organizationId).collection('activities').add({
     type,
-    message: requiredString(message, 'message'),
     userName: typeof metadata?.userName === 'string' ? metadata.userName : null,
     projectName: typeof metadata?.projectName === 'string' ? metadata.projectName : null,
     metadata: metadata ?? null,
@@ -1999,7 +2029,7 @@ export const seedDatabase = onRequest(
     try {
       // The seed deletes the organization's data first: never allow that outside the emulators.
       if (!isEmulator) {
-        throw new HttpError(403, 'seedDatabase only runs in the Firebase emulators');
+        throw new HttpError(403, 'SEED_EMULATOR_ONLY', 'seedDatabase only runs in the Firebase emulators');
       }
       logger.info('Seeding the demo organization...');
       const { counts, logins } = await writeDemoData();
@@ -2012,7 +2042,7 @@ export const seedDatabase = onRequest(
       }
       logger.error('Seed database error:', error);
       const details = error instanceof Error ? error.message : String(error);
-      return res.status(500).json({ success: false, error: 'Failed to seed database', details });
+      return res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to seed database' }, details });
     }
   });
 });
@@ -2032,13 +2062,13 @@ export const deleteList = onRequest(
         const { listId, boardId } = req.body;
 
         if (!listId) {
-          return res.status(400).json({ error: 'List ID is required' });
+          return sendError(res, 400, 'VALIDATION_REQUIRED_FIELD', 'List ID is required');
         }
 
         const actor = await authenticate(req);
         const list = await locateList(listId, typeof boardId === 'string' ? boardId : undefined);
         if (!list) {
-          throw new HttpError(404, 'List not found');
+          throw new HttpError(404, 'LIST_NOT_FOUND', 'List not found');
         }
         await requireBoard(actor, list.boardId);
 
@@ -2172,7 +2202,7 @@ export const moveCard = onRequest(
         const cardId = req.body.cardId ?? req.body.id;
 
         if (!cardId || !listId || position === undefined) {
-          return res.status(400).json({ error: 'Card ID, List ID, and position are required' });
+          return sendError(res, 400, 'VALIDATION_REQUIRED_FIELD', 'Card ID, List ID, and position are required');
         }
 
         const actor = await authenticate(req);
@@ -2181,7 +2211,7 @@ export const moveCard = onRequest(
 
         const targetList = await locateList(listId, located.boardId);
         if (!targetList) {
-          throw new HttpError(404, 'Target list not found on this board');
+          throw new HttpError(404, 'LIST_NOT_FOUND', 'Target list not found on this board');
         }
 
         const boardDoc = await db.collection('boards').doc(located.boardId).get();
@@ -2205,14 +2235,14 @@ export const moveCard = onRequest(
 export const reorderLists = endpoint('Reorder lists', async (req, res, actor) => {
   const { boardId, listOrders } = req.body;
   if (!Array.isArray(listOrders)) {
-    throw new HttpError(400, 'Board ID and list orders are required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Board ID and list orders are required');
   }
   const board = await requireBoard(actor, boardId);
 
   const batch = db.batch();
   for (const order of listOrders) {
     if (typeof order?.id !== 'string' || !order.id || typeof order.position !== 'number' || !Number.isFinite(order.position)) {
-      throw new HttpError(400, 'listOrders must be an array of { id: string, position: number }');
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'listOrders must be an array of { id: string, position: number }');
     }
     batch.update(board.ref.collection('lists').doc(order.id), {
       position: order.position,
@@ -2226,7 +2256,7 @@ export const reorderLists = endpoint('Reorder lists', async (req, res, actor) =>
 export const updateBoardBackground = endpoint('Update board background', async (req, res, actor) => {
   const { boardId, backgroundUrl } = req.body;
   if (typeof backgroundUrl !== 'string' || !backgroundUrl) {
-    throw new HttpError(400, 'Board ID and background URL are required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Board ID and background URL are required');
   }
   const board = await requireBoard(actor, boardId);
   await board.ref.update({ backgroundUrl, updatedAt: FieldValue.serverTimestamp() });
@@ -2265,14 +2295,14 @@ export const getCalendarEvents = endpoint('Get calendar events', async (req, res
 async function loadCardMembershipContext(actor: Actor, boardId: unknown, cardId: unknown, userId: unknown) {
   if (typeof boardId !== 'string' || typeof cardId !== 'string' || typeof userId !== 'string'
       || !boardId || !cardId || !userId) {
-    throw new HttpError(400, 'boardId, cardId and userId are required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'boardId, cardId and userId are required');
   }
 
   const board = await requireBoard(actor, boardId);
   const cardRef = board.ref.collection('cards').doc(cardId);
   const cardDoc = await cardRef.get();
   if (!cardDoc.exists) {
-    throw new HttpError(404, 'Card not found');
+    throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found');
   }
   assertCanEditCard(actor, cardDoc.data() as FirebaseFirestore.DocumentData);
 
@@ -2363,7 +2393,7 @@ export const getUpcomingDeadlines = onRequest(
       if (req.query.days !== undefined) {
         days = Number(req.query.days);
         if (!Number.isInteger(days) || days < 1 || days > MAX_DEADLINE_DAYS) {
-          throw new HttpError(400, `days must be an integer between 1 and ${MAX_DEADLINE_DAYS}`);
+          throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `days must be an integer between 1 and ${MAX_DEADLINE_DAYS}`);
         }
       }
 
@@ -2422,7 +2452,7 @@ export const getClientCards = onRequest(
     try {
       const actor = await authenticate(req);
       if (actor.role !== 'client') {
-        throw new HttpError(403, 'Only clients can use this endpoint');
+        throw new HttpError(403, 'CLIENT_ONLY', 'Only clients can use this endpoint');
       }
       const { id: clientId, organizationId } = actor;
 
@@ -2487,7 +2517,7 @@ export const getClientWorkLog = onRequest(
     try {
       const actor = await authenticate(req);
       if (actor.role !== 'client') {
-        throw new HttpError(403, 'Only clients can use this endpoint');
+        throw new HttpError(403, 'CLIENT_ONLY', 'Only clients can use this endpoint');
       }
       const { id: clientId, organizationId } = actor;
 
@@ -2584,25 +2614,25 @@ function parseEntryChanges(
   const allowed = source === 'manual' ? MANUAL_ENTRY_FIELDS : CARD_ENTRY_FIELDS;
   const unknown = Object.keys(input).filter(key => !allowed.includes(key));
   if (unknown.length > 0) {
-    throw new HttpError(400, `Unsupported accounting field(s): ${unknown.join(', ')}`);
+    throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported accounting field(s): ${unknown.join(', ')}`);
   }
   if (mode === 'create') {
     const missing = REQUIRED_MANUAL_ENTRY_FIELDS.filter(field => input[field] === undefined);
     if (missing.length > 0) {
-      throw new HttpError(400, `Missing required field(s): ${missing.join(', ')}`);
+      throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', `Missing required field(s): ${missing.join(', ')}`);
     }
   }
 
   const changes: Record<string, unknown> = {};
   if (input.title !== undefined) {
     if (typeof input.title !== 'string' || !input.title.trim()) {
-      throw new HttpError(400, 'title must be a non-empty string');
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'title must be a non-empty string');
     }
     changes.title = input.title.trim();
   }
   if (input.type !== undefined) {
     if (!isOneOf(ACCOUNTING_TYPES, input.type)) {
-      throw new HttpError(400, `type must be one of: ${ACCOUNTING_TYPES.join(', ')}`);
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `type must be one of: ${ACCOUNTING_TYPES.join(', ')}`);
     }
     changes.type = input.type;
   }
@@ -2615,20 +2645,20 @@ function parseEntryChanges(
   }
   if (input.currency !== undefined) {
     if (!isOneOf(CURRENCIES, input.currency)) {
-      throw new HttpError(400, `currency must be one of: ${CURRENCIES.join(', ')}`);
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `currency must be one of: ${CURRENCIES.join(', ')}`);
     }
     changes.currency = input.currency;
   }
   if (input.date !== undefined) {
     const date = parseDueDate(input.date);
     if (!date) {
-      throw new HttpError(400, 'date must be a valid ISO date string');
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'date must be a valid ISO date string');
     }
     changes.date = date;
   }
   if (input.status !== undefined) {
     if (!isOneOf(ACCOUNTING_STATUSES, input.status)) {
-      throw new HttpError(400, `status must be one of: ${ACCOUNTING_STATUSES.join(', ')}`);
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `status must be one of: ${ACCOUNTING_STATUSES.join(', ')}`);
     }
     changes.status = input.status;
   }
@@ -2639,7 +2669,7 @@ function parseEntryChanges(
     } else if (typeof note === 'string') {
       changes.note = note.trim() === '' ? FieldValue.delete() : note.trim();
     } else {
-      throw new HttpError(400, 'note must be a string or null');
+      throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'note must be a string or null');
     }
   }
   return changes;
@@ -2654,13 +2684,13 @@ function entryFieldsOf(body: Record<string, unknown>): Record<string, unknown> {
 /** Loads an entry of the actor's organization (404 when it does not exist). */
 async function requireAccountingEntry(actor: Actor, organizationId: unknown, entryId: unknown) {
   if (typeof organizationId !== 'string' || !organizationId || typeof entryId !== 'string' || !entryId) {
-    throw new HttpError(400, 'organizationId and id are required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'organizationId and id are required');
   }
   assertAccountingOrganization(actor, organizationId);
   const ref = accountingEntries(organizationId).doc(entryId);
   const doc = await ref.get();
   if (!doc.exists) {
-    throw new HttpError(404, 'Accounting entry not found');
+    throw new HttpError(404, 'ACCOUNTING_ENTRY_NOT_FOUND', 'Accounting entry not found');
   }
   return { ref, data: doc.data() as FirebaseFirestore.DocumentData };
 }
@@ -2687,7 +2717,7 @@ function accountingEndpoint(
 export const getAccountingEntries = accountingEndpoint('Get accounting entries', async (req, res, actor) => {
   const { organizationId } = req.query;
   if (typeof organizationId !== 'string' || !organizationId) {
-    throw new HttpError(400, 'organizationId is required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'organizationId is required');
   }
   assertAccountingOrganization(actor, organizationId);
 
@@ -2721,7 +2751,7 @@ export const getCardAccounting = accountingEndpoint('Get card accounting', async
 export const createAccountingEntry = accountingEndpoint('Create accounting entry', async (req, res, actor) => {
   const { organizationId } = req.body;
   if (typeof organizationId !== 'string' || !organizationId) {
-    throw new HttpError(400, 'organizationId is required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'organizationId is required');
   }
   assertAccountingOrganization(actor, organizationId);
 
@@ -2742,7 +2772,7 @@ export const createAccountingEntry = accountingEndpoint('Create accounting entry
 export const updateAccountingEntry = accountingEndpoint('Update accounting entry', async (req, res, actor) => {
   const entry = await requireAccountingEntry(actor, req.body.organizationId, req.body.id);
   if (entry.data.removed === true) {
-    throw new HttpError(409, 'Removed entries cannot be changed');
+    throw new HttpError(409, 'ACCOUNTING_ENTRY_REMOVED', 'Removed entries cannot be changed');
   }
   const source = entry.data.source === 'card' ? 'card' : 'manual';
   const changes = parseEntryChanges(entryFieldsOf(req.body), source, 'update');
@@ -2754,7 +2784,7 @@ export const updateAccountingEntry = accountingEndpoint('Update accounting entry
 export const deleteAccountingEntry = accountingEndpoint('Delete accounting entry', async (req, res, actor) => {
   const entry = await requireAccountingEntry(actor, req.body.organizationId, req.body.id);
   if (entry.data.source === 'card') {
-    throw new HttpError(400, 'Card entries cannot be deleted; remove the accounting scope from the card instead');
+    throw new HttpError(400, 'ACCOUNTING_CARD_ENTRY_NOT_DELETABLE', 'Card entries cannot be deleted; remove the accounting scope from the card instead');
   }
   await entry.ref.delete();
   res.json({ success: true });
@@ -2764,7 +2794,7 @@ export const deleteAccountingEntry = accountingEndpoint('Delete accounting entry
 export const getPayroll = accountingEndpoint('Get payroll', async (req, res, actor) => {
   const { organizationId } = req.query;
   if (typeof organizationId !== 'string' || !organizationId) {
-    throw new HttpError(400, 'organizationId is required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'organizationId is required');
   }
   assertAccountingOrganization(actor, organizationId);
 
@@ -2805,7 +2835,7 @@ export const getCardAttachments = onRequest(
       const { cardId, boardId } = req.query;
 
       if (!cardId || !boardId) {
-        return res.status(400).json({ error: 'Card ID and Board ID are required' });
+        return sendError(res, 400, 'VALIDATION_REQUIRED_FIELD', 'Card ID and Board ID are required');
       }
       await requireCard(actor, cardId, boardId);
 
@@ -2839,7 +2869,7 @@ export const updateCardAttachments = onRequest(
       const { cardId, boardId, attachmentId } = req.body;
 
       if (!cardId || !boardId || !attachmentId) {
-        return res.status(400).json({ error: 'Card ID, Board ID, and attachment ID are required' });
+        return sendError(res, 400, 'VALIDATION_REQUIRED_FIELD', 'Card ID, Board ID, and attachment ID are required');
       }
 
       const actor = await authenticate(req);
@@ -2850,12 +2880,12 @@ export const updateCardAttachments = onRequest(
       // Get attachment info
       const attachmentDoc = await db.collection('files').doc(attachmentId).get();
       if (!attachmentDoc.exists) {
-        return res.status(404).json({ error: 'Attachment not found' });
+        return sendError(res, 404, 'ATTACHMENT_NOT_FOUND', 'Attachment not found');
       }
 
       const attachmentData = attachmentDoc.data();
       if (attachmentData?.boardId !== located.boardId) {
-        throw new HttpError(403, 'Attachment belongs to another board');
+        throw new HttpError(403, 'ATTACHMENT_BOARD_MISMATCH', 'Attachment belongs to another board');
       }
       const cardData = (await cardRef.get()).data();
       const currentAttachments = cardData?.attachments || [];
@@ -2909,7 +2939,7 @@ export const removeCardAttachment = onRequest(
       const { cardId, boardId, attachmentId } = req.body;
 
       if (!cardId || !boardId || !attachmentId) {
-        return res.status(400).json({ error: 'Card ID, Board ID, and attachment ID are required' });
+        return sendError(res, 400, 'VALIDATION_REQUIRED_FIELD', 'Card ID, Board ID, and attachment ID are required');
       }
 
       const actor = await authenticate(req);
@@ -2948,14 +2978,14 @@ export const createDirectChannel = endpoint('Create direct channel', async (req,
   assertStaffOfOrganization(actor, actor.organizationId);
   const { userId } = req.body;
   if (typeof userId !== 'string' || !userId) {
-    throw new HttpError(400, 'userId is required');
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'userId is required');
   }
   if (userId === actor.id) {
-    throw new HttpError(400, 'You cannot start a direct message with yourself');
+    throw new HttpError(400, 'DIRECT_MESSAGE_SELF', 'You cannot start a direct message with yourself');
   }
   const other = await requireOrgUser(userId, actor.organizationId);
   if (other.deleted === true || !NON_CLIENT_ROLES.includes(normalizeRole(other.role))) {
-    throw new HttpError(400, 'Direct messages are only possible between staff members');
+    throw new HttpError(400, 'DIRECT_MESSAGE_STAFF_ONLY', 'Direct messages are only possible between staff members');
   }
   const channelId = await ensureDirectChannel(actor.organizationId, actor.id, userId);
   res.json({ id: channelId });
@@ -2975,12 +3005,12 @@ export const updateClientChannelMembers = endpoint('Update client channel member
   const client = await requireManagedUser(actor, req.body.clientId, 'client');
   const { staffIds } = req.body;
   if (!Array.isArray(staffIds) || !staffIds.every((id: unknown) => typeof id === 'string' && id !== '')) {
-    throw new HttpError(400, 'staffIds must be an array of user IDs');
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'staffIds must be an array of user IDs');
   }
   for (const staffId of new Set<string>(staffIds)) {
     const member = await requireOrgUser(staffId, actor.organizationId);
     if (member.deleted === true || !NON_CLIENT_ROLES.includes(normalizeRole(member.role))) {
-      throw new HttpError(400, 'Only staff members can join a client channel');
+      throw new HttpError(400, 'CLIENT_CHANNEL_STAFF_ONLY', 'Only staff members can join a client channel');
     }
   }
   const memberIds = await syncClientChannel(

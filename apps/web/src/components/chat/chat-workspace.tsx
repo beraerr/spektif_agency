@@ -102,7 +102,6 @@ export function ChatWorkspace({ variant }: ChatWorkspaceProps) {
     return (
       <p role="alert" className="p-8 text-center text-sm text-destructive">
         {t('loadError')}
-        {chat.error && <span className="mt-1 block text-xs opacity-80">{chat.error}</span>}
       </p>
     )
   }

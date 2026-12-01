@@ -2,9 +2,9 @@
 
 import { useSession } from 'next-auth/react'
 import { signOutEverywhere } from '@/lib/auth-client'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/navigation'
 import { useEffect, useState } from 'react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
 import { EMPLOYEE_LEVELS, DEFAULT_EMPLOYEE_LEVEL, type EmployeeLevel } from '@/types/user'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -22,7 +22,10 @@ import { CreateEmployeeModal } from '@/components/employee/create-employee-modal
 import { CreateClientModal } from '@/components/client/create-client-modal'
 import EmployeeDashboardPage from '@/app/[locale]/employee/dashboard/page'
 import ClientDashboardPage from '@/app/[locale]/client/dashboard/page'
-import { useActivities, formatActivityTime } from '@/hooks/use-activities'
+import { useActivities } from '@/hooks/use-activities'
+import { useFormat } from '@/hooks/use-format'
+import { useErrorMessage } from '@/hooks/use-error-message'
+import { boardPath, loginPath } from '@/lib/routes'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 import { ChatUnreadBadge } from '@/components/chat/chat-unread-badge'
 
@@ -30,12 +33,11 @@ export default function DashboardPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
   const t = useTranslations()
-  const locale = useLocale()
   const [activeView, setActiveView] = useState('home')
 
   useEffect(() => {
     if (status === 'unauthenticated') {
-      router.push('/tr/auth/login')
+      router.push(loginPath())
     }
   }, [status, router])
 
@@ -45,7 +47,7 @@ export default function DashboardPage() {
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white">Yukleniyor...</p>
+          <p className="text-white">{t('common.loading')}</p>
         </div>
       </div>
     )
@@ -57,7 +59,7 @@ export default function DashboardPage() {
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white">Session yukleniyor...</p>
+          <p className="text-white">{t('common.loading')}</p>
         </div>
       </div>
     )
@@ -87,7 +89,7 @@ export default function DashboardPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
         <div className="text-center">
-          <p className="text-white">Yukleniyor...</p>
+          <p className="text-white">{t('common.loading')}</p>
         </div>
       </div>
     )
@@ -104,8 +106,8 @@ export default function DashboardPage() {
               <span className="text-black font-bold text-lg">S</span>
             </div>
             <div>
-              <h1 className="text-lg font-bold">Spektif Agency</h1>
-              <p className="text-xs text-muted-foreground">Workspace</p>
+              <h1 className="text-lg font-bold">{t('common.appName')}</h1>
+              <p className="text-xs text-muted-foreground">{t('dashboard.workspace')}</p>
             </div>
           </div>
         </div>
@@ -118,7 +120,7 @@ export default function DashboardPage() {
             onClick={() => setActiveView('home')}
           >
             <Home className="w-4 h-4 mr-3" />
-            Ana Sayfa
+            {t('nav.home')}
           </Button>
           
           <Button
@@ -127,7 +129,7 @@ export default function DashboardPage() {
             onClick={() => setActiveView('templates')}
           >
             <Folder className="w-4 h-4 mr-3" />
-            Şablonlar
+            {t('dashboard.templates')}
           </Button>
 
           {/* Only show Members and Clients for Admin */}
@@ -139,7 +141,7 @@ export default function DashboardPage() {
                 onClick={() => setActiveView('members')}
               >
                 <UserCheck className="w-4 h-4 mr-3" />
-                Çalışanlar
+                {t('dashboard.employees')}
               </Button>
 
               <Button
@@ -148,13 +150,13 @@ export default function DashboardPage() {
                 onClick={() => setActiveView('clients')}
               >
                 <Building2 className="w-4 h-4 mr-3" />
-                Müşteriler
+                {t('dashboard.clients')}
               </Button>
 
               <Button
                 variant="ghost"
                 className="w-full justify-start"
-                onClick={() => router.push(`/${locale}/org/${session.user.organizationId}/accounting`)}
+                onClick={() => router.push(`/org/${session.user.organizationId}/accounting`)}
               >
                 <Wallet className="w-4 h-4 mr-3" />
                 {t('nav.accounting')}
@@ -165,7 +167,7 @@ export default function DashboardPage() {
           <Button
             variant="ghost"
             className="w-full justify-start"
-            onClick={() => router.push(`/${locale}/org/${session.user.organizationId}/chat`)}
+            onClick={() => router.push(`/org/${session.user.organizationId}/chat`)}
           >
             <MessageSquare className="w-4 h-4 mr-3" />
             {t('nav.chat')}
@@ -180,7 +182,7 @@ export default function DashboardPage() {
               onClick={() => signOutEverywhere().catch(error => console.error('Sign-out failed:', error))}
             >
               <LogOut className="w-4 h-4 mr-3" />
-              Çıkış Yap
+              {t('common.signOut')}
             </Button>
           </div>
         </nav>
@@ -193,16 +195,16 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between px-6 py-4">
             <div>
               <h2 className="text-xl font-semibold">
-                {activeView === 'home' && 'Ana Sayfa'}
-                {activeView === 'templates' && 'Şablonlar'}
-                {activeView === 'members' && 'Çalışanlar'}
-                {activeView === 'clients' && 'Müşteriler'}
+                {activeView === 'home' && t('nav.home')}
+                {activeView === 'templates' && t('dashboard.templates')}
+                {activeView === 'members' && t('dashboard.employees')}
+                {activeView === 'clients' && t('dashboard.clients')}
               </h2>
               <p className="text-sm text-muted-foreground">
-                {activeView === 'home' && 'Projenize genel bakış'}
-                {activeView === 'templates' && 'Mevcut board şablonlarınız'}
-                {activeView === 'members' && 'Çalışanlarınızı yönetin'}
-                {activeView === 'clients' && 'Müşteri bilgilerini yönetin'}
+                {activeView === 'home' && t('dashboard.subtitle.home')}
+                {activeView === 'templates' && t('dashboard.subtitle.templates')}
+                {activeView === 'members' && t('dashboard.subtitle.employees')}
+                {activeView === 'clients' && t('dashboard.subtitle.clients')}
               </p>
             </div>
 
@@ -227,6 +229,7 @@ export default function DashboardPage() {
 
 function HomeView({ session }: { session: any }) {
   const t = useTranslations()
+  const format = useFormat()
   const firstName = session.user?.name?.split(' ')[0] || ''
   const [stats, setStats] = useState({ projects: 0, completed: 0, pending: 0, members: 0 })
   
@@ -276,10 +279,10 @@ function HomeView({ session }: { session: any }) {
     <div className="space-y-6">
       <div className="mb-8">
         <h3 className="text-2xl font-bold mb-2">
-          Merhaba, {firstName}! 👋
+          {t('dashboard.greeting', { name: firstName })}
         </h3>
         <p className="text-muted-foreground">
-          Bugün hangi projelerde çalışacaksınız?
+          {t('dashboard.greetingQuestion')}
         </p>
       </div>
 
@@ -287,45 +290,45 @@ function HomeView({ session }: { session: any }) {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Aktif Projeler</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('dashboard.activeProjects')}</CardTitle>
             <Folder className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats.projects}</div>
-            <p className="text-xs text-muted-foreground">Proje etiketli kartlar</p>
+            <p className="text-xs text-muted-foreground">{t('dashboard.stats.projectsHint')}</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Tamamlanan Görevler</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('dashboard.completedTasks')}</CardTitle>
             <Sparkles className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats.completed}</div>
-            <p className="text-xs text-muted-foreground">Tamamlanan listesinde</p>
+            <p className="text-xs text-muted-foreground">{t('dashboard.stats.completedHint')}</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Bekleyen Görevler</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('dashboard.pendingTasks')}</CardTitle>
             <Calendar className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats.pending}</div>
-            <p className="text-xs text-muted-foreground">Diger listelerden</p>
+            <p className="text-xs text-muted-foreground">{t('dashboard.stats.pendingHint')}</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Takım Üyeleri</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('dashboard.teamMembers')}</CardTitle>
             <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats.members}</div>
-            <p className="text-xs text-muted-foreground">Calisan + Musteri</p>
+            <p className="text-xs text-muted-foreground">{t('dashboard.stats.membersHint')}</p>
           </CardContent>
         </Card>
       </div>
@@ -334,7 +337,7 @@ function HomeView({ session }: { session: any }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <CardHeader>
-            <CardTitle>Son Aktiviteler</CardTitle>
+            <CardTitle>{t('dashboard.recentActivity')}</CardTitle>
           </CardHeader>
           <CardContent>
             {activitiesLoading ? (
@@ -343,7 +346,7 @@ function HomeView({ session }: { session: any }) {
               </div>
             ) : activities.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
-                <p className="text-sm">Henüz aktivite yok</p>
+                <p className="text-sm">{t('dashboard.noActivity')}</p>
               </div>
             ) : (
               <div className="space-y-4">
@@ -360,10 +363,18 @@ function HomeView({ session }: { session: any }) {
                     <div key={activity.id} className="flex items-center space-x-3">
                       <div className={`w-2 h-2 ${dotColor} rounded-full`}></div>
                       <div className="flex-1">
-                        <p className="text-sm" dangerouslySetInnerHTML={{ __html: activity.message }} />
-                        <p className="text-xs text-muted-foreground">
-                          {formatActivityTime(activity.timestamp)}
+                        <p className="text-sm">
+                          {t.rich(`dashboard.activity.${activity.type}`, {
+                            userName: activity.userName ?? t('dashboard.activity.someone'),
+                            projectName: activity.projectName ?? '',
+                            b: (chunks) => <span className="font-medium">{chunks}</span>,
+                          })}
                         </p>
+                        {activity.timestamp && (
+                          <p className="text-xs text-muted-foreground">
+                            {format.relative(activity.timestamp)}
+                          </p>
+                        )}
                       </div>
                     </div>
                   )
@@ -387,6 +398,9 @@ function HomeView({ session }: { session: any }) {
 }
 
 function TemplatesView({ session }: { session: any }) {
+  const t = useTranslations()
+  const router = useRouter()
+  const errorMessage = useErrorMessage()
   const organizationId: string | undefined = session.user?.organizationId
   const [boards, setBoards] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -456,10 +470,10 @@ function TemplatesView({ session }: { session: any }) {
     // Save to database so all users see the same background
     try {
       await apiClient.updateBoardBackground(boardId, backgroundUrl)
-      toast.success('Arkaplan kaydedildi!')
+      toast.success(t('boards.messages.backgroundSaved'))
     } catch (error) {
       console.error('Error saving background to database:', error)
-      toast.error('Arkaplan kaydedilemedi')
+      toast.error(t('boards.messages.backgroundSaveFailed'))
     }
   }
 
@@ -480,11 +494,11 @@ function TemplatesView({ session }: { session: any }) {
       await apiClient.pinBoard(boardId, pinned)
       // Reload boards to get fresh data (force refresh)
       await loadBoards(true)
-      toast.success(pinned ? 'Board pinlendi!' : 'Board pin kaldirildi!')
+      toast.success(pinned ? t('boards.messages.pinned') : t('boards.messages.unpinned'))
       setShowBoardSettings(null)
     } catch (error) {
       console.error('Error pinning board:', error)
-      toast.error('Board pinlenirken hata olustu')
+      toast.error(t('boards.messages.pinFailed'))
     }
   }
 
@@ -496,7 +510,7 @@ function TemplatesView({ session }: { session: any }) {
       
       const currentMembers = board.members || []
       if (currentMembers.includes(memberId)) {
-        toast.error('Bu uye zaten board\'a ekli')
+        toast.error(t('boards.messages.memberAlreadyAdded'))
         return
       }
       
@@ -506,10 +520,10 @@ function TemplatesView({ session }: { session: any }) {
       
       // Reload boards to get fresh data (force refresh)
       await loadBoards(true)
-      toast.success('Uye board\'a eklendi!')
+      toast.success(t('boards.messages.memberAdded'))
     } catch (error) {
       console.error('Error adding board member:', error)
-      toast.error('Uye eklenirken hata olustu')
+      toast.error(t('boards.messages.memberAddFailed'))
     }
   }
 
@@ -527,35 +541,28 @@ function TemplatesView({ session }: { session: any }) {
       
       // Reload boards to get fresh data (force refresh)
       await loadBoards(true)
-      toast.success('Uye board\'dan cikarildi!')
+      toast.success(t('boards.messages.memberRemoved'))
     } catch (error) {
       console.error('Error removing board member:', error)
-      toast.error('Uye cikarilirken hata olustu')
+      toast.error(t('boards.messages.memberRemoveFailed'))
     }
   }
 
   // Handle board deletion
   const handleDeleteBoard = async (boardId: string) => {
-    if (!confirm('Bu boardu silmek istediginizden emin misiniz? Bu islem geri alinamaz.')) {
+    if (!confirm(t('boards.messages.deleteConfirm'))) {
       return
     }
     
     try {
-      const result = await apiClient.deleteBoard(boardId) as any
-      console.log('Delete board result:', result)
-      
-      if (result?.success) {
-        // Reload boards to get fresh data (force refresh)
-        await loadBoards(true)
-        toast.success('Board silindi!')
-        setShowBoardSettings(null)
-      } else {
-        throw new Error(result?.error || 'Board silinemedi')
-      }
-    } catch (error: any) {
+      await apiClient.deleteBoard(boardId)
+      // Reload boards to get fresh data (force refresh)
+      await loadBoards(true)
+      toast.success(t('boards.messages.deleted'))
+      setShowBoardSettings(null)
+    } catch (error) {
       console.error('Error deleting board:', error)
-      const errorMessage = error?.response?.data?.error || error?.message || 'Board silinirken hata olustu'
-      toast.error(errorMessage)
+      toast.error(errorMessage(error))
     }
   }
 
@@ -565,16 +572,17 @@ function TemplatesView({ session }: { session: any }) {
       setIsCreating(true)
       const user = session as any
       const userId = user?.user?.id
-      const userName = user?.user?.name || 'Admin'
+      const userName: string = user?.user?.name ?? ''
+      const boardTitle = t('boards.defaultTitle')
       if (!userId || !organizationId) {
         console.error('Cannot create board: session has no user or organization')
-        toast.error('Board oluşturulurken hata oluştu')
+        toast.error(t('boards.messages.createFailed'))
         return
       }
       
       const newBoard = await apiClient.createBoard({
-        title: 'Yeni Board',
-        description: 'Board açıklaması...',
+        title: boardTitle,
+        description: t('boards.defaultDescription'),
         color: '#4ADE80'
       })
       
@@ -582,15 +590,15 @@ function TemplatesView({ session }: { session: any }) {
       try {
         await apiClient.createList({
           boardId: (newBoard as any).id,
-          title: 'To Do'
+          title: t('boards.defaultLists.todo')
         })
         await apiClient.createList({
           boardId: (newBoard as any).id,
-          title: 'In Progress'
+          title: t('boards.defaultLists.inProgress')
         })
         await apiClient.createList({
           boardId: (newBoard as any).id,
-          title: 'Done'
+          title: t('boards.defaultLists.done')
         })
       } catch (listError) {
         console.error('Error creating default lists:', listError)
@@ -601,10 +609,9 @@ function TemplatesView({ session }: { session: any }) {
       try {
         await apiClient.createActivity(
           'project_created',
-          `<span class="font-medium">${userName}</span> yeni board oluşturdu: <span class="font-medium">Yeni Board</span>`,
           {
             userName,
-            projectName: 'Yeni Board',
+            projectName: boardTitle,
             boardId: (newBoard as any).id
           }
         )
@@ -614,12 +621,12 @@ function TemplatesView({ session }: { session: any }) {
       
       // Reload boards from server to get fresh data (force refresh to bypass cache)
       await loadBoards(true)
-      toast.success('Board başarıyla oluşturuldu!')
+      toast.success(t('boards.messages.created'))
       
       // Stay on templates page - no redirect
     } catch (error) {
       console.error('Board creation error:', error)
-      toast.error('Board oluşturulurken hata oluştu')
+      toast.error(errorMessage(error))
     } finally {
       setIsCreating(false)
     }
@@ -660,7 +667,7 @@ function TemplatesView({ session }: { session: any }) {
       }
     } catch (error) {
       console.error('Error fetching boards:', error)
-      toast.error('Boardlar yuklenirken hata olustu')
+      toast.error(t('boards.messages.loadFailed'))
     } finally {
       setLoading(false)
     }
@@ -681,7 +688,7 @@ function TemplatesView({ session }: { session: any }) {
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
           <div className="w-8 h-8 bg-brand-primary rounded-full animate-spin mx-auto mb-4"></div>
-          <p>Şablonlar yükleniyor...</p>
+          <p>{t('dashboard.templatesLoading')}</p>
         </div>
       </div>
     )
@@ -691,9 +698,9 @@ function TemplatesView({ session }: { session: any }) {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-medium">Board Şablonları</h3>
+          <h3 className="text-lg font-medium">{t('boards.templatesTitle')}</h3>
           <p className="text-sm text-muted-foreground">
-            Projelerinizi organize etmek için mevcut board'larınız
+            {t('boards.templatesDescription')}
           </p>
         </div>
         <Button onClick={handleCreateBoard} disabled={isCreating}>
@@ -702,7 +709,7 @@ function TemplatesView({ session }: { session: any }) {
           ) : (
             <Folder className="w-4 h-4 mr-2" />
           )}
-          Yeni Board
+          {t('boards.newBoard')}
         </Button>
       </div>
 
@@ -727,7 +734,7 @@ function TemplatesView({ session }: { session: any }) {
               <div
                 className="rounded-lg overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer transform hover:-translate-y-1 relative"
                 onClick={() => {
-                  window.location.href = `/tr/org/${organizationId}/board/${board.id}`
+                  router.push(boardPath(String(organizationId), board.id))
                 }}
               >
                 {/* Cover Image - Large like Trello */}
@@ -784,11 +791,11 @@ function TemplatesView({ session }: { session: any }) {
                     <div className="flex items-center space-x-4">
                       <span className="flex items-center">
                         <Folder className="w-4 h-4 mr-1" />
-                        {board.lists?.length || 0} liste
+                        {t('boards.listCount', { count: board.lists?.length || 0 })}
                       </span>
                       <span className="flex items-center">
                         <Calendar className="w-4 h-4 mr-1" />
-                        {board.lists?.reduce((acc: number, list: any) => acc + (list.cards?.length || 0), 0) || 0} kart
+                        {t('boards.cardCount', { count: board.lists?.reduce((acc: number, list: any) => acc + (list.cards?.length || 0), 0) || 0 })}
                       </span>
                     </div>
                   </div>
@@ -802,7 +809,7 @@ function TemplatesView({ session }: { session: any }) {
                           className="w-8 h-8 rounded-full border-2 border-gray-300 bg-blue-500 flex items-center justify-center text-white font-medium text-xs shadow-sm"
                           title={member.user?.name}
                         >
-                          {member.user?.name?.charAt(0) || 'U'}
+                          {member.user?.name?.charAt(0) ?? ''}
                         </div>
                       ))}
                       {board.members?.length > 4 && (
@@ -839,7 +846,7 @@ function TemplatesView({ session }: { session: any }) {
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-center justify-between mb-4">
-                    <h4 className="font-semibold text-gray-900">Board Ayarları</h4>
+                    <h4 className="font-semibold text-gray-900">{t('boards.settings.title')}</h4>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -852,7 +859,7 @@ function TemplatesView({ session }: { session: any }) {
                   
                   <div className="space-y-3">
                     <div>
-                      <h5 className="text-sm font-medium text-gray-700 mb-2">Arkaplan Seç</h5>
+                      <h5 className="text-sm font-medium text-gray-700 mb-2">{t('boards.settings.chooseBackground')}</h5>
                       <div className="grid grid-cols-3 gap-2 mb-3">
                         {predefinedBackgrounds.map((bg, idx) => (
                           <div
@@ -874,7 +881,7 @@ function TemplatesView({ session }: { session: any }) {
                     
                     <div>
                       <label className="block">
-                        <span className="text-sm font-medium text-gray-700">Özel Fotoğraf Yükle</span>
+                        <span className="text-sm font-medium text-gray-700">{t('boards.settings.uploadPhoto')}</span>
                         <input
                           type="file"
                           accept="image/*"
@@ -899,13 +906,13 @@ function TemplatesView({ session }: { session: any }) {
                         }}
                         className="w-full"
                       >
-                        Arkaplan Sil
+                        {t('boards.settings.removeBackground')}
                       </Button>
                     )}
 
                     {/* Board Members Management */}
                     <div className="border-t border-gray-200 pt-3">
-                      <h5 className="text-sm font-medium text-gray-700 mb-2">Board Uyeleri</h5>
+                      <h5 className="text-sm font-medium text-gray-700 mb-2">{t('boards.settings.members')}</h5>
                       <div className="space-y-2 max-h-40 overflow-y-auto">
                         {board.members?.map((memberId: string) => {
                           const member = availableMembers.find(m => m.id === memberId)
@@ -920,7 +927,7 @@ function TemplatesView({ session }: { session: any }) {
                                 </div>
                                 <div>
                                   <p className="text-xs font-medium">{member.name}</p>
-                                  <p className="text-xs text-gray-500">{member.type === 'employee' ? 'Calisan' : 'Musteri'}</p>
+                                  <p className="text-xs text-gray-500">{t(`organization.roles.${member.type}`)}</p>
                                 </div>
                               </div>
                               <Button
@@ -947,12 +954,12 @@ function TemplatesView({ session }: { session: any }) {
                           }}
                           defaultValue=""
                         >
-                          <option value="">Uye Ekle...</option>
+                          <option value="">{t('boards.settings.addMember')}</option>
                           {availableMembers
                             .filter(m => !board.members?.includes(m.id))
                             .map(member => (
                               <option key={member.id} value={member.id}>
-                                {member.name} ({member.type === 'employee' ? 'Calisan' : 'Musteri'})
+                                {member.name} ({t(`organization.roles.${member.type}`)})
                               </option>
                             ))}
                         </select>
@@ -970,12 +977,12 @@ function TemplatesView({ session }: { session: any }) {
                         {board.pinned ? (
                           <>
                             <PinOff className="w-4 h-4 mr-2" />
-                            Pin Kaldir
+                            {t('boards.settings.unpin')}
                           </>
                         ) : (
                           <>
                             <Pin className="w-4 h-4 mr-2" />
-                            Boardu Pinle
+                            {t('boards.settings.pin')}
                           </>
                         )}
                       </Button>
@@ -990,7 +997,7 @@ function TemplatesView({ session }: { session: any }) {
                         className="w-full justify-start"
                       >
                         <Trash2 className="w-4 h-4 mr-2" />
-                        Boardu Sil
+                        {t('boards.settings.delete')}
                       </Button>
                     </div>
                   </div>
@@ -1004,9 +1011,9 @@ function TemplatesView({ session }: { session: any }) {
         {boards.length === 0 && (
           <div className="col-span-full flex flex-col items-center justify-center py-12 text-center">
             <Folder className="w-12 h-12 text-muted-foreground mb-4" />
-            <h3 className="text-lg font-medium mb-2">Henüz board bulunmuyor</h3>
+            <h3 className="text-lg font-medium mb-2">{t('boards.empty.title')}</h3>
             <p className="text-muted-foreground mb-4">
-              İlk board'unuzu oluşturarak başlayın
+              {t('boards.empty.description')}
             </p>
             <Button onClick={handleCreateBoard} disabled={isCreating}>
               {isCreating ? (
@@ -1014,7 +1021,7 @@ function TemplatesView({ session }: { session: any }) {
               ) : (
                 <Folder className="w-4 h-4 mr-2" />
               )}
-              Yeni Board Oluştur
+              {t('boards.createBoard')}
             </Button>
           </div>
         )}
@@ -1041,7 +1048,11 @@ interface Member {
 function MembersView({ session }: { session: any }) {
   const tLevel = useTranslations('employeeLevel')
   const tSalary = useTranslations('accounting.salary')
-  const locale = useLocale()
+  const t = useTranslations('employees')
+  const tRole = useTranslations('organization.roles')
+  const tCommon = useTranslations('common')
+  const format = useFormat()
+  const errorMessage = useErrorMessage()
   const [salaryForm, setSalaryForm] = useState<SalaryForm>({ amount: '', currency: DEFAULT_CURRENCY })
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [members, setMembers] = useState<Member[]>([])
@@ -1076,7 +1087,7 @@ function MembersView({ session }: { session: any }) {
       setMembers(employees)
     } catch (error) {
       console.error('Error fetching employees:', error)
-      toast.error('Çalışanlar yüklenirken hata oluştu')
+      toast.error(t('messages.loadFailed'))
     } finally {
       setIsLoading(false)
     }
@@ -1133,10 +1144,10 @@ function MembersView({ session }: { session: any }) {
       
       setEditingMember(null)
       setEditForm({})
-      toast.success('Üye bilgileri güncellendi!')
+      toast.success(t('messages.updated'))
     } catch (error) {
       console.error('Error updating member:', error)
-      toast.error('Üye güncellenirken hata oluştu')
+      toast.error(errorMessage(error))
     }
   }
 
@@ -1146,7 +1157,7 @@ function MembersView({ session }: { session: any }) {
   }
 
   const handleDeleteMember = async (memberId: string) => {
-    if (!confirm('Bu çalışanı silmek istediğinizden emin misiniz?')) return
+    if (!confirm(t('messages.deleteConfirm'))) return
     
     try {
       console.log('Deleting employee:', { organizationId, memberId })
@@ -1154,11 +1165,10 @@ function MembersView({ session }: { session: any }) {
       console.log('Delete employee result:', result)
       // Reload members to get fresh data from backend
       await loadMembers()
-      toast.success('Çalışan silindi!')
-    } catch (error: any) {
+      toast.success(t('messages.deleted'))
+    } catch (error) {
       console.error('Error deleting employee:', error)
-      const errorMessage = error?.message || error?.response?.data?.error || 'Çalışan silinirken hata oluştu'
-      toast.error(errorMessage)
+      toast.error(errorMessage(error))
     }
   }
 
@@ -1166,14 +1176,14 @@ function MembersView({ session }: { session: any }) {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-medium">Çalışanlar</h3>
+          <h3 className="text-lg font-medium">{t('title')}</h3>
           <p className="text-sm text-muted-foreground">
-            Çalışanlarınızı ve rollerini yönetin
+            {t('description')}
           </p>
         </div>
         <Button onClick={() => setIsCreateModalOpen(true)}>
           <UserCheck className="w-4 h-4 mr-2" />
-          Üye Davet Et
+          {t('add')}
         </Button>
       </div>
 
@@ -1181,19 +1191,19 @@ function MembersView({ session }: { session: any }) {
         <div className="flex items-center justify-center py-8">
           <div className="flex items-center space-x-2">
             <Loader2 className="w-5 h-5 animate-spin" />
-            <span>Çalışanlar yükleniyor...</span>
+            <span>{t('loading')}</span>
           </div>
         </div>
       ) : members.length === 0 ? (
         <div className="text-center py-8">
           <UserCheck className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
-          <h3 className="text-lg font-medium mb-2">Henüz çalışan yok</h3>
+          <h3 className="text-lg font-medium mb-2">{t('emptyTitle')}</h3>
           <p className="text-muted-foreground mb-4">
-            İlk çalışanınızı ekleyerek başlayın
+            {t('emptyDescription')}
           </p>
           <Button onClick={() => setIsCreateModalOpen(true)}>
             <UserCheck className="w-4 h-4 mr-2" />
-            İlk Çalışanı Ekle
+            {t('addFirst')}
           </Button>
         </div>
       ) : (
@@ -1247,7 +1257,7 @@ function MembersView({ session }: { session: any }) {
                 <div className="flex items-center space-x-3">
                   <div className="w-10 h-10 bg-brand-primary/10 rounded-full flex items-center justify-center">
                     <span className="text-brand-primary font-medium">
-                      {member.name?.charAt(0) || 'U'}
+                      {member.name?.charAt(0) ?? ''}
                     </span>
                   </div>
                   <div className="flex-1">
@@ -1256,19 +1266,19 @@ function MembersView({ session }: { session: any }) {
                         <Input
                           value={editForm.name || ''}
                           onChange={(e) => setEditForm({...editForm, name: e.target.value})}
-                          placeholder="Ad"
+                          placeholder={t('firstName')}
                           className="h-8 text-sm"
                         />
                         <Input
                           value={editForm.surname || ''}
                           onChange={(e) => setEditForm({...editForm, surname: e.target.value})}
-                          placeholder="Soyad"
+                          placeholder={t('lastName')}
                           className="h-8 text-sm"
                         />
                         <Input
                           value={editForm.email || ''}
                           onChange={(e) => setEditForm({...editForm, email: e.target.value})}
-                          placeholder="Email"
+                          placeholder={t('email')}
                           className="h-8 text-sm"
                         />
                       </div>
@@ -1286,29 +1296,29 @@ function MembersView({ session }: { session: any }) {
               <CardContent className="pt-0">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Pozisyon:</span>
+                    <span className="text-sm text-muted-foreground">{t('position')}:</span>
                     {editingMember === member.id ? (
                       <Input
                         value={editForm.position || ''}
                         onChange={(e) => setEditForm({...editForm, position: e.target.value})}
-                        placeholder="Pozisyon"
+                        placeholder={t('position')}
                         className="h-6 text-xs w-24"
                       />
                     ) : (
-                      <span className="text-sm font-medium">{member.position || 'Belirtilmemiş'}</span>
+                      <span className="text-sm font-medium">{member.position || tCommon('notSpecified')}</span>
                     )}
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Rol:</span>
+                    <span className="text-sm text-muted-foreground">{t('role')}:</span>
                     {editingMember === member.id ? (
                       <select
                         value={editForm.role || member.role}
                         onChange={(e) => setEditForm({...editForm, role: e.target.value})}
                         className="h-6 text-xs w-20 border rounded px-1"
                       >
-                        <option value="EMPLOYEE">Çalışan</option>
-                        <option value="ACCOUNTANT">Muhasebeci</option>
-                        <option value="ADMIN">Yönetici</option>
+                        <option value="EMPLOYEE">{tRole('employee')}</option>
+                        <option value="ACCOUNTANT">{tRole('accountant')}</option>
+                        <option value="ADMIN">{tRole('admin')}</option>
                       </select>
                     ) : (
                       <span className={`text-sm px-2 py-1 rounded-full ${
@@ -1318,8 +1328,8 @@ function MembersView({ session }: { session: any }) {
                           ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
                           : 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
                       }`}>
-                        {member.role === 'ADMIN' ? 'Yönetici' : 
-                         member.role === 'ACCOUNTANT' ? 'Muhasebeci' : 'Çalışan'}
+                        {member.role === 'ADMIN' ? tRole('admin') :
+                         member.role === 'ACCOUNTANT' ? tRole('accountant') : tRole('employee')}
                       </span>
                     )}
                   </div>
@@ -1346,25 +1356,25 @@ function MembersView({ session }: { session: any }) {
                         <SalaryFields id={`salary-${member.id}`} value={salaryForm} onChange={setSalaryForm} className="h-6 text-xs w-24" />
                       ) : member.salary && (
                         <span className="text-sm">
-                          {new Intl.NumberFormat(locale, { style: 'currency', currency: member.salary.currency }).format(member.salary.amount)}
+                          {format.currency(member.salary.amount, member.salary.currency)}
                         </span>
                       )}
                     </div>
                   )}
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Katılım:</span>
+                    <span className="text-sm text-muted-foreground">{t('joinDate')}:</span>
                     <span className="text-sm">
-                      {member.joinDate ? new Date(member.joinDate).toLocaleDateString('tr-TR') : 'Belirtilmemiş'}
+                      {member.joinDate ? format.date(member.joinDate) : tCommon('notSpecified')}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Şifre:</span>
+                    <span className="text-sm text-muted-foreground">{t('password')}:</span>
                     {editingMember === member.id ? (
                       <Input
                         type="password"
                         value={editForm.password || ''}
                         onChange={(e) => setEditForm({...editForm, password: e.target.value})}
-                        placeholder="Yeni şifre (boş bırakılırsa değişmez)"
+                        placeholder={t('newPasswordPlaceholder')}
                         className="h-6 text-xs w-40"
                       />
                     ) : (
@@ -1392,6 +1402,9 @@ function MembersView({ session }: { session: any }) {
 
 function ClientsView({ session }: { session: any }) {
   const tClientStatus = useTranslations('clientStatus')
+  const t = useTranslations('clients')
+  const tCommon = useTranslations('common')
+  const errorMessage = useErrorMessage()
   const [clients, setClients] = useState<any[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
@@ -1410,7 +1423,7 @@ function ClientsView({ session }: { session: any }) {
       setClients(clientsData)
     } catch (error) {
       console.error('Error loading clients:', error)
-      toast.error('Müşteriler yüklenemedi!')
+      toast.error(t('messages.loadFailed'))
     } finally {
       setIsLoading(false)
     }
@@ -1447,10 +1460,10 @@ function ClientsView({ session }: { session: any }) {
       
       setEditingClient(null)
       setEditForm({})
-      toast.success('Müşteri bilgileri güncellendi!')
+      toast.success(t('messages.updated'))
     } catch (error) {
       console.error('Error updating client:', error)
-      toast.error('Müşteri güncellenirken hata oluştu')
+      toast.error(errorMessage(error))
     }
   }
 
@@ -1460,7 +1473,7 @@ function ClientsView({ session }: { session: any }) {
   }
 
   const handleDeleteClient = async (clientId: string) => {
-    if (!confirm('Bu müşteriyi silmek istediğinizden emin misiniz?')) return
+    if (!confirm(t('messages.deleteConfirm'))) return
     
     try {
       console.log('Deleting client:', { organizationId, clientId })
@@ -1468,16 +1481,10 @@ function ClientsView({ session }: { session: any }) {
       console.log('Delete client result:', result)
       // Reload clients to get fresh data from backend
       await loadClients()
-      toast.success('Müşteri silindi!')
-    } catch (error: any) {
+      toast.success(t('messages.deleted'))
+    } catch (error) {
       console.error('Error deleting client:', error)
-      const errorMessage = error?.message || error?.response?.data?.error || 'Müşteri silinirken hata oluştu'
-      console.error('Full error details:', {
-        message: error?.message,
-        response: error?.response,
-        stack: error?.stack
-      })
-      toast.error(errorMessage)
+      toast.error(errorMessage(error))
     }
   }
 
@@ -1486,7 +1493,7 @@ function ClientsView({ session }: { session: any }) {
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
-          <p className="mt-2 text-sm text-muted-foreground">Müşteriler yükleniyor...</p>
+          <p className="mt-2 text-sm text-muted-foreground">{t('loading')}</p>
         </div>
       </div>
     )
@@ -1496,25 +1503,25 @@ function ClientsView({ session }: { session: any }) {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-medium">Müşteriler</h3>
+          <h3 className="text-lg font-medium">{t('title')}</h3>
           <p className="text-sm text-muted-foreground">
-            Müşteri bilgilerini ve projelerini yönetin
+            {t('description')}
           </p>
         </div>
         <Button onClick={() => setIsCreateModalOpen(true)}>
           <Building2 className="w-4 h-4 mr-2" />
-          Yeni Müşteri
+          {t('add')}
         </Button>
       </div>
 
       {clients.length === 0 ? (
         <div className="text-center py-12">
           <Building2 className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-          <h3 className="text-lg font-semibold mb-2">Henüz müşteri yok</h3>
-          <p className="text-muted-foreground mb-4">İlk müşterinizi ekleyerek başlayın</p>
+          <h3 className="text-lg font-semibold mb-2">{t('emptyTitle')}</h3>
+          <p className="text-muted-foreground mb-4">{t('emptyDescription')}</p>
           <Button onClick={() => setIsCreateModalOpen(true)}>
             <Building2 className="w-4 h-4 mr-2" />
-            İlk Müşteri Ekle
+            {t('addFirst')}
           </Button>
         </div>
       ) : (
@@ -1575,13 +1582,13 @@ function ClientsView({ session }: { session: any }) {
                         <Input
                           value={editForm.name || ''}
                           onChange={(e) => setEditForm({...editForm, name: e.target.value})}
-                          placeholder="Müşteri Adı"
+                          placeholder={t('namePlaceholder')}
                           className="h-8 text-sm"
                         />
                         <Input
                           value={editForm.email || ''}
                           onChange={(e) => setEditForm({...editForm, email: e.target.value})}
-                          placeholder="Email"
+                          placeholder={t('email')}
                           className="h-8 text-sm"
                         />
                       </div>
@@ -1597,25 +1604,25 @@ function ClientsView({ session }: { session: any }) {
               <CardContent className="pt-0">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Şirket:</span>
+                    <span className="text-sm text-muted-foreground">{t('company')}:</span>
                     {editingClient === client.id ? (
                       <Input
                         value={editForm.company || ''}
                         onChange={(e) => setEditForm({...editForm, company: e.target.value})}
-                        placeholder="Şirket"
+                        placeholder={t('company')}
                         className="h-6 text-xs w-24"
                       />
                     ) : (
-                      <span className="text-sm font-medium">{client.company || 'Belirtilmemiş'}</span>
+                      <span className="text-sm font-medium">{client.company || tCommon('notSpecified')}</span>
                     )}
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Telefon:</span>
+                    <span className="text-sm text-muted-foreground">{t('phone')}:</span>
                     {editingClient === client.id ? (
                       <Input
                         value={editForm.phone || ''}
                         onChange={(e) => setEditForm({...editForm, phone: e.target.value})}
-                        placeholder="Telefon"
+                        placeholder={t('phone')}
                         className="h-6 text-xs w-24"
                       />
                     ) : (
@@ -1623,7 +1630,7 @@ function ClientsView({ session }: { session: any }) {
                     )}
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Durum:</span>
+                    <span className="text-sm text-muted-foreground">{t('status')}:</span>
                     {editingClient === client.id ? (
                       <select
                         value={editForm.status || client.status || 'active'}
@@ -1644,17 +1651,17 @@ function ClientsView({ session }: { session: any }) {
                     )}
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Projeler:</span>
+                    <span className="text-sm text-muted-foreground">{t('projects')}:</span>
                     <span className="text-sm font-medium">{client.projects}</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Şifre:</span>
+                    <span className="text-sm text-muted-foreground">{t('password')}:</span>
                     {editingClient === client.id ? (
                       <Input
                         type="password"
                         value={editForm.password || ''}
                         onChange={(e) => setEditForm({...editForm, password: e.target.value})}
-                        placeholder="Yeni şifre (boş bırakılırsa değişmez)"
+                        placeholder={t('newPasswordPlaceholder')}
                         className="h-6 text-xs w-40"
                       />
                     ) : (

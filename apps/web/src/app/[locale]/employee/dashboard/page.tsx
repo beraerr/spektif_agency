@@ -1,9 +1,10 @@
 'use client'
 
 import { useSession } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
+import { useRouter, Link } from '@/lib/navigation'
+import { boardPath, loginPath } from '@/lib/routes'
+import { useFormat } from '@/hooks/use-format'
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -22,7 +23,7 @@ import {
 import { signOutEverywhere } from '@/lib/auth-client'
 import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
 import { canAccessAccounting } from '@/lib/permissions'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 import { ChatUnreadBadge } from '@/components/chat/chat-unread-badge'
@@ -49,14 +50,18 @@ export default function EmployeeDashboardPage() {
   const router = useRouter()
   const t = useTranslations('dashboard')
   const tNav = useTranslations('nav')
-  const locale = useLocale()
+  const tEmployee = useTranslations('employeeDashboard')
+  const tBoards = useTranslations('boards')
+  const tCommon = useTranslations('common')
+  const tRole = useTranslations('organization.roles')
+  const format = useFormat()
   const [boards, setBoards] = useState<Board[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     if (status === 'unauthenticated') {
-      router.push('/tr/auth/login')
+      router.push(loginPath())
       return
     }
   }, [status, router])
@@ -85,8 +90,8 @@ export default function EmployeeDashboardPage() {
                   id: card.id,
                   title: card.title,
                   dueDate: card.dueDate || '',
-                  status: list.isDone || list.title.toLowerCase().includes('tamamlan') ? 'completed' :
-                          list.title.toLowerCase().includes('devam') ? 'in_progress' : 'pending',
+                  status: list.isDone || card.status === 'done' ? 'completed' :
+                          card.status === 'in_progress' ? 'in_progress' : 'pending',
                   boardName: board.title,
                   boardId: board.id
                 })
@@ -97,7 +102,7 @@ export default function EmployeeDashboardPage() {
         setTasks(allTasks)
       } catch (error) {
         console.error('Error loading data:', error)
-        toast.error('Veriler yuklenirken hata olustu')
+        toast.error(t('loadFailed'))
       } finally {
         setLoading(false)
       }
@@ -118,7 +123,7 @@ export default function EmployeeDashboardPage() {
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white">Yukleniyor...</p>
+          <p className="text-white">{tCommon('loading')}</p>
         </div>
       </div>
     )
@@ -130,7 +135,7 @@ export default function EmployeeDashboardPage() {
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white">Session yukleniyor...</p>
+          <p className="text-white">{tCommon('loading')}</p>
         </div>
       </div>
     )
@@ -141,7 +146,7 @@ export default function EmployeeDashboardPage() {
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white">Yukleniyor...</p>
+          <p className="text-white">{tCommon('loading')}</p>
         </div>
       </div>
     )
@@ -163,13 +168,13 @@ export default function EmployeeDashboardPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-white">
-                Merhaba, {user?.name} {user?.surname || ''}
+                {tEmployee('greeting', { name: [user?.name, user?.surname].filter(Boolean).join(' ') })}
               </h1>
-              <p className="text-sm text-slate-400">{user?.position || 'Calisan'}</p>
+              <p className="text-sm text-slate-400">{user?.position || tRole('employee')}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-          <Link href={`/${locale}/org/${user.organizationId}/chat`}>
+          <Link href={`/org/${user.organizationId}/chat`}>
             <Button variant="ghost" className="text-slate-400 hover:text-white">
               <MessageSquare className="w-4 h-4 mr-2" />
               {tNav('chat')}
@@ -178,7 +183,7 @@ export default function EmployeeDashboardPage() {
           </Link>
           {/* Accountants get Boards (this page) and Accounting, nothing else. */}
           {canAccessAccounting(user) && (
-            <Link href={`/${locale}/org/${user.organizationId}/accounting`}>
+            <Link href={`/org/${user.organizationId}/accounting`}>
               <Button variant="ghost" className="text-slate-400 hover:text-white">
                 <Wallet className="w-4 h-4 mr-2" />
                 {tNav('accounting')}
@@ -191,7 +196,7 @@ export default function EmployeeDashboardPage() {
             onClick={() => signOutEverywhere().catch(error => console.error('Sign-out failed:', error))}
           >
             <LogOut className="w-4 h-4 mr-2" />
-            Cikis Yap
+            {tCommon('signOut')}
           </Button>
           </div>
         </div>
@@ -204,7 +209,7 @@ export default function EmployeeDashboardPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-slate-400">Bekleyen</p>
+                  <p className="text-sm text-slate-400">{tEmployee('pending')}</p>
                   <p className="text-3xl font-bold text-yellow-500">{pendingTasks}</p>
                 </div>
                 <Clock className="w-10 h-10 text-yellow-500/50" />
@@ -216,7 +221,7 @@ export default function EmployeeDashboardPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-slate-400">Devam Eden</p>
+                  <p className="text-sm text-slate-400">{tEmployee('inProgress')}</p>
                   <p className="text-3xl font-bold text-blue-500">{inProgressTasks}</p>
                 </div>
                 <Briefcase className="w-10 h-10 text-blue-500/50" />
@@ -228,7 +233,7 @@ export default function EmployeeDashboardPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-slate-400">Tamamlanan</p>
+                  <p className="text-sm text-slate-400">{tEmployee('completed')}</p>
                   <p className="text-3xl font-bold text-green-500">{completedTasks}</p>
                 </div>
                 <CheckCircle2 className="w-10 h-10 text-green-500/50" />
@@ -237,36 +242,36 @@ export default function EmployeeDashboardPage() {
           </Card>
         </div>
 
-        {/* Assigned Templates (Sablonlar) */}
+        {/* Assigned boards */}
         <Card className="bg-slate-800/50 border-slate-700 mb-8">
           <CardHeader>
             <CardTitle className="text-white flex items-center">
               <Folder className="w-5 h-5 mr-2" />
-              Atanan Sablonlar ({boards.length})
+              {tEmployee('assignedBoards', { count: boards.length })}
             </CardTitle>
           </CardHeader>
           <CardContent>
             {boards.length === 0 ? (
-              <p className="text-slate-400 text-center py-4">Henuz atanan sablon yok</p>
+              <p className="text-slate-400 text-center py-4">{tEmployee('noAssignedBoards')}</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {boards.map((board) => (
                   <Link 
                     key={board.id}
-                    href={`/tr/org/${user?.organizationId}/board/${board.id}`}
+                    href={boardPath(String(user?.organizationId), board.id)}
                   >
                     <div 
                       className="p-4 rounded-lg cursor-pointer hover:opacity-80 transition-opacity border border-slate-600"
                       style={{ backgroundColor: board.color || '#3B82F6' }}
                     >
                       <h3 className="text-white font-bold">{board.title}</h3>
-                      <p className="text-white/70 text-sm">{board.description || 'Aciklama yok'}</p>
+                      <p className="text-white/70 text-sm">{board.description || tCommon('noDescription')}</p>
                       <div className="flex items-center justify-between mt-2">
                         <p className="text-white/50 text-xs">
-                          {board.lists?.length || 0} liste
+                          {tBoards('listCount', { count: board.lists?.length || 0 })}
                         </p>
                         <p className="text-white/50 text-xs">
-                          {board.lists?.reduce((acc: number, list: any) => acc + (list.cards?.length || 0), 0) || 0} kart
+                          {tBoards('cardCount', { count: board.lists?.reduce((acc: number, list: any) => acc + (list.cards?.length || 0), 0) || 0 })}
                         </p>
                       </div>
                     </div>
@@ -295,18 +300,18 @@ export default function EmployeeDashboardPage() {
           <CardHeader>
             <CardTitle className="text-white flex items-center">
               <ListTodo className="w-5 h-5 mr-2" />
-              Gorevlerim ({tasks.length})
+              {tEmployee('myTasks', { count: tasks.length })}
             </CardTitle>
           </CardHeader>
           <CardContent>
             {tasks.length === 0 ? (
-              <p className="text-slate-400 text-center py-4">Henuz atanan gorev yok</p>
+              <p className="text-slate-400 text-center py-4">{tEmployee('noTasks')}</p>
             ) : (
             <div className="space-y-4">
               {tasks.map((task) => (
                 <Link
                   key={task.id}
-                  href={`/tr/org/${user?.organizationId}/board/${task.boardId}?card=${task.id}`}
+                  href={`${boardPath(String(user?.organizationId), task.boardId)}?card=${task.id}`}
                 >
                   <div 
                     className="flex items-center justify-between p-4 bg-slate-700/50 rounded-lg hover:bg-slate-600/50 cursor-pointer"
@@ -325,7 +330,7 @@ export default function EmployeeDashboardPage() {
                       {task.dueDate && (
                         <div className="flex items-center text-sm text-slate-400">
                           <Calendar className="w-4 h-4 mr-1" />
-                          {new Date(task.dueDate).toLocaleDateString('tr-TR')}
+                          {format.date(task.dueDate)}
                         </div>
                       )}
                       <Badge className={
@@ -333,8 +338,7 @@ export default function EmployeeDashboardPage() {
                         task.status === 'in_progress' ? 'bg-blue-500/20 text-blue-400' : 
                         'bg-yellow-500/20 text-yellow-400'
                       }>
-                        {task.status === 'completed' ? 'Tamamlandi' :
-                         task.status === 'in_progress' ? 'Devam Ediyor' : 'Bekliyor'}
+                        {tEmployee(`status.${task.status}`)}
                       </Badge>
                     </div>
                   </div>

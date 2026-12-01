@@ -7,7 +7,9 @@
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "lint": "next lint",
     "start": "next start",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "check:i18n": "tsx scripts/check-messages.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -51,17 +53,24 @@
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@formatjs/icu-messageformat-parser": "^3.5.23",
     "@spektif/eslint-config": "*",
     "@spektif/typescript-config": "*",
+    "@testing-library/react": "^16",
     "@types/node": "^20.0.0",
     "@types/react": "^18.2.0",
     "@types/react-big-calendar": "^1.16.2",
     "@types/react-dom": "^18.2.0",
+    "@typescript-eslint/parser": "^6",
     "autoprefixer": "^10.4.0",
     "eslint": "^8.0.0",
     "eslint-config-next": "^14.0.0",
+    "eslint-plugin-i18next": "^6.1.5",
+    "jsdom": "^31.0.1",
     "postcss": "^8.4.0",
     "tailwindcss": "^3.3.0",
-    "typescript": "^5.0.0"
+    "tsx": "^4.23.15",
+    "typescript": "^5.0.0",
+    "vitest": "^2"
   }
 }

@@ -1,8 +1,9 @@
 'use client'
 
 import { useSession } from 'next-auth/react'
-import { useParams, useRouter } from 'next/navigation'
-import Link from 'next/link'
+import { useParams } from 'next/navigation'
+import { Link, useRouter } from '@/lib/navigation'
+import { boardPath } from '@/lib/routes'
 import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
@@ -51,7 +52,7 @@ export default function BoardsPage() {
         }
       } catch (error) {
         console.error('Error fetching boards:', error)
-        toast.error('Boardlar yuklenirken hata olustu')
+        toast.error(t('boards.messages.loadFailed'))
       } finally {
         setLoading(false)
       }
@@ -72,7 +73,7 @@ export default function BoardsPage() {
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <div className="w-8 h-8 bg-brand-primary rounded-full animate-spin mx-auto mb-4"></div>
-          <p>Board'lar yükleniyor...</p>
+          <p>{t('boards.loading')}</p>
         </div>
       </div>
     )
@@ -84,18 +85,18 @@ export default function BoardsPage() {
       <header className="border-b border-border bg-card header-background">
         <div className="flex items-center justify-between px-6 py-4">
           <div>
-            <h1 className="text-2xl font-bold">Workspace Board'ları</h1>
+            <h1 className="text-2xl font-bold">{t('boards.workspaceTitle')}</h1>
             <p className="text-sm text-muted-foreground">
-              Projelerinizi organize etmek için mevcut board'larınız
+              {t('boards.templatesDescription')}
             </p>
           </div>
 
           <div className="flex items-center space-x-4">
             <LanguageSwitcher />
             <ThemeSwitcher />
-            <Button onClick={() => router.push(`/${params.locale}/dashboard`)}>
+            <Button onClick={() => router.push('/dashboard')}>
               <Plus className="w-4 h-4 mr-2" />
-              Yeni Board
+              {t('boards.newBoard')}
             </Button>
           </div>
         </div>
@@ -123,7 +124,7 @@ export default function BoardsPage() {
               return (
                 <Link
                   key={board.id}
-                  href={`/${params.locale}/org/${orgId}/board/${board.id}`}
+                  href={boardPath(orgId, board.id)}
                   className="rounded-lg overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer transform hover:-translate-y-1 relative block"
                 >
                   {/* Cover Image - Large like Trello */}
@@ -158,11 +159,11 @@ export default function BoardsPage() {
                       <div className="flex items-center space-x-4">
                         <span className="flex items-center">
                           <Folder className="w-4 h-4 mr-1" />
-                          {board.lists?.length || 0} liste
+                          {t('boards.listCount', { count: board.lists?.length || 0 })}
                         </span>
                         <span className="flex items-center">
                           <Calendar className="w-4 h-4 mr-1" />
-                          {board.lists?.reduce((acc: number, list: any) => acc + (list.cards?.length || 0), 0) || 0} kart
+                          {t('boards.cardCount', { count: board.lists?.reduce((acc: number, list: any) => acc + (list.cards?.length || 0), 0) || 0 })}
                         </span>
                       </div>
                     </div>
@@ -176,7 +177,7 @@ export default function BoardsPage() {
                             className="w-8 h-8 rounded-full border-2 border-white bg-white/20 backdrop-blur-sm flex items-center justify-center text-white font-medium text-xs shadow-sm"
                             title={member.user?.name}
                           >
-                            {member.user?.name?.charAt(0) || 'U'}
+                            {member.user?.name?.charAt(0) ?? ''}
                           </div>
                         ))}
                         {board.members?.length > 4 && (
@@ -206,13 +207,13 @@ export default function BoardsPage() {
             {boards.length === 0 && (
               <div className="col-span-full flex flex-col items-center justify-center py-12 text-center">
                 <Folder className="w-12 h-12 text-muted-foreground mb-4" />
-                <h3 className="text-lg font-medium mb-2">Henuz board bulunmuyor</h3>
+                <h3 className="text-lg font-medium mb-2">{t('boards.empty.title')}</h3>
                 <p className="text-muted-foreground mb-4">
-                  Ilk board'unuzu olusturarak baslayin
+                  {t('boards.empty.description')}
                 </p>
-                <Button onClick={() => router.push(`/${params.locale}/dashboard`)}>
+                <Button onClick={() => router.push('/dashboard')}>
                   <Folder className="w-4 h-4 mr-2" />
-                  Yeni Board Olustur
+                  {t('boards.createBoard')}
                 </Button>
               </div>
             )}

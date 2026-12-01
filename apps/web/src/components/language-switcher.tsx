@@ -1,55 +1,50 @@
 'use client'
 
-import * as React from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { useRouter, usePathname } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Languages } from 'lucide-react'
+import { locales, type Locale } from '@/lib/locales'
+import { usePathname, useRouter } from '@/lib/navigation'
 
-const languages = [
-  { code: 'tr', name: 'Türkçe', flag: '🇹🇷' },
-  { code: 'en', name: 'English', flag: '🇺🇸' },
-  { code: 'pl', name: 'Polski', flag: '🇵🇱' }
-]
+/** The query string of the current URL as the object the locale-aware router expects (repeated keys become arrays). */
+function queryOf(searchParams: URLSearchParams): Record<string, string | string[]> {
+  const query: Record<string, string | string[]> = {}
+  searchParams.forEach((value, key) => {
+    const existing = query[key]
+    if (existing === undefined) query[key] = value
+    else query[key] = Array.isArray(existing) ? [...existing, value] : [existing, value]
+  })
+  return query
+}
 
 export function LanguageSwitcher() {
   const locale = useLocale()
   const router = useRouter()
   const pathname = usePathname()
+  const searchParams = useSearchParams()
   const t = useTranslations('settings')
 
-  const handleLanguageChange = (newLocale: string) => {
-    // Remove the current locale from pathname and add the new one
-    const segments = pathname.split('/')
-    segments[1] = newLocale
-    const newPathname = segments.join('/')
-
-    router.push(newPathname)
+  // The page and its query stay; the middleware stores the choice in the NEXT_LOCALE cookie.
+  const switchTo = (next: Locale) => {
+    router.replace({ pathname, query: queryOf(searchParams) }, { locale: next })
   }
-
-  const currentLanguage = languages.find(lang => lang.code === locale)
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="outline" size="sm" aria-label={t('language')}>
           <Languages className="h-[1.2rem] w-[1.2rem] mr-2" />
-          <span className="text-sm">
-            {currentLanguage?.flag} {currentLanguage?.name}
-          </span>
+          <span className="text-sm font-medium uppercase">{locale}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {languages.map((language) => (
-          <DropdownMenuItem
-            key={language.code}
-            onClick={() => handleLanguageChange(language.code)}
-            className="flex items-center gap-2"
-          >
-            <span>{language.flag}</span>
-            <span>{language.name}</span>
-            {locale === language.code && <span className="ml-auto">✓</span>}
+        {locales.map((code) => (
+          <DropdownMenuItem key={code} onClick={() => switchTo(code)} className="flex items-center gap-2">
+            <span className="w-6 text-xs font-semibold uppercase text-muted-foreground">{code}</span>
+            <span>{t(`languages.${code}`)}</span>
+            {locale === code && <span className="ml-auto">✓</span>}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

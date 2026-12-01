@@ -1,0 +1,52 @@
+/**
+ * Every error code the UI can translate (messages: `errors.<CODE>`). The first group is returned by the backend
+ * (`{ error: { code, message } }`, see functions/src/index.ts); the second group is raised by the web app itself.
+ * scripts/check-messages.ts fails when this list and the message files disagree.
+ */
+export const ERROR_CODES = [
+  'AUTH_REQUIRED',
+  'AUTH_TOKEN_INVALID',
+  'AUTH_UNKNOWN_USER',
+  'ADMIN_ONLY',
+  'STAFF_ONLY',
+  'CLIENT_ONLY',
+  'ACCOUNTING_FORBIDDEN',
+  'ORGANIZATION_MISMATCH',
+  'BOARD_NOT_MEMBER',
+  'CLIENT_CANNOT_MODIFY_CARDS',
+  'CARD_ADMIN_ONLY',
+  'ORGANIZATION_NOT_FOUND',
+  'BOARD_NOT_FOUND',
+  'CARD_NOT_FOUND',
+  'LIST_NOT_FOUND',
+  'ATTACHMENT_NOT_FOUND',
+  'ATTACHMENT_BOARD_MISMATCH',
+  'USER_NOT_FOUND',
+  'CLIENT_NOT_FOUND',
+  'EMPLOYEE_NOT_FOUND',
+  'ACCOUNTING_ENTRY_NOT_FOUND',
+  'USER_NOT_IN_ORGANIZATION',
+  'CLIENT_NOT_IN_ORGANIZATION',
+  'BOARD_MEMBERS_STAFF_ONLY',
+  'EMAIL_ALREADY_EXISTS',
+  'EMAIL_OR_PASSWORD_INVALID',
+  'PASSWORD_TOO_SHORT',
+  'OWN_ADMIN_ROLE_REMOVAL',
+  'OWN_ACCOUNT_DELETION',
+  'ACCOUNTING_ENTRY_REMOVED',
+  'ACCOUNTING_CARD_ENTRY_NOT_DELETABLE',
+  'DIRECT_MESSAGE_SELF',
+  'DIRECT_MESSAGE_STAFF_ONLY',
+  'CLIENT_CHANNEL_STAFF_ONLY',
+  'SEED_EMULATOR_ONLY',
+  'VALIDATION_REQUIRED_FIELD',
+  'VALIDATION_INVALID_FIELD',
+  'VALIDATION_UNSUPPORTED_FIELDS',
+  'INTERNAL_ERROR',
+  // Raised by the web app
+  'NETWORK_ERROR',
+  'NOT_SIGNED_IN',
+  'UNKNOWN_ERROR',
+] as const
+
+export type ErrorCode = (typeof ERROR_CODES)[number]

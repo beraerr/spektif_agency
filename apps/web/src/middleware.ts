@@ -1,30 +1,14 @@
 import createMiddleware from 'next-intl/middleware'
 import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
-import { locales, DEFAULT_LOCALE, type Locale } from './lib/locales'
+import { locales, localeFromPathname, type Locale } from './lib/locales'
+import { getPathname } from './lib/navigation'
+import { routing } from './lib/routing'
 import { homePath, loginPath } from './lib/routes'
 
-const intlMiddleware = createMiddleware({
-  // A list of all locales that are supported
-  locales,
-
-  // Used when no locale matches
-  defaultLocale: DEFAULT_LOCALE,
-
-  // Configure pathnames
-  pathnames: {
-    '/': '/',
-    '/auth/login': '/auth/login',
-    '/auth/register': '/auth/register',
-    '/dashboard': '/dashboard',
-    '/org/[orgId]/boards': '/org/[orgId]/boards',
-    '/org/[orgId]/board/[boardId]': '/org/[orgId]/board/[boardId]',
-    '/org/[orgId]/calendar': '/org/[orgId]/calendar',
-    '/org/[orgId]/chat': '/org/[orgId]/chat',
-    '/org/[orgId]/accounting': '/org/[orgId]/accounting',
-    '/org/[orgId]/settings': '/org/[orgId]/settings'
-  }
-})
+// Redirects unprefixed URLs ("/auth/login") to the visitor's locale (NEXT_LOCALE cookie, Accept-Language, default)
+// and remembers the locale of every localized URL in the cookie.
+const intlMiddleware = createMiddleware(routing)
 
 const secret = process.env.NEXTAUTH_SECRET
 if (!secret) {
@@ -38,23 +22,29 @@ function startsWithSegment(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`)
 }
 
+function redirectTo(request: NextRequest, href: string, locale: Locale): NextResponse {
+  return NextResponse.redirect(new URL(getPathname({ href, locale }), request.url))
+}
+
 export default async function middleware(request: NextRequest) {
   const [, localeSegment, ...rest] = request.nextUrl.pathname.split('/')
-  const locale = (locales as readonly string[]).includes(localeSegment) ? (localeSegment as Locale) : null
+  const hasLocale = (locales as readonly string[]).includes(localeSegment)
+  // The locale of the URL; redirects keep it. Without one the default locale applies.
+  const locale = localeFromPathname(request.nextUrl.pathname)
   const path = `/${rest.join('/')}`
 
-  if (locale && PROTECTED_PREFIXES.some(prefix => startsWithSegment(path, prefix))) {
+  if (hasLocale && PROTECTED_PREFIXES.some(prefix => startsWithSegment(path, prefix))) {
     const token = await getToken({ req: request, secret })
     if (!token) {
-      return NextResponse.redirect(new URL(loginPath(locale), request.url))
+      return redirectTo(request, loginPath(), locale)
     }
 
     const isClient = token.role.toLowerCase().trim() === 'client'
     if (isClient && STAFF_ONLY_PREFIXES.some(prefix => startsWithSegment(path, prefix))) {
-      return NextResponse.redirect(new URL(homePath(token.role, locale), request.url))
+      return redirectTo(request, homePath(token.role), locale)
     }
     if (!isClient && startsWithSegment(path, '/client')) {
-      return NextResponse.redirect(new URL(homePath(token.role, locale), request.url))
+      return redirectTo(request, homePath(token.role), locale)
     }
   }
 
@@ -62,6 +52,6 @@ export default async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Match only internationalized pathnames
-  matcher: ['/', '/(tr|en|pl)/:path*']
+  // Everything except the API routes, Next.js internals and files with an extension.
+  matcher: ['/((?!api|_next|_vercel|.*\\..*).*)'],
 }

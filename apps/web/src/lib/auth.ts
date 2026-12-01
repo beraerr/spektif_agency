@@ -2,6 +2,7 @@ import { NextAuthOptions } from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import { adminAuth, adminFirestore } from './firebase-admin'
 import { isEmployeeLevel } from '@/types/user'
+import { loginPath } from './routes'
 
 const secret = process.env.NEXTAUTH_SECRET
 if (!secret) {
@@ -56,7 +57,8 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   pages: {
-    signIn: '/tr/auth/login',
+    // No locale prefix: the next-intl middleware redirects to the visitor's locale (cookie, then default).
+    signIn: loginPath(),
   },
   callbacks: {
     async jwt({ token, user }) {

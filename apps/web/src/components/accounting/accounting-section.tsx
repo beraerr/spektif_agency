@@ -1,8 +1,9 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { useFormat } from '@/hooks/use-format'
+import { Link } from '@/lib/navigation'
 import { ChevronDown, ChevronRight, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { apiClient } from '@/lib/api'
+import { boardPath } from '@/lib/routes'
 import {
   currentPeriod,
   entryDate,
@@ -36,17 +38,13 @@ type LoadError = 'forbidden' | 'failed'
 type PeriodKind = Period['kind']
 const ALL = 'all'
 
-function formatMoney(locale: string, amount: number, currency: Currency): string {
-  return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amount)
-}
-
 const monthInputValue = (period: Period): string =>
   period.kind === 'month' ? `${period.year}-${String(period.month).padStart(2, '0')}` : ''
 
 /** The accounting section of the admin panel: KPIs, income and expense tables for a period. */
 export function AccountingSection({ organizationId }: AccountingSectionProps) {
   const t = useTranslations('accounting')
-  const locale = useLocale()
+  const format = useFormat()
   const now = useMemo(() => new Date(), [])
 
   const [entries, setEntries] = useState<AccountingEntry[]>([])
@@ -198,7 +196,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
   }
 
   const monthLabel = (month: MonthRef) =>
-    new Date(month.year, month.month - 1, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' })
+    format.monthYear(new Date(month.year, month.month - 1, 1))
 
   if (isLoading) {
     return (
@@ -229,12 +227,12 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
   const renderAmount = (entry: AccountingEntry) =>
     entry.amount === null
       ? <Badge variant="outline">{t('tables.amountMissing')}</Badge>
-      : formatMoney(locale, entry.amount, entry.currency)
+      : format.currency(entry.amount, entry.currency)
 
   const renderEntryRows = (rows: AccountingEntry[]) => rows.map(entry => (
     <tr key={entry.id} className={`border-b last:border-0 ${entry.removed ? 'opacity-60' : ''}`}>
       <td className="py-2 pr-4 whitespace-nowrap">
-        {entry.date ? new Date(entry.date).toLocaleDateString(locale) : '—'}
+        {entry.date ? format.date(entry.date) : '—'}
       </td>
       <td className="py-2 pr-4">
         <span className={entry.removed ? 'line-through' : ''}>{entry.title}</span>
@@ -244,7 +242,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
       <td className="py-2 pr-4">
         {entry.source === 'card' && entry.boardId && entry.cardId ? (
           <Link
-            href={`/${locale}/org/${organizationId}/board/${entry.boardId}?card=${entry.cardId}`}
+            href={`${boardPath(organizationId, entry.boardId)}?card=${entry.cardId}`}
             className="underline hover:opacity-80"
           >
             {entry.boardTitle ?? entry.boardId}
@@ -304,7 +302,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
             <td className="py-2 pr-4 text-right whitespace-nowrap">
               {CURRENCIES.flatMap(currency => {
                 const cents = perMonth[currency]
-                return cents === undefined ? [] : [<div key={currency}>{formatMoney(locale, cents / 100, currency)}</div>]
+                return cents === undefined ? [] : [<div key={currency}>{format.currency(cents / 100, currency)}</div>]
               })}
             </td>
             <td />
@@ -319,7 +317,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
               </td>
               <td />
               <td className="py-1 pr-4 text-right whitespace-nowrap">
-                {formatMoney(locale, employee.salary.amount, employee.salary.currency)}
+                {format.currency(employee.salary.amount, employee.salary.currency)}
               </td>
               <td />
               <td />
@@ -396,12 +394,12 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
                 <CardTitle className="text-sm font-medium">{kpi.label}</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{formatMoney(locale, (kpi.totals[baseCurrency] ?? 0) / 100, baseCurrency)}</div>
+                <div className="text-2xl font-bold">{format.currency((kpi.totals[baseCurrency] ?? 0) / 100, baseCurrency)}</div>
                 {others.map(currency => {
                   const cents = kpi.totals[currency] ?? 0
                   return (
                     <p key={currency} className="text-xs text-muted-foreground">
-                      {cents < 0 ? '−' : '+'} {new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'code' }).format(Math.abs(cents) / 100)}
+                      {cents < 0 ? '−' : '+'} {format.currency(Math.abs(cents) / 100, currency, 'code')}
                     </p>
                   )
                 })}

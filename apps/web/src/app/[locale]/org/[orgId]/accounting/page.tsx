@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useParams } from 'next/navigation'
+import { Link } from '@/lib/navigation'
 import { useSession } from 'next-auth/react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
 import { ArrowLeft } from 'lucide-react'
 import { AccountingSection } from '@/components/accounting/accounting-section'
 import { LanguageSwitcher } from '@/components/language-switcher'
@@ -13,7 +13,6 @@ import { canAccessAccounting } from '@/lib/permissions'
 export default function AccountingPage() {
   const params = useParams()
   const orgId = params.orgId as string
-  const locale = useLocale()
   const t = useTranslations('accounting')
   const { data: session, status } = useSession()
 
@@ -34,7 +33,7 @@ export default function AccountingPage() {
         <div className="flex items-center justify-between px-6 py-4">
           <div className="flex items-center gap-4">
             <Link
-              href={`/${locale}/dashboard`}
+              href="/dashboard"
               className="text-muted-foreground hover:text-foreground"
               aria-label={t('back')}
             >

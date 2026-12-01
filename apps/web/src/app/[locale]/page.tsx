@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
+import { Link } from '@/lib/navigation'
 import { ArrowRight, Calendar, MessageSquare, Users, BarChart3 } from 'lucide-react'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { LanguageSwitcher } from '@/components/language-switcher'
@@ -15,8 +15,8 @@ export default function HomePage() {
           <div className="w-8 h-8 bg-brand-primary rounded-md flex items-center justify-center">
             <span className="text-black font-bold text-lg">S</span>
           </div>
-          <span className="text-xl font-bold">spektif</span>
-          <span className="text-sm text-muted-foreground">Digital Strategies</span>
+          <span className="text-xl font-bold">{t('common.brandName')}</span>
+          <span className="text-sm text-muted-foreground">{t('common.tagline')}</span>
         </div>
 
         <nav className="hidden md:flex items-center space-x-8">
@@ -44,7 +44,7 @@ export default function HomePage() {
           <LanguageSwitcher />
           <ThemeSwitcher />
           <Link
-            href="/tr/auth/login"
+            href="/auth/login"
             className="px-4 py-2 text-sm border border-border rounded-md hover:bg-secondary transition-colors"
           >
             {t('auth.login')}
@@ -65,7 +65,7 @@ export default function HomePage() {
                   {t('hero.subtitle')}
                 </p>
                 <Link
-                  href="/tr/auth/login"
+                  href="/auth/login"
                   className="inline-flex items-center px-6 py-3 bg-black text-white rounded-md hover:bg-black/90 transition-colors"
                 >
                   {t('hero.cta')}
@@ -107,9 +107,9 @@ export default function HomePage() {
         <section className="py-20 px-6 bg-card">
           <div className="max-w-6xl mx-auto">
             <div className="text-center mb-16">
-              <h2 className="text-4xl font-bold mb-4">Spektif Agency ile</h2>
+              <h2 className="text-4xl font-bold mb-4">{t('landing.featuresTitle')}</h2>
               <p className="text-xl text-muted-foreground">
-                Sosyal medya ajansınızı dijital dünyanın zirvesine taşıyın
+                {t('landing.featuresSubtitle')}
               </p>
             </div>
 
@@ -118,9 +118,9 @@ export default function HomePage() {
                 <div className="w-16 h-16 bg-brand-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Users className="w-8 h-8 text-brand-primary" />
                 </div>
-                <h3 className="text-xl font-semibold mb-2">Ekip İşbirliği</h3>
+                <h3 className="text-xl font-semibold mb-2">{t('landing.collaborationTitle')}</h3>
                 <p className="text-muted-foreground">
-                  Ekibinizle gerçek zamanlı işbirliği yapın, görevleri takip edin
+                  {t('landing.collaborationDescription')}
                 </p>
               </div>
 
@@ -128,9 +128,9 @@ export default function HomePage() {
                 <div className="w-16 h-16 bg-brand-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Calendar className="w-8 h-8 text-brand-primary" />
                 </div>
-                <h3 className="text-xl font-semibold mb-2">Proje Takviminiz</h3>
+                <h3 className="text-xl font-semibold mb-2">{t('landing.calendarTitle')}</h3>
                 <p className="text-muted-foreground">
-                  Tüm proje deadlinelarınızı tek yerden takip edin
+                  {t('landing.calendarDescription')}
                 </p>
               </div>
 
@@ -138,9 +138,9 @@ export default function HomePage() {
                 <div className="w-16 h-16 bg-brand-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
                   <BarChart3 className="w-8 h-8 text-brand-primary" />
                 </div>
-                <h3 className="text-xl font-semibold mb-2">Türk Muhasebe</h3>
+                <h3 className="text-xl font-semibold mb-2">{t('landing.accountingTitle')}</h3>
                 <p className="text-muted-foreground">
-                  İyzico entegrasyonu ile Türk faturalama sistemi
+                  {t('landing.accountingDescription')}
                 </p>
               </div>
             </div>
@@ -151,16 +151,16 @@ export default function HomePage() {
         <section className="py-20 px-6 spektif-gradient">
           <div className="max-w-4xl mx-auto text-center">
             <h2 className="text-4xl font-bold text-black mb-4">
-              Spektif Agency'yi denemeye hazır mısınız?
+              {t('landing.ctaTitle')}
             </h2>
             <p className="text-xl text-black/80 mb-8">
-              14 gün ücretsiz deneme ile başlayın
+              {t('landing.ctaSubtitle')}
             </p>
             <Link
               href="/auth/login"
               className="inline-flex items-center px-8 py-4 bg-black text-white rounded-md hover:bg-black/90 transition-colors text-lg"
             >
-              Ücretsiz Deneyin
+              {t('landing.ctaButton')}
               <ArrowRight className="ml-2 w-5 h-5" />
             </Link>
           </div>
@@ -174,7 +174,7 @@ export default function HomePage() {
             <div className="w-6 h-6 bg-brand-primary rounded-md flex items-center justify-center">
               <span className="text-black font-bold text-sm">S</span>
             </div>
-            <span className="font-semibold">spektif</span>
+            <span className="font-semibold">{t('common.brandName')}</span>
           </div>
           <p className="text-sm text-muted-foreground">
             {t('footer.copyright')}

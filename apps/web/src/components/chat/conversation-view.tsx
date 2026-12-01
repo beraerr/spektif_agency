@@ -131,7 +131,6 @@ export function ConversationView({ identity, channel, title, unread, markRead, a
         {status === 'error' && (
           <p role="alert" className="p-6 text-center text-sm text-destructive">
             {t('messagesError')}
-            {conversation.error && <span className="mt-1 block text-xs opacity-80">{conversation.error}</span>}
           </p>
         )}
         {status === 'ready' && hasOlder && (

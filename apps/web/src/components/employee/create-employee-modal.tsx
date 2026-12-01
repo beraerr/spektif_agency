@@ -10,6 +10,7 @@ import { UserPlus, X, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiClient } from '@/lib/api'
 import { useTranslations } from 'next-intl'
+import { useErrorMessage } from '@/hooks/use-error-message'
 import { useSession } from 'next-auth/react'
 import { canAccessAccounting } from '@/lib/permissions'
 import { SalaryFields, formToSalary, type SalaryForm } from '@/components/employee/salary-fields'
@@ -49,6 +50,10 @@ export function CreateEmployeeModal({
   const tLevel = useTranslations('employeeLevel')
   const tSalary = useTranslations('accounting.salary')
   const tAccounts = useTranslations('accounts')
+  const t = useTranslations('employees')
+  const tRole = useTranslations('organization.roles')
+  const tCommon = useTranslations('common')
+  const errorMessage = useErrorMessage()
   const { data: session } = useSession()
   // Salaries are only for administrators and accountants (the backend refuses everyone else).
   const mayEditSalary = canAccessAccounting(session?.user)
@@ -67,12 +72,12 @@ export function CreateEmployeeModal({
     
     // Basic validation
     if (!formData.email || !formData.name || !formData.surname || !formData.position || !formData.phone) {
-      toast.error('Lütfen tüm alanları doldurun')
+      toast.error(t('messages.fillAll'))
       return
     }
 
     if (!formData.email.includes('@')) {
-      toast.error('Geçerli bir email adresi girin')
+      toast.error(t('messages.invalidEmail'))
       return
     }
 
@@ -97,7 +102,6 @@ export function CreateEmployeeModal({
       try {
         await apiClient.createActivity(
           'employee_added',
-          `<span class="font-medium">${formData.name} ${formData.surname}</span> yeni çalışan olarak eklendi`,
           {
             userName: `${formData.name} ${formData.surname}`,
             position: formData.position,
@@ -123,9 +127,9 @@ export function CreateEmployeeModal({
         level: DEFAULT_EMPLOYEE_LEVEL,
           })
       setSalary({ amount: '', currency: DEFAULT_CURRENCY })
-    } catch (error: any) {
+    } catch (error) {
       console.error('Employee creation error:', error)
-      toast.error(error?.response?.data?.message || 'Çalışan oluşturulurken bir hata oluştu')
+      toast.error(errorMessage(error))
     } finally {
       setIsLoading(false)
     }
@@ -138,7 +142,7 @@ export function CreateEmployeeModal({
           <div className="flex items-center justify-between">
             <DialogTitle className="text-foreground flex items-center">
               <UserPlus className="w-5 h-5 mr-2" />
-              Yeni Çalışan Ekle
+              {t('createTitle')}
             </DialogTitle>
             <Button variant="ghost" size="sm" onClick={onClose} className="text-muted-foreground hover:text-foreground">
               <X className="w-4 h-4" />
@@ -149,11 +153,11 @@ export function CreateEmployeeModal({
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {/* Email */}
           <div className="space-y-2">
-            <Label htmlFor="email">Email *</Label>
+            <Label htmlFor="email">{t('email')} *</Label>
             <Input
               id="email"
               type="email"
-              placeholder="ornek@spektif.com"
+              placeholder={tCommon('emailPlaceholder')}
               value={formData.email}
               onChange={(e) => handleInputChange('email', e.target.value)}
               required
@@ -164,10 +168,10 @@ export function CreateEmployeeModal({
           {/* Name and Surname */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="name">Ad *</Label>
+              <Label htmlFor="name">{t('firstName')} *</Label>
               <Input
                 id="name"
-                placeholder="Ahmet"
+                placeholder={t('firstNamePlaceholder')}
                 value={formData.name}
                 onChange={(e) => handleInputChange('name', e.target.value)}
                 required
@@ -175,10 +179,10 @@ export function CreateEmployeeModal({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="surname">Soyad *</Label>
+              <Label htmlFor="surname">{t('lastName')} *</Label>
               <Input
                 id="surname"
-                placeholder="Yılmaz"
+                placeholder={t('lastNamePlaceholder')}
                 value={formData.surname}
                 onChange={(e) => handleInputChange('surname', e.target.value)}
                 required
@@ -189,10 +193,10 @@ export function CreateEmployeeModal({
 
           {/* Position */}
           <div className="space-y-2">
-            <Label htmlFor="position">Pozisyon *</Label>
+            <Label htmlFor="position">{t('position')} *</Label>
             <Input
               id="position"
-              placeholder="Frontend Developer"
+              placeholder={t('positionPlaceholder')}
               value={formData.position}
               onChange={(e) => handleInputChange('position', e.target.value)}
               required
@@ -202,10 +206,10 @@ export function CreateEmployeeModal({
 
           {/* Phone */}
           <div className="space-y-2">
-            <Label htmlFor="phone">Telefon *</Label>
+            <Label htmlFor="phone">{t('phone')} *</Label>
             <Input
               id="phone"
-              placeholder="+90 555 123 4567"
+              placeholder={t('phonePlaceholder')}
               value={formData.phone}
               onChange={(e) => handleInputChange('phone', e.target.value)}
               required
@@ -215,15 +219,15 @@ export function CreateEmployeeModal({
 
           {/* Role */}
           <div className="space-y-2">
-            <Label htmlFor="role">Rol</Label>
+            <Label htmlFor="role">{t('role')}</Label>
             <Select value={formData.role} onValueChange={(value) => handleInputChange('role', value)}>
               <SelectTrigger className="bg-background border-input">
-                <SelectValue placeholder="Rol seçin" />
+                <SelectValue placeholder={t('rolePlaceholder')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="EMPLOYEE">Çalışan</SelectItem>
-                <SelectItem value="ADMIN">Yönetici</SelectItem>
-                <SelectItem value="ACCOUNTANT">Muhasebeci</SelectItem>
+                <SelectItem value="EMPLOYEE">{tRole('employee')}</SelectItem>
+                <SelectItem value="ADMIN">{tRole('admin')}</SelectItem>
+                <SelectItem value="ACCOUNTANT">{tRole('accountant')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -261,12 +265,12 @@ export function CreateEmployeeModal({
               {isLoading ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Oluşturuluyor...
+                  {t('creating')}
                 </>
               ) : (
                 <>
                   <UserPlus className="w-4 h-4 mr-2" />
-                  Çalışan Oluştur
+                  {t('create')}
                 </>
               )}
             </Button>
@@ -277,7 +281,7 @@ export function CreateEmployeeModal({
               disabled={isLoading}
               className="px-6"
             >
-              İptal
+              {tCommon('cancel')}
             </Button>
           </div>
         </form>

@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -37,7 +36,6 @@ export default function BoardPage() {
   const params = useParams()
   const orgId = params.orgId as string
   const boardId = params.boardId as string
-  const locale = params.locale as string
   const t = useTranslations()
   const searchParams = useSearchParams()
   const requestedCardId = searchParams.get('card')
@@ -114,7 +112,7 @@ export default function BoardPage() {
       )
       
       if (memberIds.includes(memberId)) {
-        toast.error('Bu uye zaten board\'a ekli')
+        toast.error(t('boards.messages.memberAlreadyAdded'))
         return
       }
       
@@ -126,11 +124,11 @@ export default function BoardPage() {
         members: newMembers
       })
       
-      toast.success('Uye board\'a eklendi!')
+      toast.success(t('boards.messages.memberAdded'))
       setShowMemberDropdown(false)
     } catch (error) {
       console.error('Error adding member:', error)
-      toast.error('Uye eklenirken hata olustu')
+      toast.error(t('boards.messages.memberAddFailed'))
     }
   }
 
@@ -147,10 +145,10 @@ export default function BoardPage() {
         members: newMembers
       })
       
-      toast.success('Uye board\'dan cikarildi!')
+      toast.success(t('boards.messages.memberRemoved'))
     } catch (error) {
       console.error('Error removing member:', error)
-      toast.error('Uye cikarilirken hata olustu')
+      toast.error(t('boards.messages.memberRemoveFailed'))
     }
   }
 
@@ -247,7 +245,7 @@ export default function BoardPage() {
       await updateListsOrder(updatedLists as any)
     } catch (error) {
       console.error('Failed to update list positions:', error)
-      toast.error('Failed to save list positions')
+      toast.error(t('board.messages.positionsSaveFailed'))
     }
   }
 
@@ -325,24 +323,24 @@ export default function BoardPage() {
 
   const handleAddList = async () => {
     try {
-      await createList('New List')
-      toast.success('List created successfully!')
+      await createList(t('board.defaultListTitle'))
+      toast.success(t('board.messages.listCreated'))
     } catch (error) {
       console.error('Failed to create list:', error)
-      toast.error('Failed to create list')
+      toast.error(t('board.messages.listCreateFailed'))
     }
   }
 
   const handleAddCard = async (listId: string) => {
     try {
       await createCard(listId, {
-        title: 'New Card',
+        title: t('board.defaultCardTitle'),
         description: ''
       })
-      toast.success('Card created successfully!')
+      toast.success(t('board.messages.cardCreated'))
     } catch (error) {
       console.error('Failed to create card:', error)
-      toast.error('Failed to create card')
+      toast.error(t('board.messages.cardCreateFailed'))
     }
   }
 
@@ -352,7 +350,7 @@ export default function BoardPage() {
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
         <div className="text-center">
           <Loader2 className="w-8 h-8 animate-spin mx-auto mb-4 text-blue-600" />
-          <p className="text-gray-600">Board yükleniyor...</p>
+          <p className="text-gray-600">{t('board.loading')}</p>
         </div>
       </div>
     )
@@ -363,9 +361,9 @@ export default function BoardPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-50 to-pink-100">
         <div className="text-center">
-          <p className="text-red-600 mb-4">Board yüklenirken hata oluştu</p>
+          <p className="text-red-600 mb-4">{t('board.loadFailed')}</p>
           <Button onClick={() => window.location.reload()}>
-            Tekrar Dene
+            {t('board.retry')}
           </Button>
         </div>
       </div>
@@ -377,7 +375,7 @@ export default function BoardPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-slate-100">
         <div className="text-center">
-          <p className="text-gray-600">Board bulunamadı</p>
+          <p className="text-gray-600">{t('board.notFound')}</p>
         </div>
       </div>
     )
@@ -391,7 +389,7 @@ export default function BoardPage() {
         <div className="flex items-center justify-between px-6 py-3">
           <div className="flex items-center space-x-4">
             <div className="flex items-center space-x-3">
-              <h1 className="text-lg font-semibold text-white">{board.title || 'Board'}</h1>
+              <h1 className="text-lg font-semibold text-white">{board.title || t('board.untitled')}</h1>
               <Button variant="ghost" size="sm" className="text-white/80 hover:bg-white/10 w-8 h-8 p-0">
                 <Star className="w-4 h-4" />
               </Button>
@@ -416,7 +414,7 @@ export default function BoardPage() {
                     key={memberKey} 
                     className="w-8 h-8 border-2 border-white/30 cursor-pointer hover:scale-110 transition-transform"
                     onClick={() => handleRemoveMember(memberId)}
-                    title={`${member.name} - Kaldirmak icin tikla`}
+                    title={t('board.removeMemberHint', { name: member.name })}
                   >
                     <AvatarFallback className={`${member.type === 'employee' ? 'bg-blue-500' : 'bg-purple-500'} text-white text-xs font-medium`}>
                       {initials}
@@ -435,7 +433,7 @@ export default function BoardPage() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-64 bg-white dark:bg-gray-800 max-h-96 overflow-y-auto">
                     <div className="p-2">
-                      <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2 px-2">Tüm Üyeler ({board.members.length})</p>
+                      <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2 px-2">{t('board.allMembers', { count: board.members.length })}</p>
                       {/* Show all members except the first 3 that are already displayed */}
                       {board.members.slice(3).map((boardMember, index) => {
                         // Handle both string (userId) and object ({ userId, id, ... }) formats
@@ -465,7 +463,7 @@ export default function BoardPage() {
                                   {member.name}
                                 </p>
                                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                                  {member.type === 'employee' ? 'Çalışan' : 'Müşteri'}
+                                  {t(`organization.roles.${member.type}`)}
                                 </p>
                               </div>
                             </div>
@@ -478,7 +476,7 @@ export default function BoardPage() {
                                 handleRemoveMember(memberId)
                                 setShowAllMembersDropdown(false)
                               }}
-                              title="Üyeyi kaldır"
+                              title={t('board.removeMember')}
                             >
                               <X className="w-4 h-4" />
                             </Button>
@@ -487,7 +485,7 @@ export default function BoardPage() {
                       })}
                       {board.members.slice(3).length === 0 && (
                         <div className="px-2 py-4 text-center">
-                          <p className="text-sm text-gray-500">Gösterilecek üye yok</p>
+                          <p className="text-sm text-gray-500">{t('board.noMembersToShow')}</p>
                         </div>
                       )}
                     </div>
@@ -523,14 +521,14 @@ export default function BoardPage() {
                           </div>
                           <div>
                             <p className="text-sm font-medium">{member.name}</p>
-                            <p className="text-xs text-gray-500">{member.type === 'employee' ? 'Calisan' : 'Musteri'}</p>
+                            <p className="text-xs text-gray-500">{t(`organization.roles.${member.type}`)}</p>
                           </div>
                         </div>
                       </DropdownMenuItem>
                     ))}
                   {availableMembers.filter(m => !board?.members?.includes(m.id)).length === 0 && (
                     <DropdownMenuItem disabled>
-                      <p className="text-sm text-gray-500">Tum uyeler eklendi</p>
+                      <p className="text-sm text-gray-500">{t('board.allMembersAdded')}</p>
                     </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
@@ -547,6 +545,7 @@ export default function BoardPage() {
               {t('archivedCards.button')}
             </Button>
 
+            <LanguageSwitcher />
             <ThemeSwitcher />
           </div>
         </div>

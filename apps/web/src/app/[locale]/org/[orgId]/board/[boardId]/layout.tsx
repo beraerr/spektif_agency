@@ -1,10 +1,10 @@
 'use client'
 
-import { usePathname } from 'next/navigation'
-import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { useLocale } from 'next-intl'
-import { Calendar, MessageSquare, Inbox, Kanban, Home } from 'lucide-react'
+import { useTranslations } from 'next-intl'
+import { Link, usePathname } from '@/lib/navigation'
+import { boardPath } from '@/lib/routes'
+import { Calendar, MessageSquare, Kanban, Home } from 'lucide-react'
 import { boardChannelId } from '@/lib/chat'
 import { BoardBackgroundProvider, useBoardBackgroundContext } from '@/contexts/board-background-context'
 
@@ -15,42 +15,40 @@ function BoardLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const params = useParams()
   const { orgId, boardId } = params
-  const locale = useLocale()
+  const t = useTranslations('board.nav')
   const { background } = useBoardBackgroundContext()
   
-  const basePath = `/tr/org/${orgId}/board/${boardId}`
+  const basePath = boardPath(String(orgId), String(boardId))
   
   const navItems = [
     {
-      name: 'Ana Sayfa',
-      href: '/tr/dashboard',
+      key: 'home',
+      name: t('home'),
+      href: '/dashboard',
       icon: Home,
       current: false,
     },
     {
-      name: 'Board',
+      key: 'board',
+      name: t('board'),
       href: basePath,
       icon: Kanban,
       current: pathname === basePath,
     },
     {
-      name: 'Takvim',
+      key: 'calendar',
+      name: t('calendar'),
       href: `${basePath}/calendar`,
       icon: Calendar,
       current: pathname === `${basePath}/calendar`,
     },
     {
-      name: 'Chat',
+      key: 'chat',
+      name: t('chat'),
       // Opens the board's channel in the organization chat.
-      href: `/${locale}/org/${orgId}/chat?channel=${encodeURIComponent(boardChannelId(String(boardId)))}`,
+      href: `/org/${orgId}/chat?channel=${encodeURIComponent(boardChannelId(String(boardId)))}`,
       icon: MessageSquare,
       current: false,
-    },
-    {
-      name: 'Inbox',
-      href: `${basePath}/inbox`,
-      icon: Inbox,
-      current: pathname === `${basePath}/inbox`,
     },
   ]
 
@@ -73,7 +71,7 @@ function BoardLayoutContent({ children }: { children: React.ReactNode }) {
               {navItems.map((item) => {
                 const Icon = item.icon
                 return (
-                  <Link key={item.name} href={item.href}>
+                  <Link key={item.key} href={item.href}>
                     <div
                       className={`flex flex-col items-center transition-all duration-300 ${
                         item.current 

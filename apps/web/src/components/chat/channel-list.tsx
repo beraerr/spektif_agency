@@ -1,11 +1,12 @@
 'use client'
 
 import { useLocale, useTranslations } from 'next-intl'
+import { useFormat } from '@/hooks/use-format'
 import { Hash, Lock, MessageSquare, Plus, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatUnread } from '@/lib/chat'
 import type { Channel, ChannelType, ChatPerson } from '@/types/chat'
-import { channelTitle, formatListStamp } from './chat-format'
+import { channelTitle } from './chat-format'
 
 interface ChannelListProps {
   channels: Channel[]
@@ -35,6 +36,7 @@ function ChannelIcon({ type }: { type: ChannelType }) {
 export function ChannelList({ channels, selectedId, userId, people, unreadByChannel, onSelect, onNewDirectMessage }: ChannelListProps) {
   const t = useTranslations('chat')
   const locale = useLocale()
+  const format = useFormat()
   const labels = { general: t('generalChannel'), agency: t('agency') }
 
   return (
@@ -87,7 +89,7 @@ export function ChannelList({ channels, selectedId, userId, people, unreadByChan
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-1">
                         {channel.lastMessage && (
-                          <span className="text-[11px] text-muted-foreground">{formatListStamp(channel.lastMessage.createdAt, locale)}</span>
+                          <span className="text-[11px] text-muted-foreground">{format.listStamp(channel.lastMessage.createdAt)}</span>
                         )}
                         {unread > 0 && (
                           <span

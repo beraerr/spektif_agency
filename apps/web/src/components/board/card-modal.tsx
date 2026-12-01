@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react'
 import { useSession } from 'next-auth/react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { useFormat } from '@/hooks/use-format'
 import {
   Dialog,
   DialogContent,
@@ -95,7 +96,7 @@ const DUE_SOON_DAYS = 2
 
 export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete, boardId }: CardModalProps) {
   const { data: session } = useSession()
-  const locale = useLocale()
+  const format = useFormat()
   const t = useTranslations('cardModal')
   const tScopes = useTranslations('scopes')
   const tStatus = useTranslations('cardStatus')
@@ -204,18 +205,6 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
       fetchAvailableMembers()
     }
   }, [card?.id, organizationId])
-
-  const formatTimeAgo = (date: Date): string => {
-    const seconds = Math.floor((Date.now() - date.getTime()) / 1000)
-    const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
-
-    if (seconds < 60) return formatter.format(0, 'second')
-    if (seconds < 3600) return formatter.format(-Math.floor(seconds / 60), 'minute')
-    if (seconds < 86400) return formatter.format(-Math.floor(seconds / 3600), 'hour')
-    if (seconds < 604800) return formatter.format(-Math.floor(seconds / 86400), 'day')
-
-    return date.toLocaleDateString(locale)
-  }
 
   if (!card) return null
 
@@ -473,7 +462,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                       <div className="flex items-center space-x-1 px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-sm">
                         <Calendar className="w-3 h-3" />
                         <span>
-                          {cardDueDate.toLocaleDateString(locale, { month: 'short', day: 'numeric' })}, {cardDueDate.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
+                          {format.dateTime(cardDueDate)}
                         </span>
                         {dueState && (
                           <span className="bg-yellow-200 text-yellow-800 px-1 rounded text-xs">{t(dueState)}</span>
@@ -612,7 +601,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                               <p className="font-medium text-foreground truncate">{attachment.name}</p>
                             )}
                             <p className="text-sm text-muted-foreground">
-                              {t('addedOn', { date: new Date(attachment.uploadedAt).toLocaleDateString(locale) })}
+                              {t('addedOn', { date: format.date(attachment.uploadedAt) })}
                             </p>
                           </div>
                           <DropdownMenu>
@@ -703,7 +692,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                                 {comment.author?.name || t('unknownUser')}
                               </span>
                               <span className="text-xs text-muted-foreground">
-                                {formatTimeAgo(new Date(comment.createdAt))}
+                                {format.relative(comment.createdAt)}
                               </span>
                             </div>
                             <p className="text-sm text-foreground">{comment.text}</p>

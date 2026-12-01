@@ -1,7 +1,8 @@
 'use client'
 
 import { Fragment, useState } from 'react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { useFormat } from '@/hooks/use-format'
 import { Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -10,7 +11,7 @@ import { LinkifiedText } from '@/components/ui/linkified-text'
 import { EDIT_WINDOW_MS, MAX_MESSAGE_LENGTH } from '@/lib/chat'
 import type { ConversationItem } from '@/hooks/use-conversation'
 import type { ChatMessage, OutgoingMessage } from '@/types/chat'
-import { formatDayLabel, formatTime, isSameDay } from './chat-format'
+import { isSameDay } from '@/lib/format'
 
 const GROUP_GAP_MS = 5 * 60 * 1000
 
@@ -41,7 +42,7 @@ function toRow(item: ConversationItem, userId: string): Row {
 }
 
 export function MessageList({ items, userId, readOnly, onEdit, onDelete, onRetry, onDiscard }: MessageListProps) {
-  const locale = useLocale()
+  const format = useFormat()
   const t = useTranslations('chat')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -98,7 +99,7 @@ export function MessageList({ items, userId, readOnly, onEdit, onDelete, onRetry
             {newDay && (
               <div className="my-3 flex items-center gap-3 text-xs text-muted-foreground" role="separator">
                 <span className="h-px flex-1 bg-border" />
-                <span>{formatDayLabel(row.at, locale)}</span>
+                <span>{format.dayLabel(row.at)}</span>
                 <span className="h-px flex-1 bg-border" />
               </div>
             )}
@@ -168,7 +169,7 @@ export function MessageList({ items, userId, readOnly, onEdit, onDelete, onRetry
                   )
                 ) : (
                   <>
-                    <span>{formatTime(row.at, locale)}</span>
+                    <span>{format.time(row.at)}</span>
                     {message?.pending && <span>{t('sending')}</span>}
                     {message && !message.deleted && message.editedAt && <span>({t('edited')})</span>}
                   </>

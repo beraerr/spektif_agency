@@ -2,3 +2,13 @@
 export const locales = ['tr', 'en', 'pl'] as const
 export type Locale = typeof locales[number]
 export const DEFAULT_LOCALE: Locale = 'tr'
+
+export function isLocale(value: string | undefined): value is Locale {
+  return (locales as readonly string[]).includes(value ?? '')
+}
+
+/** Locale of a pathname such as "/en/dashboard" (the default locale when there is none). */
+export function localeFromPathname(pathname: string): Locale {
+  const segment = pathname.split('/')[1]
+  return isLocale(segment) ? segment : DEFAULT_LOCALE
+}

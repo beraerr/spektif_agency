@@ -1,10 +1,12 @@
 'use client'
 
-import Link from 'next/link'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { Link } from '@/lib/navigation'
+import { boardPath } from '@/lib/routes'
+import { useFormat } from '@/hooks/use-format'
 import { useSession } from 'next-auth/react'
 import { Loader2 } from 'lucide-react'
-import { useDeadlines, formatDeadline, getDeadlineUrgency } from '@/hooks/use-deadlines'
+import { useDeadlines, deadlineDistance, getDeadlineUrgency, type DeadlineDistance } from '@/hooks/use-deadlines'
 
 interface UpcomingDeadlinesProps {
   /** Maximum number of rows to show */
@@ -22,10 +24,24 @@ const urgencyStyles = {
 
 export function UpcomingDeadlines({ limit = 5, tone = 'light' }: UpcomingDeadlinesProps) {
   const t = useTranslations('dashboard')
-  const locale = useLocale()
+  const format = useFormat()
   const { data: session } = useSession()
   const { deadlines, loading, error } = useDeadlines()
   const organizationId = session?.user?.organizationId
+
+  const distanceLabel = (distance: DeadlineDistance, dueDate: Date): string => {
+    switch (distance.kind) {
+      case 'overdue':
+      case 'today':
+      case 'tomorrow':
+        return t(`deadline.${distance.kind}`)
+      case 'days':
+      case 'weeks':
+        return t(`deadline.${distance.kind}`, { count: distance.count })
+      case 'date':
+        return format.date(dueDate)
+    }
+  }
 
   const mutedText = tone === 'dark' ? 'text-slate-400' : 'text-muted-foreground'
 
@@ -60,7 +76,7 @@ export function UpcomingDeadlines({ limit = 5, tone = 'light' }: UpcomingDeadlin
         return (
           <Link
             key={deadline.cardId}
-            href={`/${locale}/org/${organizationId}/board/${deadline.boardId}?card=${deadline.cardId}`}
+            href={`${boardPath(String(organizationId), deadline.boardId)}?card=${deadline.cardId}`}
             className={`flex items-center justify-between p-3 ${urgency.bg} rounded-lg hover:opacity-80 transition-opacity`}
           >
             <div>
@@ -69,7 +85,7 @@ export function UpcomingDeadlines({ limit = 5, tone = 'light' }: UpcomingDeadlin
                 {deadline.boardTitle} · {deadline.listTitle}
               </p>
             </div>
-            <p className={`text-sm font-medium ${urgency.text}`}>{formatDeadline(deadline.dueDate)}</p>
+            <p className={`text-sm font-medium ${urgency.text}`}>{distanceLabel(deadlineDistance(deadline.dueDate), deadline.dueDate)}</p>
           </Link>
         )
       })}

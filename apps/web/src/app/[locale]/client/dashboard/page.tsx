@@ -1,16 +1,16 @@
 'use client'
 
 import { useSession } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/navigation'
+import { loginPath } from '@/lib/routes'
+import { useFormat } from '@/hooks/use-format'
 import { Suspense, useEffect, useState } from 'react'
-import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { 
   Building2,
   LogOut,
-  FileText,
   CheckCircle2,
   TrendingUp,
   Calendar,
@@ -22,7 +22,7 @@ import {
 import { signOutEverywhere } from '@/lib/auth-client'
 import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
 import type { ClientCard, ClientWorkLogEntry } from '@/types/api'
 import type { CardStatus } from '@/types/board'
 import { LinkifiedText } from '@/components/ui/linkified-text'
@@ -46,14 +46,15 @@ export default function ClientDashboardPage() {
   const tPortal = useTranslations('clientPortal')
   const tStatus = useTranslations('cardStatus')
   const tChat = useTranslations('chat')
-  const locale = useLocale()
+  const tCommon = useTranslations('common')
+  const format = useFormat()
   const [projects, setProjects] = useState<ClientCard[]>([])
   const [workLog, setWorkLog] = useState<ClientWorkLogEntry[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     if (status === 'unauthenticated') {
-      router.push('/tr/auth/login')
+      router.push(loginPath())
     }
   }, [status, router])
 
@@ -75,7 +76,7 @@ export default function ClientDashboardPage() {
         setWorkLog(log)
       } catch (error) {
         console.error('Error loading data:', error)
-        toast.error('Veriler yuklenirken hata olustu')
+        toast.error(t('loadFailed'))
       } finally {
         setLoading(false)
       }
@@ -95,7 +96,7 @@ export default function ClientDashboardPage() {
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-900 to-indigo-900">
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white">Yukleniyor...</p>
+          <p className="text-white">{tCommon('loading')}</p>
         </div>
       </div>
     )
@@ -116,9 +117,9 @@ export default function ClientDashboardPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-white">
-                Merhaba, {user?.name || user?.company}
+                {tPortal('greeting', { name: user?.name || user?.company })}
               </h1>
-              <p className="text-sm text-purple-300">Musteri Paneli</p>
+              <p className="text-sm text-purple-300">{tPortal('title')}</p>
             </div>
           </div>
           <Button 
@@ -127,7 +128,7 @@ export default function ClientDashboardPage() {
             onClick={() => signOutEverywhere().catch(error => console.error('Sign-out failed:', error))}
           >
             <LogOut className="w-4 h-4 mr-2" />
-            Cikis Yap
+            {tCommon('signOut')}
           </Button>
         </div>
       </header>
@@ -139,7 +140,7 @@ export default function ClientDashboardPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-purple-300">Aktif Projeler</p>
+                  <p className="text-sm text-purple-300">{t('activeProjects')}</p>
                   <p className="text-3xl font-bold text-white">{activeProjects}</p>
                 </div>
                 <TrendingUp className="w-10 h-10 text-purple-400" />
@@ -151,7 +152,7 @@ export default function ClientDashboardPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-purple-300">Tamamlanan</p>
+                  <p className="text-sm text-purple-300">{tPortal('completed')}</p>
                   <p className="text-3xl font-bold text-green-400">{completedProjects}</p>
                 </div>
                 <CheckCircle2 className="w-10 h-10 text-green-400/50" />
@@ -185,7 +186,7 @@ export default function ClientDashboardPage() {
                       </div>
                       <p className="text-xs text-purple-300 mb-2">
                         {entry.boardTitle} · {entry.listTitle}
-                        {entry.createdAt && ` · ${new Date(entry.createdAt).toLocaleDateString(locale)}`}
+                        {entry.createdAt && ` · ${format.date(entry.createdAt)}`}
                       </p>
                       {entry.description && (
                         <LinkifiedText text={entry.description} className="block text-sm text-purple-100 mb-3" />
@@ -233,7 +234,7 @@ export default function ClientDashboardPage() {
           </CardContent>
         </Card>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6">
           {/* Projects */}
           <Card className="bg-purple-800/50 border-purple-700">
             <CardHeader>
@@ -277,7 +278,7 @@ export default function ClientDashboardPage() {
                           {project.dueDate && (
                             <span className="flex items-center">
                               <Calendar className="w-4 h-4 mr-1" />
-                              {tPortal('due', { date: new Date(project.dueDate).toLocaleDateString(locale) })}
+                              {tPortal('due', { date: format.date(project.dueDate) })}
                             </span>
                           )}
                         </div>
@@ -286,19 +287,6 @@ export default function ClientDashboardPage() {
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
-
-          {/* Invoices */}
-          <Card className="bg-purple-800/50 border-purple-700">
-            <CardHeader>
-              <CardTitle className="text-white flex items-center">
-                <FileText className="w-5 h-5 mr-2" />
-                Faturalarim
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-purple-300 text-center py-4">{t('noInvoices')}</p>
             </CardContent>
           </Card>
         </div>
@@ -316,18 +304,6 @@ export default function ClientDashboardPage() {
             </Suspense>
           </div>
         </section>
-
-        {/* Quick Actions */}
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Button className="bg-purple-600 hover:bg-purple-700 text-white h-16">
-            <MessageSquare className="w-5 h-5 mr-2" />
-            Destek Talebi Olustur
-          </Button>
-          <Button variant="outline" className="border-purple-500 text-purple-300 hover:bg-purple-800 h-16">
-            <FileText className="w-5 h-5 mr-2" />
-            Tum Faturalari Gor
-          </Button>
-        </div>
       </main>
     </div>
   )

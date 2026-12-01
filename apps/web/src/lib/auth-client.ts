@@ -3,7 +3,9 @@
 import { signIn as nextAuthSignIn, signOut as nextAuthSignOut } from 'next-auth/react'
 import { signInWithEmailAndPassword, signOut as firebaseSignOut } from 'firebase/auth'
 import { auth } from './firebase'
-import { localeFromPathname, loginPath } from './routes'
+import { localeFromPathname } from './locales'
+import { getPathname } from './navigation'
+import { loginPath } from './routes'
 
 /** True while `signInWithCredentials` runs, so the session guard does not mistake it for a broken session. */
 let signInInProgress = false
@@ -70,7 +72,8 @@ export async function signOutEverywhere(): Promise<void> {
   } finally {
     signOutInProgress = false
   }
-  window.location.assign(loginPath(localeFromPathname(window.location.pathname)))
+  const locale = localeFromPathname(window.location.pathname)
+  window.location.assign(getPathname({ href: loginPath(), locale }))
 }
 
 /** Fresh Firebase ID token for the API (the SDK refreshes it when it is about to expire). */
