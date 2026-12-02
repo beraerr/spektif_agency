@@ -145,6 +145,12 @@ function EmployeeDashboard() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+          <Link href={`/org/${user.organizationId}/calendar`}>
+            <Button variant="ghost" className="text-slate-400 hover:text-white">
+              <Calendar className="w-4 h-4 mr-2" />
+              {tNav('calendar')}
+            </Button>
+          </Link>
           <Link href={`/org/${user.organizationId}/chat`}>
             <Button variant="ghost" className="text-slate-400 hover:text-white">
               <MessageSquare className="w-4 h-4 mr-2" />

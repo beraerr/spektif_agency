@@ -27,12 +27,17 @@ vi.mock('@/lib/auth-client', () => ({ signOutEverywhere: vi.fn() }))
 vi.mock('@/components/chat/chat-workspace', () => ({ ChatWorkspace: () => null }))
 
 import ClientDashboardPage from '@/app/[locale]/client/dashboard/page'
-import BoardCalendarPage from '@/app/[locale]/org/[orgId]/board/[boardId]/calendar/page'
+import { MonthCalendar } from '@/components/calendar/month-calendar'
+import { localCalendarDay, type CalendarEntry } from '@/lib/calendar'
 import { DatePickerModal } from '@/components/board/date-picker-modal'
 import { ChecklistManager } from '@/components/board/checklist-manager'
 import { AttachmentModal } from '@/components/board/attachment-modal'
 
 const LOCALES: TestLocale[] = ['en', 'pl']
+
+// The calendar opens on the current month, so the due date of the project is a day of it.
+const today = new Date()
+const dueThisMonth = new Date(today.getFullYear(), today.getMonth(), 15, 10, 0).toISOString()
 
 const project: ClientCard = {
   cardId: 'card-1',
@@ -42,7 +47,7 @@ const project: ClientCard = {
   boardTitle: 'Spring campaign',
   listTitle: 'In progress',
   listIsDone: false,
-  dueDate: '2026-12-24T10:00:00.000Z',
+  dueDate: dueThisMonth,
   attachmentCount: 1,
 }
 const workLogEntry: ClientWorkLogEntry = {
@@ -59,17 +64,25 @@ const workLogEntry: ClientWorkLogEntry = {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined })
   vi.spyOn(apiClient, 'getClientCards').mockResolvedValue([project])
   vi.spyOn(apiClient, 'getClientWorkLog').mockResolvedValue([workLogEntry])
-  vi.spyOn(apiClient, 'getCards').mockResolvedValue([
-    { id: 'card-1', title: 'Launch campaign', dueDate: '2026-12-24T10:00:00.000Z', list: { title: 'To do', board: { title: 'Spring' } } },
-  ])
 })
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+
+const calendarDay = localCalendarDay(new Date(today.getFullYear(), today.getMonth(), 15))
+const calendarEntries: CalendarEntry[] = [
+  { kind: 'card', key: 'card:1', day: calendarDay, title: 'Launch campaign', cardId: 'card-1', dueDate: dueThisMonth, tone: 'upcoming' },
+  {
+    kind: 'item', key: 'item:1', day: calendarDay, title: 'Shoot day',
+    item: {
+      id: 'item-1', boardId: 'board-1', title: 'Shoot day', description: '', date: calendarDay, type: 'event',
+      completed: false, organizationId: 'org-1', createdBy: 'user-1'
+    }
+  },
+]
 
 function visibleText(): string {
   return document.body.textContent ?? ''
@@ -78,15 +91,18 @@ function visibleText(): string {
 describe.each(LOCALES)('rendering in %s', locale => {
   it('client dashboard shows no Turkish', async () => {
     renderInLocale(locale, <ClientDashboardPage />)
-    await waitFor(() => expect(screen.getByText('Launch campaign')).toBeTruthy())
+    // The project list and the due-date calendar both show the project.
+    await waitFor(() => expect(screen.getAllByText('Launch campaign').length).toBeGreaterThanOrEqual(2))
     expect(visibleText()).not.toMatch(TURKISH_ONLY_LETTERS)
   })
 
-  it('board calendar shows no Turkish and starts the week on Monday', async () => {
-    renderInLocale(locale, <BoardCalendarPage />)
-    await waitFor(() => expect(screen.getByText('Launch campaign')).toBeTruthy())
+  it('month calendar shows no Turkish and starts the week on Monday', () => {
+    renderInLocale(locale, <MonthCalendar entries={calendarEntries} onSelectEntry={() => undefined} onAddToDay={() => undefined} />)
+    expect(screen.getByText('Launch campaign')).toBeTruthy()
+    expect(screen.getByText('Shoot day')).toBeTruthy()
+    const weekdayHeaders = Array.from(document.querySelectorAll('.grid-cols-7')[0].children).map(cell => cell.textContent)
     const expectedFirstDay = locale === 'en' ? 'Monday' : 'poniedziałek'
-    expect(visibleText()).toContain(expectedFirstDay)
+    expect(weekdayHeaders[0]).toContain(expectedFirstDay)
     expect(visibleText()).not.toMatch(TURKISH_ONLY_LETTERS)
   })
 
@@ -120,9 +136,9 @@ describe('translated output differs between locales', () => {
 })
 
 describe('the detector itself', () => {
-  it('finds Turkish letters in the Turkish locale (control)', async () => {
-    renderInLocale('tr', <BoardCalendarPage />)
-    await waitFor(() => expect(screen.getByText('Launch campaign')).toBeTruthy())
+  it('finds Turkish letters in the Turkish locale (control)', () => {
+    renderInLocale('tr', <MonthCalendar entries={calendarEntries} />)
+    expect(screen.getByText('Launch campaign')).toBeTruthy()
     expect(visibleText()).toMatch(TURKISH_ONLY_LETTERS)
   })
 })

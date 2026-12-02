@@ -3,11 +3,13 @@ import {
   type DocumentData, type DocumentSnapshot, type QueryDocumentSnapshot
 } from 'firebase/firestore'
 import { MAX_BOARDS } from '@shared/limits'
+import { CALENDAR_ITEM_TYPES, isCalendarDay } from '@shared/calendar'
 import { db } from './firebase'
 import {
   CARD_STATUSES, SCOPES,
   type Attachment, type Board, type Card, type CardStatus, type ChecklistItem, type Comment, type List, type Scope
 } from '@/types/board'
+import type { CalendarItem } from '@/types/calendar'
 
 /**
  * Live reads of a board (the browser never writes under `boards/`, see firestore.rules).
@@ -46,6 +48,9 @@ export function visibleBoardsQuery(user: { id: string; role: string; organizatio
     where('deleted', '==', false)
   )
 }
+/** Calendar items of one board, by day (a single-field order, so no composite index is needed). */
+export const calendarItemsQuery = (boardId: string) =>
+  query(collection(db, 'boards', boardId, 'calendarItems'), orderBy('date', 'asc'))
 /** Comments of one card, oldest first. */
 export const commentsQuery = (boardId: string, cardId: string) =>
   query(collection(db, 'boards', boardId, 'cards', cardId, 'comments'), orderBy('createdAt', 'asc'))
@@ -203,6 +208,27 @@ export function parseCard(snapshot: QueryDocumentSnapshot): Card {
     checklist: parseChecklist(data.checklist),
     scopes: parseScopes(data.scopes),
     status: parseStatus(data.status)
+  }
+}
+
+export function parseCalendarItem(snapshot: QueryDocumentSnapshot): CalendarItem {
+  const data = snapshot.data()
+  const boardId = snapshot.ref.parent.parent?.id
+  if (!boardId) throw new MalformedDocumentError('the calendar item is not inside a board')
+  const date: unknown = data.date
+  if (!isCalendarDay(date)) throw new MalformedDocumentError('"date" is not a YYYY-MM-DD day')
+  const type: unknown = data.type
+  if (!isOneOf(CALENDAR_ITEM_TYPES, type)) throw new MalformedDocumentError('"type" is not a known calendar item type')
+  return {
+    id: snapshot.id,
+    boardId,
+    title: requireString(data, 'title'),
+    description: optionalString(data, 'description') ?? '',
+    date,
+    type,
+    completed: type === 'task' && data.completed === true,
+    organizationId: requireString(data, 'organizationId'),
+    createdBy: requireString(data, 'createdBy')
   }
 }
 

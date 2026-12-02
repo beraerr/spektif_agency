@@ -172,6 +172,15 @@ export default function DashboardPage() {
           <Button
             variant="ghost"
             className="w-full justify-start"
+            onClick={() => router.push(`/org/${session.user.organizationId}/calendar`)}
+          >
+            <Calendar className="w-4 h-4 mr-3" />
+            {t('nav.calendar')}
+          </Button>
+
+          <Button
+            variant="ghost"
+            className="w-full justify-start"
             onClick={() => router.push(`/org/${session.user.organizationId}/chat`)}
           >
             <MessageSquare className="w-4 h-4 mr-3" />

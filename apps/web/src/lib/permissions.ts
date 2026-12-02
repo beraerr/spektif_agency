@@ -33,3 +33,12 @@ export function canEditCard(user: PermissionSubject | undefined, card: { scopes?
   if (card.scopes?.includes('administrative')) return canManageAdministrative(user)
   return true
 }
+
+/**
+ * Mirror of `assertCanEditCalendarItem`: the creator, administrators and staff with level 'director' may change
+ * or remove a calendar item. The backend decides; this only chooses what the UI offers.
+ */
+export function canEditCalendarItem(user: (PermissionSubject & { id?: string }) | undefined, item: { createdBy: string }): boolean {
+  const role = (user?.role ?? '').toLowerCase().trim()
+  return role === 'admin' || user?.level === 'director' || (user?.id !== undefined && user.id === item.createdBy)
+}

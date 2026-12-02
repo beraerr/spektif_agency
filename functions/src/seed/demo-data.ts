@@ -12,6 +12,8 @@
 // Types
 // ----------------------------------------------------------------------------
 
+import type { CalendarItemType } from '../shared/calendar';
+
 export type DemoScope = 'administrative' | 'accounting';
 export type DemoStatus = 'planned' | 'in_progress' | 'done';
 export type DemoCurrency = 'EUR' | 'TRY' | 'PLN';
@@ -122,6 +124,24 @@ export interface DemoList {
   cards: DemoCard[];
 }
 
+/** A day relative to the current week (week 0 = this week). Calendar items have no time of day. */
+export interface DemoCalendarDay {
+  week: number;
+  day: WeekdayName;
+}
+
+export interface DemoCalendarItem {
+  id: string;
+  title: string;
+  description?: string;
+  type: CalendarItemType;
+  /** Only for tasks. */
+  completed?: boolean;
+  on: DemoCalendarDay;
+  /** Must be a member of the board. */
+  by: StaffId;
+}
+
 export interface DemoBoard {
   id: string;
   title: string;
@@ -129,6 +149,7 @@ export interface DemoBoard {
   color: string;
   memberIds: StaffId[];
   lists: DemoList[];
+  calendarItems: DemoCalendarItem[];
 }
 
 // ----------------------------------------------------------------------------
@@ -149,6 +170,7 @@ export const DEMO_PASSWORDS = {
 
 export const DEMO_ORGANIZATION: DemoOrganization = { id: 'spektif', name: 'Spektif Agency', baseCurrency: 'EUR' };
 
+const on = (week: number, day: WeekdayName): DemoCalendarDay => ({ week, day });
 const at = (week: number, day: WeekdayName, time: string = DEFAULT_DUE_TIME): DemoDate => ({ week, day, time });
 
 // ----------------------------------------------------------------------------
@@ -612,6 +634,13 @@ const creativeStudio: DemoBoard = {
         }
       ]
     }
+  ],
+  calendarItems: [
+    { id: 'studio-shot-list', title: 'Prepare the shot list - Harbor Hotel', type: 'task', on: on(0, 'Wed'), by: S.jonas },
+    { id: 'studio-shoot-day', title: 'Shoot day - Velora Motors launch', description: 'Crew call at 07:00, studio and outdoor location.', type: 'event', on: on(0, 'Thu'), by: S.daniel },
+    { id: 'studio-delivery-note', title: 'Deliver the menu photos to Bella Vista', description: 'Final retouched set goes out as a download link.', type: 'note', on: on(0, 'Fri'), by: S.sofia },
+    { id: 'studio-client-meeting', title: 'Client meeting - Velora Motors', description: 'Review the launch edit and agree on the next campaign.', type: 'event', on: on(1, 'Tue'), by: S.sofia },
+    { id: 'studio-backup-footage', title: 'Back up the raw footage', type: 'task', completed: true, on: on(0, 'Mon'), by: S.chris }
   ]
 };
 
@@ -727,6 +756,11 @@ const softwareDevelopment: DemoBoard = {
         }
       ]
     }
+  ],
+  calendarItems: [
+    { id: 'dev-ssl-renewal', title: 'Renew SSL certificates', description: 'Client sites and the staging server.', type: 'task', completed: true, on: on(0, 'Tue'), by: S.ryan },
+    { id: 'dev-handover-notes', title: 'Handover notes - Harbor Hotel website', description: 'Hosting access and the editing guide go to the client with the final invoice.', type: 'note', on: on(0, 'Fri'), by: S.emma },
+    { id: 'dev-staging-release', title: 'Staging release - Velora portal', type: 'event', on: on(1, 'Wed'), by: S.arjun }
   ]
 };
 
@@ -853,6 +887,11 @@ const management: DemoBoard = {
         }
       ]
     }
+  ],
+  calendarItems: [
+    { id: 'mgmt-leadership-sync', title: 'Leadership sync', description: 'Weekly check-in of the directors and team managers.', type: 'event', on: on(0, 'Mon'), by: S.elena },
+    { id: 'mgmt-send-retainers', title: 'Send the monthly retainer invoices', type: 'task', on: on(0, 'Tue'), by: S.admin },
+    { id: 'mgmt-budget-review', title: 'Q1 budget review', description: 'Review the Q1 budget with the finance director before it goes to the clients.', type: 'event', on: on(1, 'Thu'), by: S.elena }
   ]
 };
 

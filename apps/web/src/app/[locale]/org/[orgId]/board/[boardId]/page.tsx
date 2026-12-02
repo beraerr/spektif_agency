@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,8 @@ import { DragDropBoard } from '@/components/board/drag-drop-board'
 import { ListData, CardData, ListChanges, ClientOption } from '@/components/board/droppable-list'
 import { ArchivedCardsDialog } from '@/components/board/archived-cards-dialog'
 import { useBoard } from '@/hooks/use-board'
+import { useCardModal } from '@/hooks/use-card-modal'
+import { toCardData } from '@/lib/board-cards'
 import { useErrorMessage } from '@/hooks/use-error-message'
 import { toast } from 'sonner'
 import { CardModal } from '@/components/board/card-modal'
@@ -61,11 +63,6 @@ export default function BoardPage() {
     updateBoard
   } = useBoard(boardId)
 
-  // The open card is looked up in the live board, so edits of other people show up without reopening it.
-  const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
-  const [isCardModalOpen, setIsCardModalOpen] = useState(false)
-  // Cards this user archived or deleted: their disappearance is not news.
-  const removedByUser = useRef(new Set<string>())
   const [availableMembers, setAvailableMembers] = useState<any[]>([])
   const [showMemberDropdown, setShowMemberDropdown] = useState(false)
   const [showAllMembersDropdown, setShowAllMembersDropdown] = useState(false)
@@ -158,56 +155,29 @@ export default function BoardPage() {
     title: list.title,
     isDone: list.isDone === true,
     clientId: list.clientId ?? null,
-    cards: list.cards.map(card => ({
-      id: card.id,
-      title: card.title,
-      description: card.description || '',
-      dueDate: card.dueDate,
-      listId: card.listId,
-      scopes: card.scopes,
-      status: card.status,
-      memberIds: card.memberIds,
-      attachments: card.attachments,
-      checklist: card.checklist ?? []
-    }))
+    cards: list.cards.map(toCardData)
   })), [board])
 
-  const selectedCard = useMemo<CardData | null>(() => {
-    if (!selectedCardId) return null
-    for (const list of lists) {
-      const card = list.cards.find(candidate => candidate.id === selectedCardId)
-      if (card) return card
-    }
-    return null
-  }, [lists, selectedCardId])
-
-  const closeCardModal = () => {
-    if (selectedCardId) removedByUser.current.delete(selectedCardId)
-    setIsCardModalOpen(false)
-    setSelectedCardId(null)
-  }
+  // The open card is looked up in the live board, so edits of other people show up without reopening it.
+  const allCards = useMemo(() => lists.flatMap(list => list.cards), [lists])
+  const cardModal = useCardModal({
+    cards: allCards,
+    status,
+    updateCard,
+    archiveCard,
+    deleteCard
+  })
+  const { openCard } = cardModal
 
   // Open the card named in ?card= (used by deadline links) once the board has loaded
   const [openedRequestedCardId, setOpenedRequestedCardId] = useState<string | null>(null)
   useEffect(() => {
     if (!requestedCardId || openedRequestedCardId === requestedCardId) return
     if (lists.some(list => list.cards.some(card => card.id === requestedCardId))) {
-      setSelectedCardId(requestedCardId)
-      setIsCardModalOpen(true)
+      openCard(requestedCardId)
       setOpenedRequestedCardId(requestedCardId)
     }
-  }, [requestedCardId, openedRequestedCardId, lists])
-
-  // The open card was archived or deleted (by someone else, unless this user did it): close it and say so.
-  useEffect(() => {
-    if (!selectedCardId || status !== 'ready' || selectedCard) return
-    const removedHere = removedByUser.current.delete(selectedCardId)
-    setIsCardModalOpen(false)
-    setSelectedCardId(null)
-    if (!removedHere) {
-      toast.info(t('board.messages.cardUnavailable'))
-    }
-  }, [selectedCardId, selectedCard, status, t])
+  }, [requestedCardId, openedRequestedCardId, lists, openCard])
 
   // Drag-and-drop shows its result at once and rolls back with its own error message (see useBoard).
   const handleMoveCard = async (cardId: string, listId: string, index: number) => {
@@ -228,42 +198,7 @@ export default function BoardPage() {
     }
   }
 
-  const handleCardClick = (card: CardData) => {
-    setSelectedCardId(card.id)
-    setIsCardModalOpen(true)
-  }
-
-  // Archive and delete: remember the card so its disappearance is not reported as someone else's change.
-  const handleCardRemoval = async (card: CardData, remove: (cardId: string) => Promise<void>) => {
-    removedByUser.current.add(card.id)
-    try {
-      await remove(card.id)
-    } catch (error) {
-      removedByUser.current.delete(card.id)
-      throw error
-    }
-  }
-
-  const handleCardUpdate = async (updatedCard: CardData) => {
-    try {
-      // Membership is changed through the add/remove member endpoints. The board state updates
-      // itself when the change arrives from Firestore.
-      await updateCard(updatedCard.id, {
-        title: updatedCard.title,
-        description: updatedCard.description,
-        dueDate: updatedCard.dueDate,
-        attachments: updatedCard.attachments,
-        checklist: updatedCard.checklist ?? [],
-        scopes: updatedCard.scopes ?? [],
-        status: updatedCard.status ?? null
-      })
-
-      toast.success(t('cardModal.cardUpdated'))
-    } catch (error) {
-      console.error('Failed to update card:', error)
-      toast.error(t('cardModal.cardUpdateFailed'))
-    }
-  }
+  const handleCardClick = (card: CardData) => cardModal.openCard(card.id)
 
   const handleListUpdate = async (listId: string, changes: ListChanges) => {
     try {
@@ -521,12 +456,12 @@ export default function BoardPage() {
 
       {/* Card Modal */}
       <CardModal
-        card={selectedCard}
-        isOpen={isCardModalOpen}
-        onClose={closeCardModal}
-        onUpdate={handleCardUpdate}
-        onArchive={card => handleCardRemoval(card, archiveCard)}
-        onDelete={card => handleCardRemoval(card, deleteCard)}
+        card={cardModal.selectedCard}
+        isOpen={cardModal.isOpen}
+        onClose={cardModal.closeCard}
+        onUpdate={cardModal.updateCardData}
+        onArchive={cardModal.archiveSelected}
+        onDelete={cardModal.deleteSelected}
         boardId={boardId}
       />
 

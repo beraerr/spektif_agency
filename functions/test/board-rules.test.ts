@@ -30,6 +30,7 @@ const BOARDS = {
 const LIST_ID = 'list-1';
 const CARD_ID = 'card-1';
 const COMMENT_ID = 'comment-1';
+const ITEM_ID = 'item-1';
 
 function contextOf(user: { uid: string }, role: string, organization = organizationId) {
   return environment.authenticatedContext(user.uid, { role, organizationId: organization, level: 'staff' }).firestore();
@@ -44,6 +45,7 @@ const foreign = () => contextOf(FOREIGN, 'admin', FOREIGN_ORGANIZATION);
 const boardRef = (db: Db, boardId: string) => db.doc(`boards/${boardId}`);
 const listsOf = (db: Db, boardId: string) => db.collection(`boards/${boardId}/lists`);
 const cardsOf = (db: Db, boardId: string) => db.collection(`boards/${boardId}/cards`);
+const itemsOf = (db: Db, boardId: string) => db.collection(`boards/${boardId}/calendarItems`);
 const commentsOf = (db: Db, boardId: string) => db.collection(`boards/${boardId}/cards/${CARD_ID}/comments`);
 
 async function writeBoard(db: Db, boardId: string, board: Record<string, unknown>) {
@@ -51,6 +53,9 @@ async function writeBoard(db: Db, boardId: string, board: Record<string, unknown
   await db.doc(`boards/${boardId}/lists/${LIST_ID}`).set({ title: 'To do', position: 0, isDone: false });
   await db.doc(`boards/${boardId}/cards/${CARD_ID}`).set({
     title: 'Card', listId: LIST_ID, position: 0, archived: false, memberIds: [], scopes: [], organizationId: board.organizationId
+  });
+  await db.doc(`boards/${boardId}/calendarItems/${ITEM_ID}`).set({
+    title: 'Shoot day', date: '2026-03-14', type: 'event', completed: false, organizationId: board.organizationId, createdBy: MEMBER.uid
   });
   await db.doc(`boards/${boardId}/cards/${CARD_ID}/comments/${COMMENT_ID}`).set({
     text: 'Hello', authorId: MEMBER.uid, createdAt: Timestamp.now()
@@ -97,6 +102,9 @@ async function assertReadsEverything(db: Db, boardId: string) {
   await assertSucceeds(cardsOf(db, boardId).doc(CARD_ID).get());
   await assertSucceeds(commentsOf(db, boardId).orderBy('createdAt').get());
   await assertSucceeds(commentsOf(db, boardId).doc(COMMENT_ID).get());
+  await assertSucceeds(itemsOf(db, boardId).get());
+  await assertSucceeds(itemsOf(db, boardId).orderBy('date').get());
+  await assertSucceeds(itemsOf(db, boardId).doc(ITEM_ID).get());
 }
 
 async function assertReadsNothing(db: Db, boardId: string) {
@@ -108,6 +116,9 @@ async function assertReadsNothing(db: Db, boardId: string) {
   await assertFails(cardsOf(db, boardId).doc(CARD_ID).get());
   await assertFails(commentsOf(db, boardId).orderBy('createdAt').get());
   await assertFails(commentsOf(db, boardId).doc(COMMENT_ID).get());
+  await assertFails(itemsOf(db, boardId).get());
+  await assertFails(itemsOf(db, boardId).orderBy('date').get());
+  await assertFails(itemsOf(db, boardId).doc(ITEM_ID).get());
 }
 
 describe('board rules: reading', () => {
@@ -238,6 +249,11 @@ describe('board rules: writing', () => {
       await assertFails(db().doc(`${commentPath}/comment-new`).set({ text: 'New', authorId: 'someone' }));
       await assertFails(db().doc(`${commentPath}/${COMMENT_ID}`).update({ text: 'Changed' }));
       await assertFails(db().doc(`${commentPath}/${COMMENT_ID}`).delete());
+
+      const itemPath = `boards/${BOARDS.open}/calendarItems`;
+      await assertFails(db().doc(`${itemPath}/item-new`).set({ title: 'New', date: '2026-03-15', type: 'note', createdBy: 'someone' }));
+      await assertFails(db().doc(`${itemPath}/${ITEM_ID}`).update({ title: 'Changed' }));
+      await assertFails(db().doc(`${itemPath}/${ITEM_ID}`).delete());
     });
   }
 });

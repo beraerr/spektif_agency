@@ -4,7 +4,7 @@ import { useSession } from 'next-auth/react'
 import { useRouter } from '@/lib/navigation'
 import { loginPath } from '@/lib/routes'
 import { useFormat } from '@/hooks/use-format'
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -27,6 +27,9 @@ import type { ClientCard, ClientWorkLogEntry } from '@/types/api'
 import type { CardStatus } from '@/types/board'
 import { LinkifiedText } from '@/components/ui/linkified-text'
 import { ChatWorkspace } from '@/components/chat/chat-workspace'
+import { MonthCalendar } from '@/components/calendar/month-calendar'
+import { clientCardEntries } from '@/lib/calendar'
+import { useNow } from '@/hooks/use-now'
 
 const statusStyles: Record<CardStatus, string> = {
   planned: 'bg-slate-500/20 text-slate-200',
@@ -51,6 +54,13 @@ export default function ClientDashboardPage() {
   const [projects, setProjects] = useState<ClientCard[]>([])
   const [workLog, setWorkLog] = useState<ClientWorkLogEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const now = useNow()
+
+  // The due dates this page already loads (projects and work log), shown on a month view.
+  const dueEntries = useMemo(
+    () => clientCardEntries([...projects, ...workLog], { now }),
+    [projects, workLog, now]
+  )
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -160,6 +170,16 @@ export default function ClientDashboardPage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Due dates */}
+        <section className="mb-6" aria-labelledby="client-calendar-title">
+          <h2 id="client-calendar-title" className="mb-3 flex items-center text-xl font-semibold text-white">
+            <Calendar className="w-5 h-5 mr-2" />
+            {tPortal('calendar')}
+          </h2>
+          {dueEntries.length === 0 && <p className="mb-3 text-sm text-purple-300">{tPortal('calendarEmpty')}</p>}
+          <MonthCalendar entries={dueEntries} maxVisible={2} />
+        </section>
 
         {/* Work log */}
         <Card className="bg-purple-800/50 border-purple-700 mb-6">

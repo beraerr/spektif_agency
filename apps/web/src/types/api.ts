@@ -3,6 +3,7 @@
  */
 import type { Attachment, CardStatus, ChecklistItem, Currency, Scope } from './board'
 import type { EmployeeLevel, Salary } from './user'
+import type { CalendarItemType } from './calendar'
 
 // Generic API Response wrapper
 export interface ApiResponse<T> {
@@ -218,4 +219,23 @@ export interface Activity {
   projectName: string | null
   timestamp: string | null
   metadata: Record<string, unknown> | null
+}
+
+// Calendar items (see functions: createCalendarItem, updateCalendarItem, deleteCalendarItem)
+export interface CreateCalendarItemDto {
+  boardId: string
+  title: string
+  description?: string
+  /** `YYYY-MM-DD` */
+  date: string
+  type: CalendarItemType
+  completed?: boolean
+}
+
+export interface UpdateCalendarItemDto {
+  title?: string
+  description?: string
+  date?: string
+  type?: CalendarItemType
+  completed?: boolean
 }

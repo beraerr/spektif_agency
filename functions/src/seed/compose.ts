@@ -1,4 +1,4 @@
-import { DemoBoard, DemoCard, DemoClient, DemoDate, DemoStaff, DEMO_TIME_ZONE, VIDEO_LINK_BASE, WeekdayName } from './demo-data';
+import { DemoBoard, DemoCalendarDay, DemoCard, DemoClient, DemoDate, DemoStaff, DEMO_TIME_ZONE, VIDEO_LINK_BASE, WeekdayName } from './demo-data';
 import { addDays, CalendarDay, formatWeekRange, zonedTimeToDate } from './dates';
 
 const DAYS_PER_WEEK = 7;
@@ -18,6 +18,13 @@ export function resolveDemoDate(ref: DemoDate, thisMonday: CalendarDay): Date {
   }
   const day = addDays(thisMonday, ref.week * DAYS_PER_WEEK + WEEKDAY_INDEX[ref.day]);
   return zonedTimeToDate(day, Number(time[1]), Number(time[2]), DEMO_TIME_ZONE);
+}
+
+/** The calendar day (`YYYY-MM-DD`) a DemoCalendarDay refers to, e.g. "W1 Tue" = Tuesday of next week. */
+export function resolveDemoCalendarDay(ref: DemoCalendarDay, thisMonday: CalendarDay): string {
+  const day = addDays(thisMonday, ref.week * DAYS_PER_WEEK + WEEKDAY_INDEX[ref.day]);
+  const pad = (value: number, length: number) => String(value).padStart(length, '0');
+  return `${pad(day.year, 4)}-${pad(day.month, 2)}-${pad(day.day, 2)}`;
 }
 
 const WEEK_RANGE_PLACEHOLDER = '{weekRange}';
@@ -61,6 +68,18 @@ export function validateDemoData(boards: DemoBoard[], staff: DemoStaff[], client
     const boardMembers = new Set<string>(board.memberIds);
     for (const memberId of board.memberIds) {
       if (!staffIds.has(memberId)) throw new Error(`Board ${board.id} has unknown member ${memberId}`);
+    }
+
+    const itemIds = new Set<string>();
+    for (const item of board.calendarItems) {
+      if (itemIds.has(item.id)) throw new Error(`Duplicate calendar item id ${item.id} on board ${board.id}`);
+      itemIds.add(item.id);
+      if (!boardMembers.has(item.by)) {
+        throw new Error(`Calendar item ${item.id} is created by ${item.by}, who is not on board ${board.id}`);
+      }
+      if (item.completed === true && item.type !== 'task') {
+        throw new Error(`Calendar item ${item.id} is completed but is not a task`);
+      }
     }
 
     const listIds = new Set<string>();

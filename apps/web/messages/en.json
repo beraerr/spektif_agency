@@ -21,7 +21,8 @@
     "references": "References",
     "contact": "Contact",
     "chat": "Chat",
-    "accounting": "Accounting"
+    "accounting": "Accounting",
+    "calendar": "Calendar"
   },
   "auth": {
     "login": "Sign In",
@@ -180,21 +181,51 @@
   },
   "calendar": {
     "today": "Today",
-    "planner": "Planner",
     "cardsPlanned": "{count, plural, one {# card planned} other {# cards planned}}",
-    "more": "+{count} more",
-    "loading": "Loading the planner...",
-    "newItemFor": "New item for {date}",
-    "itemType": "Type",
+    "more": "+{count}",
+    "loading": "Loading the calendar...",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "addItem": "Add item",
+    "addItemOn": "Add an item on {date}",
+    "showDay": "Show all {count} entries on {date}",
+    "cardTones": {
+      "upcoming": "Card due",
+      "overdue": "Card overdue",
+      "done": "Card done"
+    },
     "itemTypes": {
       "task": "Task",
-      "deadline": "Deadline",
-      "note": "Note"
+      "note": "Note",
+      "event": "Event"
     },
+    "newItem": "New calendar item",
+    "editItem": "Calendar item",
+    "itemType": "Type",
     "itemTitle": "Title",
     "itemTitlePlaceholder": "Enter a title...",
+    "itemDate": "Date",
+    "itemBoard": "Board",
     "itemDescription": "Description (optional)",
-    "itemDescriptionPlaceholder": "Enter a description..."
+    "itemDescriptionPlaceholder": "Enter a description...",
+    "itemCompleted": "Completed",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this calendar item? This cannot be undone.",
+    "readOnlyHint": "Only the creator, an administrator or a director can change this item.",
+    "saveFailed": "The calendar item could not be saved.",
+    "itemsLoadFailed": "The calendar items could not be loaded.",
+    "organizationTitle": "Calendar",
+    "organizationDescription": "Card due dates and calendar items of all your boards",
+    "back": "Back",
+    "forbidden": "You do not have access to this calendar.",
+    "boardsLoadFailed": "Your boards could not be loaded.",
+    "noBoards": "You are not a member of any board yet.",
+    "boardFilter": "Boards",
+    "allBoards": "All boards",
+    "onlyMyCards": "Only my cards",
+    "boardsUnavailable": "Some boards could not be loaded: {boards}",
+    "itemsUnavailable": "The calendar items of some boards could not be loaded: {boards}",
+    "openCardFailed": "This card could not be opened."
   },
   "chat": {
     "title": "Chat",
@@ -539,7 +570,9 @@
     "due": "Due: {date}",
     "greeting": "Hello, {name}",
     "title": "Client portal",
-    "completed": "Completed"
+    "completed": "Completed",
+    "calendar": "Due dates",
+    "calendarEmpty": "No due dates yet."
   },
   "clientStatus": {
     "active": "Active",
@@ -702,6 +735,8 @@
     "CLIENT_NOT_FOUND": "Client not found.",
     "EMPLOYEE_NOT_FOUND": "Employee not found.",
     "ACCOUNTING_ENTRY_NOT_FOUND": "Accounting entry not found.",
+    "CALENDAR_ITEM_NOT_FOUND": "Calendar item not found.",
+    "CALENDAR_ITEM_FORBIDDEN": "Only the creator, an administrator or a director can change this calendar item.",
     "USER_NOT_IN_ORGANIZATION": "This user is not part of your organization.",
     "CLIENT_NOT_IN_ORGANIZATION": "This client is not part of your organization.",
     "BOARD_MEMBERS_STAFF_ONLY": "Only agency staff can be added to a board.",

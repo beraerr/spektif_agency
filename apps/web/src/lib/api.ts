@@ -9,6 +9,8 @@ import type {
   PayrollResponse,
   UpdateCardDto,
   UpdateListDto,
+  CreateCalendarItemDto,
+  UpdateCalendarItemDto,
   Activity
 } from '@/types/api'
 import type { Card, Comment, EmployeeLevel, Salary } from '@/types'
@@ -538,6 +540,28 @@ class ApiClient {
     return this.request('/deleteComment', {
       method: 'POST',
       body: JSON.stringify({ commentId, cardId, boardId }),
+    })
+  }
+
+  // Calendar items. The live listeners deliver the result to every open window.
+  async createCalendarItem(data: CreateCalendarItemDto) {
+    return this.request('/createCalendarItem', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateCalendarItem(boardId: string, itemId: string, data: UpdateCalendarItemDto) {
+    return this.request('/updateCalendarItem', {
+      method: 'POST',
+      body: JSON.stringify({ boardId, itemId, ...data }),
+    })
+  }
+
+  async deleteCalendarItem(boardId: string, itemId: string) {
+    return this.request('/deleteCalendarItem', {
+      method: 'POST',
+      body: JSON.stringify({ boardId, itemId }),
     })
   }
 

@@ -21,7 +21,8 @@
     "references": "Referanslarımız",
     "contact": "Bize Ulaşın",
     "chat": "Chat",
-    "accounting": "Muhasebe"
+    "accounting": "Muhasebe",
+    "calendar": "Takvim"
   },
   "auth": {
     "login": "Giriş Yap",
@@ -180,21 +181,51 @@
   },
   "calendar": {
     "today": "Bugün",
-    "planner": "Planlayıcı",
-    "cardsPlanned": "{count} kart planlandı",
-    "more": "+{count} daha",
-    "loading": "Planlayıcı yükleniyor...",
-    "newItemFor": "{date} için yeni öğe",
-    "itemType": "Tür",
+    "cardsPlanned": "{count, plural, one {# kart planlandı} other {# kart planlandı}}",
+    "more": "+{count}",
+    "loading": "Takvim yükleniyor...",
+    "previousMonth": "Önceki ay",
+    "nextMonth": "Sonraki ay",
+    "addItem": "Öğe ekle",
+    "addItemOn": "{date} gününe öğe ekle",
+    "showDay": "{date} gününün tüm {count} kaydını göster",
+    "cardTones": {
+      "upcoming": "Kart teslim tarihi",
+      "overdue": "Kartın süresi geçti",
+      "done": "Kart tamamlandı"
+    },
     "itemTypes": {
       "task": "Görev",
-      "deadline": "Son tarih",
-      "note": "Not"
+      "note": "Not",
+      "event": "Etkinlik"
     },
+    "newItem": "Yeni takvim öğesi",
+    "editItem": "Takvim öğesi",
+    "itemType": "Tür",
     "itemTitle": "Başlık",
-    "itemTitlePlaceholder": "Başlık yazın...",
+    "itemTitlePlaceholder": "Bir başlık girin...",
+    "itemDate": "Tarih",
+    "itemBoard": "Pano",
     "itemDescription": "Açıklama (isteğe bağlı)",
-    "itemDescriptionPlaceholder": "Açıklama yazın..."
+    "itemDescriptionPlaceholder": "Bir açıklama girin...",
+    "itemCompleted": "Tamamlandı",
+    "delete": "Sil",
+    "deleteConfirm": "Bu takvim öğesi silinsin mi? Bu işlem geri alınamaz.",
+    "readOnlyHint": "Bu öğeyi yalnızca oluşturan kişi, bir yönetici veya bir direktör değiştirebilir.",
+    "saveFailed": "Takvim öğesi kaydedilemedi.",
+    "itemsLoadFailed": "Takvim öğeleri yüklenemedi.",
+    "organizationTitle": "Takvim",
+    "organizationDescription": "Tüm panolarınızdaki kart teslim tarihleri ve takvim öğeleri",
+    "back": "Geri",
+    "forbidden": "Bu takvime erişiminiz yok.",
+    "boardsLoadFailed": "Panolarınız yüklenemedi.",
+    "noBoards": "Henüz hiçbir panonun üyesi değilsiniz.",
+    "boardFilter": "Panolar",
+    "allBoards": "Tüm panolar",
+    "onlyMyCards": "Yalnızca benim kartlarım",
+    "boardsUnavailable": "Bazı panolar yüklenemedi: {boards}",
+    "itemsUnavailable": "Bazı panoların takvim öğeleri yüklenemedi: {boards}",
+    "openCardFailed": "Bu kart açılamadı."
   },
   "chat": {
     "title": "Chat",
@@ -539,7 +570,9 @@
     "due": "Teslim: {date}",
     "greeting": "Merhaba, {name}",
     "title": "Müşteri paneli",
-    "completed": "Tamamlanan"
+    "completed": "Tamamlanan",
+    "calendar": "Teslim tarihleri",
+    "calendarEmpty": "Henüz teslim tarihi yok."
   },
   "clientStatus": {
     "active": "Aktif",
@@ -702,6 +735,8 @@
     "CLIENT_NOT_FOUND": "Müşteri bulunamadı.",
     "EMPLOYEE_NOT_FOUND": "Çalışan bulunamadı.",
     "ACCOUNTING_ENTRY_NOT_FOUND": "Muhasebe kaydı bulunamadı.",
+    "CALENDAR_ITEM_NOT_FOUND": "Takvim öğesi bulunamadı.",
+    "CALENDAR_ITEM_FORBIDDEN": "Bu takvim öğesini yalnızca oluşturan kişi, yönetici veya direktör değiştirebilir.",
     "USER_NOT_IN_ORGANIZATION": "Bu kullanıcı kuruluşunuzun bir parçası değil.",
     "CLIENT_NOT_IN_ORGANIZATION": "Bu müşteri kuruluşunuzun bir parçası değil.",
     "BOARD_MEMBERS_STAFF_ONLY": "Panoya yalnızca ajans çalışanları eklenebilir.",

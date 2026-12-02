@@ -140,6 +140,12 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
 
+      // Calendar items: readable exactly when the board is; written by the Cloud Functions only.
+      match /calendarItems/{itemId} {
+        allow get, list: if mayReadBoard(get(boardPath(boardId)).data);
+        allow create, update, delete: if false;
+      }
+
       match /cards/{cardId} {
         allow get, list: if mayReadBoard(get(boardPath(boardId)).data);
         allow create, update, delete: if false;

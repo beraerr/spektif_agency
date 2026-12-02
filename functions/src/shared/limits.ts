@@ -14,3 +14,9 @@ export const DEFAULT_DEADLINE_DAYS = 14;
 export const MAX_DEADLINE_DAYS = 90;
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Longest title of a calendar item, in characters (after trimming). */
+export const MAX_CALENDAR_ITEM_TITLE_LENGTH = 120;
+
+/** Longest description of a calendar item, in characters. */
+export const MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH = 2000;

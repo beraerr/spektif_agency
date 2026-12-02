@@ -21,7 +21,8 @@
     "references": "Referencje",
     "contact": "Kontakt",
     "chat": "Chat",
-    "accounting": "Księgowość"
+    "accounting": "Księgowość",
+    "calendar": "Kalendarz"
   },
   "auth": {
     "login": "Zaloguj się",
@@ -180,21 +181,51 @@
   },
   "calendar": {
     "today": "Dzisiaj",
-    "planner": "Planer",
-    "cardsPlanned": "{count, plural, one {Zaplanowano # kartę} few {Zaplanowano # karty} many {Zaplanowano # kart} other {Zaplanowano # karty}}",
-    "more": "+{count} więcej",
-    "loading": "Ładowanie planera...",
-    "newItemFor": "Nowy element na {date}",
-    "itemType": "Typ",
+    "cardsPlanned": "{count, plural, one {# zaplanowana karta} few {# zaplanowane karty} many {# zaplanowanych kart} other {# zaplanowanej karty}}",
+    "more": "+{count}",
+    "loading": "Ładowanie kalendarza...",
+    "previousMonth": "Poprzedni miesiąc",
+    "nextMonth": "Następny miesiąc",
+    "addItem": "Dodaj wpis",
+    "addItemOn": "Dodaj wpis na {date}",
+    "showDay": "Pokaż wszystkie wpisy ({count}) z dnia {date}",
+    "cardTones": {
+      "upcoming": "Termin karty",
+      "overdue": "Termin karty minął",
+      "done": "Karta ukończona"
+    },
     "itemTypes": {
       "task": "Zadanie",
-      "deadline": "Termin",
-      "note": "Notatka"
+      "note": "Notatka",
+      "event": "Wydarzenie"
     },
+    "newItem": "Nowy wpis w kalendarzu",
+    "editItem": "Wpis w kalendarzu",
+    "itemType": "Rodzaj",
     "itemTitle": "Tytuł",
     "itemTitlePlaceholder": "Wpisz tytuł...",
+    "itemDate": "Data",
+    "itemBoard": "Tablica",
     "itemDescription": "Opis (opcjonalnie)",
-    "itemDescriptionPlaceholder": "Wpisz opis..."
+    "itemDescriptionPlaceholder": "Wpisz opis...",
+    "itemCompleted": "Ukończone",
+    "delete": "Usuń",
+    "deleteConfirm": "Usunąć ten wpis z kalendarza? Tej operacji nie można cofnąć.",
+    "readOnlyHint": "Ten wpis może zmieniać tylko jego autor, administrator lub dyrektor.",
+    "saveFailed": "Nie udało się zapisać wpisu w kalendarzu.",
+    "itemsLoadFailed": "Nie udało się wczytać wpisów kalendarza.",
+    "organizationTitle": "Kalendarz",
+    "organizationDescription": "Terminy kart i wpisy kalendarza ze wszystkich Twoich tablic",
+    "back": "Wróć",
+    "forbidden": "Nie masz dostępu do tego kalendarza.",
+    "boardsLoadFailed": "Nie udało się wczytać Twoich tablic.",
+    "noBoards": "Nie należysz jeszcze do żadnej tablicy.",
+    "boardFilter": "Tablice",
+    "allBoards": "Wszystkie tablice",
+    "onlyMyCards": "Tylko moje karty",
+    "boardsUnavailable": "Nie udało się wczytać niektórych tablic: {boards}",
+    "itemsUnavailable": "Nie udało się wczytać wpisów kalendarza niektórych tablic: {boards}",
+    "openCardFailed": "Nie udało się otworzyć tej karty."
   },
   "chat": {
     "title": "Czat",
@@ -539,7 +570,9 @@
     "due": "Termin: {date}",
     "greeting": "Cześć, {name}",
     "title": "Panel klienta",
-    "completed": "Ukończone"
+    "completed": "Ukończone",
+    "calendar": "Terminy",
+    "calendarEmpty": "Brak terminów."
   },
   "clientStatus": {
     "active": "Aktywny",
@@ -702,6 +735,8 @@
     "CLIENT_NOT_FOUND": "Nie znaleziono klienta.",
     "EMPLOYEE_NOT_FOUND": "Nie znaleziono pracownika.",
     "ACCOUNTING_ENTRY_NOT_FOUND": "Nie znaleziono wpisu księgowego.",
+    "CALENDAR_ITEM_NOT_FOUND": "Nie znaleziono wpisu kalendarza.",
+    "CALENDAR_ITEM_FORBIDDEN": "Wpis kalendarza może zmieniać tylko jego autor, administrator lub dyrektor.",
     "USER_NOT_IN_ORGANIZATION": "Ten użytkownik nie należy do Twojej organizacji.",
     "CLIENT_NOT_IN_ORGANIZATION": "Ten klient nie należy do Twojej organizacji.",
     "BOARD_MEMBERS_STAFF_ONLY": "Do tablicy można dodawać tylko pracowników agencji.",

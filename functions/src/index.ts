@@ -9,13 +9,14 @@ import { Request, Response } from "express";
 import { randomBytes, randomUUID } from "crypto";
 import { mondayOfWeek } from "./seed/dates";
 import { renderMockPost } from "./seed/mock-image";
-import { composeDescription, resolveDemoDate, resolveTitle, validateDemoData, weekStart } from "./seed/compose";
+import { composeDescription, resolveDemoCalendarDay, resolveDemoDate, resolveTitle, validateDemoData, weekStart } from "./seed/compose";
 import {
   applyLastMessage, clearLastMessageText, closeBoardChannel, closeClientChannel, ensureDirectChannel, LAST_MESSAGE_PREVIEW_LENGTH,
   LastMessage, removeUserFromChannels, syncBoardChannel, syncClientChannel, syncStaffChannels
 } from "./chat/channels";
 import { writeDemoChat } from "./seed/chat";
-import { DAY_MS, DEFAULT_DEADLINE_DAYS, MAX_BOARDS, MAX_DEADLINE_DAYS } from "./shared/limits";
+import { DAY_MS, DEFAULT_DEADLINE_DAYS, MAX_BOARDS, MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH, MAX_CALENDAR_ITEM_TITLE_LENGTH, MAX_DEADLINE_DAYS } from "./shared/limits";
+import { CALENDAR_ITEM_TYPES, CalendarItemType, isCalendarDay } from "./shared/calendar";
 import { DEMO_ADMIN, DEMO_BOARDS, DEMO_CLIENTS, DEMO_EMPLOYEES, DEMO_MANUAL_ENTRIES, DEMO_ORGANIZATION, DEMO_TIME_ZONE, DemoMonthDay } from "./seed/demo-data";
 
 // Initialize Firebase Admin.
@@ -52,7 +53,7 @@ type ErrorCode =
   | 'ORGANIZATION_MISMATCH' | 'BOARD_NOT_MEMBER' | 'CLIENT_CANNOT_MODIFY_CARDS' | 'CARD_ADMIN_ONLY'
   | 'ORGANIZATION_NOT_FOUND' | 'BOARD_NOT_FOUND' | 'CARD_NOT_FOUND' | 'LIST_NOT_FOUND' | 'ATTACHMENT_NOT_FOUND'
   | 'ATTACHMENT_BOARD_MISMATCH' | 'USER_NOT_FOUND' | 'CLIENT_NOT_FOUND' | 'EMPLOYEE_NOT_FOUND'
-  | 'ACCOUNTING_ENTRY_NOT_FOUND'
+  | 'ACCOUNTING_ENTRY_NOT_FOUND' | 'CALENDAR_ITEM_NOT_FOUND' | 'CALENDAR_ITEM_FORBIDDEN'
   | 'USER_NOT_IN_ORGANIZATION' | 'CLIENT_NOT_IN_ORGANIZATION' | 'BOARD_MEMBERS_STAFF_ONLY'
   | 'EMAIL_ALREADY_EXISTS' | 'EMAIL_OR_PASSWORD_INVALID' | 'PASSWORD_TOO_SHORT'
   | 'OWN_ADMIN_ROLE_REMOVAL' | 'OWN_ACCOUNT_DELETION'
@@ -1256,6 +1257,149 @@ export const deleteComment = endpoint('Delete comment', async (req, res, actor) 
 });
 
 // ============================================================================
+// CALENDAR ITEMS ENDPOINTS
+// ============================================================================
+
+/** A calendar item in its API shape (timestamps as ISO strings, `date` stays a `YYYY-MM-DD` day). */
+function serializeCalendarItem(id: string, data: FirebaseFirestore.DocumentData) {
+  return {
+    id,
+    title: data.title,
+    description: typeof data.description === 'string' ? data.description : '',
+    date: data.date,
+    type: data.type,
+    completed: data.completed === true,
+    organizationId: data.organizationId,
+    createdBy: data.createdBy,
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: toIsoString(data.updatedAt)
+  };
+}
+
+function parseCalendarItemTitle(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Title is required');
+  }
+  const title = value.trim();
+  if (title.length > MAX_CALENDAR_ITEM_TITLE_LENGTH) {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `title must be at most ${MAX_CALENDAR_ITEM_TITLE_LENGTH} characters`);
+  }
+  return title;
+}
+
+function parseCalendarItemDescription(value: unknown): string {
+  if (typeof value !== 'string') {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'description must be a string');
+  }
+  if (value.length > MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH) {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `description must be at most ${MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH} characters`);
+  }
+  return value;
+}
+
+function parseCalendarItemDate(value: unknown): string {
+  if (!isCalendarDay(value)) {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'date must be a real calendar day written as YYYY-MM-DD');
+  }
+  return value;
+}
+
+function parseCalendarItemType(value: unknown): CalendarItemType {
+  if (!isOneOf(CALENDAR_ITEM_TYPES, value)) {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `type must be one of: ${CALENDAR_ITEM_TYPES.join(', ')}`);
+  }
+  return value;
+}
+
+function parseCalendarItemCompleted(value: unknown): boolean {
+  if (typeof value !== 'boolean') {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'completed must be a boolean');
+  }
+  return value;
+}
+
+/** Creator, administrators and staff with level 'director' may change or remove an item. */
+function assertCanEditCalendarItem(actor: Actor, item: FirebaseFirestore.DocumentData): void {
+  if (actor.role !== 'admin' && actor.level !== 'director' && item.createdBy !== actor.id) {
+    throw new HttpError(403, 'CALENDAR_ITEM_FORBIDDEN', 'Only the creator, an administrator or a director can change this calendar item');
+  }
+}
+
+/** Loads an item of a board the actor may use (404 when missing). */
+async function requireCalendarItem(actor: Actor, boardId: unknown, itemId: unknown) {
+  const board = await requireBoard(actor, boardId);
+  if (typeof itemId !== 'string' || !itemId) {
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Calendar item ID is required');
+  }
+  const ref = board.ref.collection('calendarItems').doc(itemId);
+  const doc = await ref.get();
+  if (!doc.exists) {
+    throw new HttpError(404, 'CALENDAR_ITEM_NOT_FOUND', 'Calendar item not found');
+  }
+  return { board, ref, data: doc.data() as FirebaseFirestore.DocumentData };
+}
+
+export const createCalendarItem = endpoint('Create calendar item', async (req, res, actor) => {
+  const { boardId, title, description, date, type, completed } = req.body;
+  const board = await requireBoard(actor, boardId);
+
+  const itemType = parseCalendarItemType(type);
+  const itemData = {
+    title: parseCalendarItemTitle(title),
+    description: description === undefined ? '' : parseCalendarItemDescription(description),
+    date: parseCalendarItemDate(date),
+    type: itemType,
+    // Only tasks can be completed.
+    completed: itemType === 'task' && completed !== undefined ? parseCalendarItemCompleted(completed) : false,
+    organizationId: board.data.organizationId,
+    createdBy: actor.id,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  };
+  const ref = board.ref.collection('calendarItems').doc();
+  await ref.set(itemData);
+  res.json(serializeCalendarItem(ref.id, (await ref.get()).data() as FirebaseFirestore.DocumentData));
+});
+
+const UPDATABLE_CALENDAR_ITEM_FIELDS = ['title', 'description', 'date', 'type', 'completed'];
+
+export const updateCalendarItem = endpoint('Update calendar item', async (req, res, actor) => {
+  const { boardId, itemId, ...updateData } = req.body;
+  const item = await requireCalendarItem(actor, boardId, itemId);
+  assertCanEditCalendarItem(actor, item.data);
+
+  const unknownFields = Object.keys(updateData).filter(key => !UPDATABLE_CALENDAR_ITEM_FIELDS.includes(key));
+  if (unknownFields.length > 0) {
+    throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported calendar item field(s): ${unknownFields.join(', ')}`);
+  }
+
+  const changes: Record<string, unknown> = {};
+  if (updateData.title !== undefined) changes.title = parseCalendarItemTitle(updateData.title);
+  if (updateData.description !== undefined) changes.description = parseCalendarItemDescription(updateData.description);
+  if (updateData.date !== undefined) changes.date = parseCalendarItemDate(updateData.date);
+  if (updateData.type !== undefined) changes.type = parseCalendarItemType(updateData.type);
+  if (updateData.completed !== undefined) changes.completed = parseCalendarItemCompleted(updateData.completed);
+
+  // `completed` only means something for tasks: it is cleared when the item stops being one.
+  const resultingType = changes.type ?? item.data.type;
+  if (resultingType !== 'task') {
+    changes.completed = false;
+  }
+
+  await item.ref.update({ ...changes, updatedAt: FieldValue.serverTimestamp() });
+  res.json(serializeCalendarItem(item.ref.id, (await item.ref.get()).data() as FirebaseFirestore.DocumentData));
+});
+
+export const deleteCalendarItem = endpoint('Delete calendar item', async (req, res, actor) => {
+  const { boardId, itemId } = req.body;
+  const item = await requireCalendarItem(actor, boardId, itemId);
+  assertCanEditCalendarItem(actor, item.data);
+
+  await item.ref.delete();
+  res.json({ success: true, message: 'Calendar item deleted successfully' });
+});
+
+// ============================================================================
 // ORGANIZATIONS ENDPOINTS
 // ============================================================================
 
@@ -1769,7 +1913,7 @@ async function writeDemoData() {
   // Auth users of the demo accounts are removed too, even when no Firestore document points to them anymore.
   await deleteOrganizationData(organizationId, [...staff, ...DEMO_CLIENTS].map(user => user.id));
 
-  const counts = { users: 0, clients: 0, organizations: 1, boards: 0, lists: 0, cards: 0, comments: 0, files: 0, accountingEntries: 0, channels: 0, messages: 0 };
+  const counts = { users: 0, clients: 0, organizations: 1, boards: 0, lists: 0, cards: 0, calendarItems: 0, comments: 0, files: 0, accountingEntries: 0, channels: 0, messages: 0 };
 
   await db.collection('organizations').doc(organizationId).set({
     id: organizationId,
@@ -1848,6 +1992,21 @@ async function writeDemoData() {
       updatedAt: FieldValue.serverTimestamp()
     });
     counts.boards++;
+
+    for (const item of board.calendarItems) {
+      await boardRef.collection('calendarItems').doc(item.id).set({
+        title: item.title,
+        description: item.description ?? '',
+        date: resolveDemoCalendarDay(item.on, thisMonday),
+        type: item.type,
+        completed: item.completed === true,
+        organizationId,
+        createdBy: item.by,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      counts.calendarItems++;
+    }
 
     for (const [listIndex, list] of board.lists.entries()) {
       await boardRef.collection('lists').doc(list.id).set({
