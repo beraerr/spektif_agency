@@ -1,5 +1,7 @@
 import { setGlobalOptions } from "firebase-functions";
-import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from "firebase-functions/v2/firestore";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import { defineString } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
@@ -7,7 +9,8 @@ import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { Request, Response } from "express";
 import { randomBytes, randomUUID } from "crypto";
-import { mondayOfWeek } from "./seed/dates";
+import { calendarDayIn, mondayOfWeek } from "./seed/dates";
+import { SeededCard, SeededComment, writeSeededNotifications } from "./seed/notifications";
 import { renderMockPost } from "./seed/mock-image";
 import { composeDescription, resolveDemoCalendarDay, resolveDemoDate, resolveTitle, validateDemoData, weekStart } from "./seed/compose";
 import {
@@ -15,9 +18,12 @@ import {
   LastMessage, removeUserFromChannels, syncBoardChannel, syncClientChannel, syncStaffChannels
 } from "./chat/channels";
 import { writeDemoChat } from "./seed/chat";
-import { DAY_MS, DEFAULT_DEADLINE_DAYS, MAX_BOARDS, MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH, MAX_CALENDAR_ITEM_TITLE_LENGTH, MAX_DEADLINE_DAYS } from "./shared/limits";
+import { canReadBoard, isActiveStaff, NON_CLIENT_ROLES, normalizeRole } from "./access";
+import { isDoneList, isOpenDeadlineCard } from "./deadlines";
+import { notifyCardMembersAdded, notifyCommentCreated, sendDeadlineReminders } from "./notifications";
+import { DAY_MS, DEFAULT_DEADLINE_DAYS, MAX_BOARDS, MAX_COMMENT_MENTIONS, MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH, MAX_CALENDAR_ITEM_TITLE_LENGTH, MAX_DEADLINE_DAYS } from "./shared/limits";
 import { CALENDAR_ITEM_TYPES, CalendarItemType, isCalendarDay } from "./shared/calendar";
-import { DEMO_ADMIN, DEMO_BOARDS, DEMO_CLIENTS, DEMO_EMPLOYEES, DEMO_MANUAL_ENTRIES, DEMO_ORGANIZATION, DEMO_TIME_ZONE, DemoMonthDay } from "./seed/demo-data";
+import { DEMO_ADMIN, DEMO_BOARDS, DEMO_CLIENTS, DEMO_EMPLOYEES, DEMO_MANUAL_ENTRIES, DEMO_NOTIFICATIONS, DEMO_ORGANIZATION, DEMO_TIME_ZONE, DemoMonthDay } from "./seed/demo-data";
 
 // Initialize Firebase Admin.
 // The project ID comes from the runtime: the emulator sets GCLOUD_PROJECT from
@@ -59,7 +65,8 @@ type ErrorCode =
   | 'OWN_ADMIN_ROLE_REMOVAL' | 'OWN_ACCOUNT_DELETION'
   | 'ACCOUNTING_AMOUNT_REQUIRED' | 'ACCOUNTING_ENTRY_REMOVED' | 'ACCOUNTING_CARD_ENTRY_NOT_DELETABLE'
   | 'DIRECT_MESSAGE_SELF' | 'DIRECT_MESSAGE_STAFF_ONLY' | 'CLIENT_CHANNEL_STAFF_ONLY'
-  | 'SEED_EMULATOR_ONLY'
+  | 'SEED_EMULATOR_ONLY' | 'REMINDERS_EMULATOR_ONLY'
+  | 'MENTION_DUPLICATE' | 'MENTION_NOT_ALLOWED'
   | 'VALIDATION_REQUIRED_FIELD' | 'VALIDATION_INVALID_FIELD' | 'VALIDATION_UNSUPPORTED_FIELDS'
   | 'INTERNAL_ERROR';
 
@@ -184,11 +191,6 @@ async function locateList(listId: string, boardId?: string) {
     }
   }
   return null;
-}
-
-/** A list counts as "done" only when it is explicitly flagged isDone. */
-function isDoneList(list: FirebaseFirestore.DocumentData | undefined): boolean {
-  return list?.isDone === true;
 }
 
 // ============================================================================
@@ -517,7 +519,6 @@ async function syncAccountingEntry(
   });
 }
 
-const NON_CLIENT_ROLES = ['admin', 'employee', 'accountant'];
 /** Roles that may read the accounting history. */
 const ACCOUNTING_ROLES = ['admin', 'accountant'];
 
@@ -591,10 +592,6 @@ function toUserResponse(data: FirebaseFirestore.DocumentData, includeSalary: boo
 function withoutPassword<T extends { password?: unknown }>(user: T): Omit<T, 'password'> {
   const { password: _password, ...rest } = user;
   return rest;
-}
-
-function normalizeRole(role: unknown): string {
-  return String(role || '').toLowerCase().trim();
 }
 
 /** Loads a user and verifies it belongs to the given organization. */
@@ -1019,6 +1016,7 @@ export const createCard = onRequest(
         archived: false,
         attachments: [],
         comments: [],
+        lastModifiedBy: actor.id,
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp()
       };
@@ -1117,6 +1115,7 @@ export const updateCard = onRequest(
       }
       await located.ref.update({
         ...changes,
+        lastModifiedBy: actor.id,
         updatedAt: FieldValue.serverTimestamp()
       });
 
@@ -1204,10 +1203,35 @@ function serializeComment(id: string, data: FirebaseFirestore.DocumentData) {
     cardId: data.cardId,
     authorId: data.authorId,
     text: data.text,
+    mentionIds: Array.isArray(data.mentionIds) ? data.mentionIds : [],
     createdAt: toIsoString(data.createdAt),
     updatedAt: toIsoString(data.updatedAt),
     author: data.author ?? { id: data.authorId, name: '' }
   };
+}
+
+/**
+ * Validates the `mentionIds` of a new comment: a list of unique ids of active staff who can read the
+ * card's board. A missing field means no mentions.
+ */
+async function parseMentionIds(value: unknown, boardId: string, board: FirebaseFirestore.DocumentData): Promise<string[]> {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every((id: unknown) => typeof id === 'string' && id !== '') || value.length > MAX_COMMENT_MENTIONS) {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `mentionIds must be an array of at most ${MAX_COMMENT_MENTIONS} user IDs`);
+  }
+  const mentionIds = value as string[];
+  if (new Set(mentionIds).size !== mentionIds.length) {
+    throw new HttpError(400, 'MENTION_DUPLICATE', 'mentionIds must not contain the same user twice');
+  }
+  for (const userId of mentionIds) {
+    const userDoc = await db.collection('users').doc(userId).get();
+    if (!userDoc.exists || !isActiveStaff(userDoc.data() as FirebaseFirestore.DocumentData)
+        || !canReadBoard(userDoc.data() as FirebaseFirestore.DocumentData, userId, board)) {
+      logger.info('Rejected a mention of a user who cannot read the board', { userId, boardId });
+      throw new HttpError(400, 'MENTION_NOT_ALLOWED', 'Only staff who can read this board can be mentioned', { userId });
+    }
+  }
+  return mentionIds;
 }
 
 export const createComment = endpoint('Create comment', async (req, res, actor) => {
@@ -1217,17 +1241,20 @@ export const createComment = endpoint('Create comment', async (req, res, actor) 
   }
   const located = await requireCard(actor, cardId, boardId);
   assertCanEditCard(actor, located.data);
+  const board = await requireBoard(actor, boardId);
+  const mentionIds = await parseMentionIds(req.body.mentionIds, board.id, board.data);
 
   const commentRef = await located.ref.collection('comments').add({
     cardId,
     boardId,
     authorId: actor.id,
     text: text.trim(),
+    mentionIds,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
     author: { id: actor.id, name: actor.name }
   });
-  await located.ref.update({ updatedAt: FieldValue.serverTimestamp() });
+  await located.ref.update({ lastModifiedBy: actor.id, updatedAt: FieldValue.serverTimestamp() });
 
   res.json(serializeComment(commentRef.id, (await commentRef.get()).data() as FirebaseFirestore.DocumentData));
 });
@@ -1252,7 +1279,7 @@ export const deleteComment = endpoint('Delete comment', async (req, res, actor) 
   assertCanEditCard(actor, located.data);
 
   await located.ref.collection('comments').doc(commentId).delete();
-  await located.ref.update({ updatedAt: FieldValue.serverTimestamp() });
+  await located.ref.update({ lastModifiedBy: actor.id, updatedAt: FieldValue.serverTimestamp() });
   res.json({ success: true, message: 'Comment deleted successfully' });
 });
 
@@ -1869,7 +1896,8 @@ async function deleteOrganizationData(organizationId: string, extraAuthUserIds: 
   }
   for (const collectionName of ['users', 'clients']) {
     const snapshot = await db.collection(collectionName).where('organizationId', '==', organizationId).get();
-    await Promise.all(snapshot.docs.map(doc => doc.ref.delete()));
+    // recursiveDelete also removes the notifications under users/{uid}.
+    await Promise.all(snapshot.docs.map(doc => db.recursiveDelete(doc.ref)));
   }
   await db.recursiveDelete(db.collection('organizations').doc(organizationId));
   await storage.bucket().deleteFiles({ prefix: `orgs/${organizationId}/`, force: true });
@@ -1902,10 +1930,12 @@ function monthDayToDate(thisMonday: { year: number; month: number }, entry: Demo
 async function writeDemoData() {
   const organizationId = DEMO_ORGANIZATION.id;
   const staff = [DEMO_ADMIN, ...DEMO_EMPLOYEES];
-  validateDemoData(DEMO_BOARDS, staff, DEMO_CLIENTS);
+  validateDemoData(DEMO_BOARDS, staff, DEMO_CLIENTS, DEMO_NOTIFICATIONS);
 
   const now = Date.now();
   const thisMonday = mondayOfWeek(new Date(now), DEMO_TIME_ZONE);
+  const today = calendarDayIn(new Date(now), DEMO_TIME_ZONE);
+  const seededCards = new Map<string, SeededCard>();
   const bucket = storage.bucket();
   const userNames = new Map(staff.map(user => [user.id, `${user.name} ${user.surname}`]));
   const clientsById = new Map(DEMO_CLIENTS.map(client => [client.id, client]));
@@ -1913,7 +1943,7 @@ async function writeDemoData() {
   // Auth users of the demo accounts are removed too, even when no Firestore document points to them anymore.
   await deleteOrganizationData(organizationId, [...staff, ...DEMO_CLIENTS].map(user => user.id));
 
-  const counts = { users: 0, clients: 0, organizations: 1, boards: 0, lists: 0, cards: 0, calendarItems: 0, comments: 0, files: 0, accountingEntries: 0, channels: 0, messages: 0 };
+  const counts = { users: 0, clients: 0, organizations: 1, boards: 0, lists: 0, cards: 0, calendarItems: 0, comments: 0, files: 0, accountingEntries: 0, notifications: 0, channels: 0, messages: 0 };
 
   await db.collection('organizations').doc(organizationId).set({
     id: organizationId,
@@ -2084,10 +2114,12 @@ async function writeDemoData() {
           memberIds: card.memberIds,
           scopes,
           checklist: (card.checklist ?? []).map((text, index) => ({ id: `${card.id}-item-${index + 1}`, text, done: false })),
-          dueDate: card.due ? Timestamp.fromDate(resolveDemoDate(card.due, thisMonday)) : null,
+          dueDate: card.due ? Timestamp.fromDate(resolveDemoDate(card.due, thisMonday, today)) : null,
           archived: false,
           attachments,
           comments: [],
+          // A system write: the notification triggers ignore it.
+          lastModifiedBy: null,
           createdAt: Timestamp.fromMillis(createdAtMs),
           updatedAt: FieldValue.serverTimestamp()
         };
@@ -2132,6 +2164,7 @@ async function writeDemoData() {
         }
 
         const comments = card.comments ?? [];
+        const seededComments: SeededComment[] = [];
         for (const [commentIndex, comment] of comments.entries()) {
           const authorName = userNames.get(comment.by);
           if (!authorName) {
@@ -2142,14 +2175,24 @@ async function writeDemoData() {
           await cardRef.collection('comments').doc(`comment-${commentIndex + 1}`).set({
             cardId: card.id,
             boardId: board.id,
-            authorId: comment.by,
+            // A system write (the notification triggers ignore it); `author` still says who wrote it.
+            authorId: null,
             text: comment.text,
+            mentionIds: comment.mentions ?? [],
             createdAt,
             updatedAt: createdAt,
             author: { id: comment.by, name: authorName }
           });
           counts.comments++;
+          seededComments.push({ id: `comment-${commentIndex + 1}`, text: comment.text, authorId: comment.by });
         }
+        seededCards.set(card.id, {
+          boardId: board.id,
+          boardTitle: board.title,
+          title: cardData.title,
+          dueDate: cardData.dueDate,
+          comments: seededComments
+        });
       }
     }
   }
@@ -2167,6 +2210,16 @@ async function writeDemoData() {
     });
     counts.accountingEntries++;
   }
+
+  // The cards and comments above are system writes, so the triggers wrote nothing: this is the whole inbox.
+  counts.notifications = await writeSeededNotifications({
+    db,
+    organizationId,
+    now,
+    reminderTimeZone: ORGANIZATION_TIME_ZONE.value(),
+    userNames,
+    cards: seededCards
+  }, DEMO_NOTIFICATIONS);
 
   const chat = await writeDemoChat(organizationId, now);
   counts.channels = chat.channels;
@@ -2320,6 +2373,7 @@ export const archiveCard = onRequest(
           archived: true,
           archivedAt: FieldValue.serverTimestamp(),
           archivedBy: actor.id,
+          lastModifiedBy: actor.id,
           updatedAt: FieldValue.serverTimestamp()
         });
         await syncAccountingEntry(located.cardId, located.boardId, located.data, actor.id, { cardInactive: true });
@@ -2348,6 +2402,7 @@ export const restoreCard = onRequest(
           archived: false,
           archivedAt: FieldValue.delete(),
           archivedBy: FieldValue.delete(),
+          lastModifiedBy: actor.id,
           updatedAt: FieldValue.serverTimestamp()
         });
         await syncAccountingEntry(located.cardId, located.boardId, { ...located.data, archived: false }, actor.id);
@@ -2404,6 +2459,7 @@ export const moveCard = onRequest(
           position,
           boardId: located.boardId,
           organizationId: boardDoc.data()?.organizationId || '',
+          lastModifiedBy: actor.id,
           updatedAt: FieldValue.serverTimestamp()
         });
 
@@ -2512,17 +2568,24 @@ export const addCardMember = onRequest(
       const { boardId, cardId, userId } = req.body;
       const { boardRef, cardRef, user } = await loadCardMembershipContext(actor, boardId, cardId, userId);
 
-      await cardRef.update({
+      // Card and board are written together: the notification trigger fires on the card write and
+      // must already see the new member on the board.
+      const batch = db.batch();
+      batch.update(cardRef, {
         memberIds: FieldValue.arrayUnion(userId),
+        lastModifiedBy: actor.id,
         updatedAt: FieldValue.serverTimestamp()
       });
-
       // Employees get access to the board; clients only see the cards they are on.
-      if (NON_CLIENT_ROLES.includes(normalizeRole(user.role))) {
-        await boardRef.update({
+      const givesBoardAccess = NON_CLIENT_ROLES.includes(normalizeRole(user.role));
+      if (givesBoardAccess) {
+        batch.update(boardRef, {
           members: FieldValue.arrayUnion(userId),
           updatedAt: FieldValue.serverTimestamp()
         });
+      }
+      await batch.commit();
+      if (givesBoardAccess) {
         await syncBoardChannel(actor.organizationId, boardRef.id);
       }
 
@@ -2549,6 +2612,7 @@ export const removeCardMember = onRequest(
       // Board access is intentionally kept when someone is removed from a card.
       await cardRef.update({
         memberIds: FieldValue.arrayRemove(userId),
+        lastModifiedBy: actor.id,
         updatedAt: FieldValue.serverTimestamp()
       });
 
@@ -2606,7 +2670,7 @@ export const getUpcomingDeadlines = onRequest(
         const overdue = dueDate.getTime() < now;
 
         // Archived cards, cards in a done list and cards marked done are never deadlines.
-        if (data.archived === true || isDoneList(list) || data.status === 'done') return [];
+        if (!isOpenDeadlineCard(data, list)) return [];
         if (role !== 'admin' && !(data.memberIds || []).includes(userId)) return [];
 
         return [{
@@ -3111,6 +3175,7 @@ export const updateCardAttachments = onRequest(
 
         await cardRef.update({
           attachments: updatedAttachments,
+          lastModifiedBy: actor.id,
           updatedAt: FieldValue.serverTimestamp()
         });
 
@@ -3158,6 +3223,7 @@ export const removeCardAttachment = onRequest(
 
       await cardRef.update({
         attachments: updatedAttachments,
+        lastModifiedBy: actor.id,
         updatedAt: FieldValue.serverTimestamp()
       });
 
@@ -3254,4 +3320,66 @@ export const onChatMessageUpdated = onDocumentUpdated(CHAT_MESSAGE_PATH, async e
   if (before?.deleted !== true && after?.deleted === true && after.createdAt instanceof Timestamp) {
     await clearLastMessageText(organizationId, channelId, after.createdAt);
   }
+});
+
+// ============================================================================
+// NOTIFICATIONS
+// ============================================================================
+// In-app notifications live in users/{uid}/notifications (see notifications.ts). The browser reads
+// them and marks them read (firestore.rules); only the code below creates and deletes them.
+
+/**
+ * Time zone of the organization, used for "due tomorrow" and for the 08:00 run.
+ * TODO(phase 6): read it from the organization's instance settings instead of one deployment-wide value.
+ */
+const ORGANIZATION_TIME_ZONE = defineString('ORGANIZATION_TIME_ZONE', {
+  default: 'Europe/Istanbul',
+  description: 'IANA time zone in which deadline reminders are computed and sent (08:00 local time)'
+});
+
+/** A card gained members: tell the new members. Writes that do not change `memberIds` return early. */
+export const onCardWritten = onDocumentWritten('boards/{boardId}/cards/{cardId}', async event => {
+  await notifyCardMembersAdded(db, {
+    id: event.id,
+    boardId: event.params.boardId,
+    cardId: event.params.cardId,
+    before: event.data?.before.data(),
+    after: event.data?.after.data()
+  });
+});
+
+/** A comment was written: tell the mentioned users and the members of the card. */
+export const onCommentCreated = onDocumentCreated('boards/{boardId}/cards/{cardId}/comments/{commentId}', async event => {
+  await notifyCommentCreated(db, {
+    id: event.id,
+    boardId: event.params.boardId,
+    cardId: event.params.cardId,
+    commentId: event.params.commentId,
+    comment: event.data?.data()
+  });
+});
+
+/** Every day at 08:00 (organization time zone): deadline reminders for tomorrow, and cleanup of old notifications. */
+export const sendDailyDeadlineReminders = onSchedule(
+  { schedule: '0 8 * * *', timeZone: ORGANIZATION_TIME_ZONE },
+  async () => {
+    await sendDeadlineReminders(new Date(), { db, timeZone: ORGANIZATION_TIME_ZONE.value() });
+  }
+);
+
+/** The emulators do not run schedules; this endpoint runs the same job on demand. Emulator only, like seedDatabase. */
+export const runDeadlineReminders = onRequest(
+  { cors: true, invoker: "public" },
+  async (req: Request, res: Response) => {
+  return cors(req, res, async () => {
+    try {
+      if (!isEmulator) {
+        throw new HttpError(403, 'REMINDERS_EMULATOR_ONLY', 'runDeadlineReminders only runs in the Firebase emulators');
+      }
+      const result = await sendDeadlineReminders(new Date(), { db, timeZone: ORGANIZATION_TIME_ZONE.value() });
+      return res.json({ success: true, ...result });
+    } catch (error) {
+      return respondWithError(res, 'Run deadline reminders', error);
+    }
+  });
 });

@@ -529,10 +529,10 @@ class ApiClient {
     return this.request<Comment[]>(`/getComments?${params.toString()}`)
   }
 
-  async createComment(cardId: string, boardId: string, text: string): Promise<Comment> {
+  async createComment(cardId: string, boardId: string, text: string, mentionIds: string[] = []): Promise<Comment> {
     return this.request<Comment>('/createComment', {
       method: 'POST',
-      body: JSON.stringify({ cardId, boardId, text }),
+      body: JSON.stringify({ cardId, boardId, text, mentionIds }),
     })
   }
 

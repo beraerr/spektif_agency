@@ -43,6 +43,17 @@ function zonedParts(instant: Date, timeZone: string): ZonedParts {
   };
 }
 
+/** The calendar day it is at `instant` on the wall clock of `timeZone`. Throws a RangeError for an unknown time zone. */
+export function calendarDayIn(instant: Date, timeZone: string): CalendarDay {
+  const { year, month, day } = zonedParts(instant, timeZone);
+  return { year, month, day };
+}
+
+/** "2026-03-09" */
+export function formatCalendarDay(day: CalendarDay): string {
+  return [String(day.year).padStart(4, '0'), String(day.month).padStart(2, '0'), String(day.day).padStart(2, '0')].join('-');
+}
+
 /** Offset (ms) of the time zone from UTC at the given instant. */
 function zoneOffsetMs(instant: Date, timeZone: string): number {
   const p = zonedParts(instant, timeZone);

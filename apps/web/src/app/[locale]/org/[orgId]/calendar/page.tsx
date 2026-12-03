@@ -20,6 +20,7 @@ import { cardEntries, itemEntries, type CalendarEntry } from '@/lib/calendar'
 import { Link, useRouter } from '@/lib/navigation'
 import { boardPath, homePath } from '@/lib/routes'
 import { cn } from '@/lib/utils'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 
 /** What the item dialog shows: a new item on a day, or an existing item (looked up live, so it follows changes). */
 type DialogState = { kind: 'new'; day: string } | { kind: 'item'; boardId: string; itemId: string }
@@ -117,6 +118,7 @@ function OrganizationCalendar() {
           </div>
         </div>
         <div className="flex items-center space-x-4">
+          <NotificationBell />
           <LanguageSwitcher />
           <ThemeSwitcher />
         </div>

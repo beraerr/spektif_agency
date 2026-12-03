@@ -20,3 +20,15 @@ export const MAX_CALENDAR_ITEM_TITLE_LENGTH = 120;
 
 /** Longest description of a calendar item, in characters. */
 export const MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH = 2000;
+
+/** Longest comment excerpt stored on a notification, in characters. */
+export const NOTIFICATION_COMMENT_PREVIEW_LENGTH = 140;
+
+/** Most notifications the bell lists (newest first). */
+export const NOTIFICATION_LIST_LIMIT = 30;
+
+/** Notifications older than this many days are deleted by the daily reminder run. */
+export const NOTIFICATION_RETENTION_DAYS = 60;
+
+/** Most people one comment may mention. */
+export const MAX_COMMENT_MENTIONS = 20;

@@ -287,6 +287,23 @@
     "portalDescription": "Rozmawiaj tutaj z zespołem agencji.",
     "portalEmpty": "Agencja nie otworzyła jeszcze rozmowy z Tobą."
   },
+  "notifications": {
+    "title": "Powiadomienia",
+    "bellLabel": "{count, plural, =0 {Powiadomienia} one {Powiadomienia, # nieprzeczytane} few {Powiadomienia, # nieprzeczytane} many {Powiadomienia, # nieprzeczytanych} other {Powiadomienia, # nieprzeczytanego}}",
+    "empty": "Brak powiadomień",
+    "loading": "Wczytywanie powiadomień...",
+    "loadFailed": "Nie udało się wczytać powiadomień",
+    "markAllRead": "Oznacz wszystkie jako przeczytane",
+    "markReadFailed": "Nie udało się oznaczyć powiadomienia jako przeczytanego",
+    "markAllReadFailed": "Nie udało się oznaczyć powiadomień jako przeczytanych",
+    "unread": "Nieprzeczytane",
+    "types": {
+      "card_member_added": "{actor}: dodano Cię do karty {card}",
+      "comment_mention": "{actor}: wspomniano o Tobie w karcie {card}",
+      "card_comment": "{actor}: nowy komentarz w karcie {card}",
+      "deadline_tomorrow": "Termin karty {card} mija jutro"
+    }
+  },
   "accounting": {
     "title": "Księgowość",
     "description": "Przychody, wydatki i wynagrodzenia",
@@ -520,7 +537,8 @@
     "linkAdded": "Link dodany",
     "linkAddFailed": "Nie udało się dodać linku",
     "cardUpdated": "Karta zaktualizowana",
-    "cardUpdateFailed": "Nie udało się zaktualizować karty"
+    "cardUpdateFailed": "Nie udało się zaktualizować karty",
+    "mentionSuggestions": "Osoby, które można oznaczyć"
   },
   "listMenu": {
     "menu": "Menu listy",
@@ -751,6 +769,9 @@
     "DIRECT_MESSAGE_STAFF_ONLY": "Wiadomości prywatne są dostępne tylko między pracownikami agencji.",
     "CLIENT_CHANNEL_STAFF_ONLY": "Kanały klientów mogą tworzyć tylko pracownicy agencji.",
     "SEED_EMULATOR_ONLY": "Dane demonstracyjne można tworzyć tylko w lokalnym emulatorze.",
+    "REMINDERS_EMULATOR_ONLY": "Przypomnienia o terminach można uruchomić tylko w lokalnym emulatorze.",
+    "MENTION_DUPLICATE": "Każdą osobę można oznaczyć tylko raz.",
+    "MENTION_NOT_ALLOWED": "Możesz oznaczać tylko pracowników, którzy mają dostęp do tej tablicy.",
     "VALIDATION_REQUIRED_FIELD": "Brakuje wymaganego pola.",
     "VALIDATION_INVALID_FIELD": "Jedna z wartości jest nieprawidłowa.",
     "VALIDATION_UNSUPPORTED_FIELDS": "Żądanie zawiera pola, których nie można zmienić.",

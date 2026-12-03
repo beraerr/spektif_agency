@@ -13,6 +13,7 @@
 // ----------------------------------------------------------------------------
 
 import type { CalendarItemType } from '../shared/calendar';
+import type { NotificationType } from '../shared/notifications';
 
 export type DemoScope = 'administrative' | 'accounting';
 export type DemoStatus = 'planned' | 'in_progress' | 'done';
@@ -87,6 +88,18 @@ export interface DemoComment {
   /** Must be a member of the card. */
   by: StaffId;
   text: string;
+  /** People the text mentions with @Name; each must be on the card. */
+  mentions?: StaffId[];
+}
+
+/** A moment relative to the day the seed runs (1 = tomorrow). Local time "HH:mm" in DEMO_TIME_ZONE. */
+export interface DemoRelativeDate {
+  daysFromToday: number;
+  time: string;
+}
+
+export function isRelativeDate(date: DemoDate | DemoRelativeDate): date is DemoRelativeDate {
+  return 'daysFromToday' in date;
 }
 
 export interface DemoCard {
@@ -97,7 +110,7 @@ export interface DemoCard {
   /** Week offset used for `{weekRange}` and for the creation date of weekly work-log cards. */
   week?: number;
   description: string;
-  due?: DemoDate;
+  due?: DemoDate | DemoRelativeDate;
   memberIds: (StaffId | ClientId)[];
   scopes?: DemoScope[];
   status?: DemoStatus;
@@ -140,6 +153,24 @@ export interface DemoCalendarItem {
   on: DemoCalendarDay;
   /** Must be a member of the board. */
   by: StaffId;
+}
+
+/**
+ * A notification that is in somebody's inbox right after the seed. The seed writes the whole (small) set
+ * itself, because the triggers ignore the seed's own writes (`lastModifiedBy: null`, `authorId: null`).
+ */
+export interface DemoNotification {
+  recipient: StaffId;
+  type: NotificationType;
+  /** Id of a seeded card the recipient is on. */
+  card: string;
+  /** `card_member_added`: who added the recipient to the card. */
+  by?: StaffId;
+  /** `comment_mention` and `card_comment`: position of the comment in the card's `comments`. */
+  comment?: number;
+  /** How long before the seed ran it was sent. */
+  minutesAgo: number;
+  read: boolean;
 }
 
 export interface DemoBoard {
@@ -507,7 +538,7 @@ const creativeStudio: DemoBoard = {
           memberIds: [S.lena, S.tom, S.sofia, C.glow],
           checklist: ['Moodboard', '3 concepts', 'Client review', 'Final files'],
           comments: [
-            { by: S.sofia, text: 'Moodboard is approved internally. Lena, please start on the three concepts.' },
+            { by: S.sofia, text: 'Moodboard is approved internally. @Lena Fischer, please start on the three concepts.', mentions: [S.lena] },
             { by: S.lena, text: 'Two concepts are sketched, the third one is coming tomorrow.' }
           ]
         },
@@ -526,9 +557,16 @@ const creativeStudio: DemoBoard = {
           due: at(0, 'Thu'),
           memberIds: [S.sofia, S.ayla, S.lena],
           comments: [
-            { by: S.sofia, text: 'Keep the deck under 12 slides. Pricing goes on the last slide only.' },
+            { by: S.sofia, text: '@Ayla Demir keep the deck under 12 slides. Pricing goes on the last slide only.', mentions: [S.ayla] },
             { by: S.lena, text: 'Brand refresh slides are done.' }
           ]
+        },
+        {
+          id: 'proofs-glow-gift-cards',
+          title: 'Client proofs - Glow Beauty gift card campaign',
+          description: 'Send the final gift card visuals to Glow Beauty Studio as a proof set and collect their sign-off.',
+          due: { daysFromToday: 1, time: '12:00' },
+          memberIds: [S.ayla, S.tom, C.glow]
         },
         {
           id: 'calendar-bella',
@@ -896,6 +934,26 @@ const management: DemoBoard = {
 };
 
 export const DEMO_BOARDS: DemoBoard[] = [creativeStudio, softwareDevelopment, management];
+
+// ----------------------------------------------------------------------------
+// Notifications that exist right after the seed (a few people, two to four each)
+// ----------------------------------------------------------------------------
+
+export const DEMO_NOTIFICATIONS: DemoNotification[] = [
+  { recipient: S.lena, type: 'comment_mention', card: 'logo-glow', comment: 0, minutesAgo: 35, read: false },
+  { recipient: S.lena, type: 'card_comment', card: 'pitch-northwind', comment: 0, minutesAgo: 3 * 60, read: true },
+  { recipient: S.lena, type: 'card_member_added', card: 'pitch-northwind', by: S.sofia, minutesAgo: 26 * 60, read: true },
+  { recipient: S.tom, type: 'card_comment', card: 'logo-glow', comment: 1, minutesAgo: 2 * 60, read: false },
+  { recipient: S.tom, type: 'card_member_added', card: 'logo-glow', by: S.sofia, minutesAgo: 30 * 60, read: true },
+  { recipient: S.tom, type: 'deadline_tomorrow', card: 'proofs-glow-gift-cards', minutesAgo: 20, read: false },
+  { recipient: S.ayla, type: 'comment_mention', card: 'pitch-northwind', comment: 0, minutesAgo: 50, read: false },
+  { recipient: S.ayla, type: 'card_member_added', card: 'strategy-velora', by: S.sofia, minutesAgo: 5 * 60, read: true },
+  { recipient: S.ayla, type: 'deadline_tomorrow', card: 'proofs-glow-gift-cards', minutesAgo: 20, read: false },
+  { recipient: S.jonas, type: 'card_comment', card: 'shoot-launch-velora', comment: 1, minutesAgo: 5 * 60, read: true },
+  { recipient: S.jonas, type: 'card_member_added', card: 'shoot-night-harbor', by: S.admin, minutesAgo: 24 * 60, read: false },
+  { recipient: S.admin, type: 'card_comment', card: 'meeting-invoicing-review', comment: 0, minutesAgo: 90, read: false },
+  { recipient: S.admin, type: 'card_member_added', card: 'meeting-client-review-velora', by: S.elena, minutesAgo: 8 * 60, read: true }
+];
 
 // ----------------------------------------------------------------------------
 // Manual accounting entries (not linked to a card)

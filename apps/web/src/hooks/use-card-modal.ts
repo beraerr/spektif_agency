@@ -1,12 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import type { CardData } from '@/components/board/draggable-card'
 import type { BoardStatus } from '@/hooks/use-board'
 import type { Card } from '@/types/board'
 import type { UpdateCardDto } from '@/types/api'
+import { usePathname, useRouter } from '@/lib/navigation'
+
+/** The query parameter that holds the id of the open card. */
+export const CARD_QUERY_PARAM = 'card'
 
 interface CardModalOptions {
   /** The cards of the live board. The open card is looked up here, so edits of other people show up without reopening it. */
@@ -21,10 +26,16 @@ interface CardModalOptions {
  * The data flow of the `CardModal` on a live board (shared by the board and its calendar): which card is
  * open, saving it, and closing the modal when the card is archived or deleted - saying so when somebody
  * else did it.
+ *
+ * The URL is the single source of truth for the open card: `?card=<id>`. Opening a card (click or deep link)
+ * and closing it only change the URL (`router.replace`, no history entry, other parameters untouched).
  */
 export function useCardModal({ cards, status, updateCard, archiveCard, deleteCard }: CardModalOptions) {
   const t = useTranslations()
-  const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const selectedCardId = searchParams.get(CARD_QUERY_PARAM)
   // Cards this user archived or deleted: their disappearance is not news.
   const removedByUser = useRef(new Set<string>())
 
@@ -33,22 +44,37 @@ export function useCardModal({ cards, status, updateCard, archiveCard, deleteCar
     [cards, selectedCardId]
   )
 
-  const openCard = useCallback((cardId: string) => setSelectedCardId(cardId), [])
+  const setCardParam = useCallback((cardId: string | null) => {
+    const next = new URLSearchParams(searchParams.toString())
+    if (cardId) next.set(CARD_QUERY_PARAM, cardId)
+    else next.delete(CARD_QUERY_PARAM)
+    const query = next.toString()
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+  }, [router, pathname, searchParams])
+
+  const openCard = useCallback((cardId: string) => setCardParam(cardId), [setCardParam])
 
   const closeCard = useCallback(() => {
     if (selectedCardId) removedByUser.current.delete(selectedCardId)
-    setSelectedCardId(null)
-  }, [selectedCardId])
+    setCardParam(null)
+  }, [selectedCardId, setCardParam])
 
-  // The open card was archived or deleted (by someone else, unless this user did it): close it and say so.
+  // The id in the URL is not on the board (archived, deleted, no access) or the open card was removed by
+  // someone else: say so once and drop the parameter. A card this user removed is not news.
+  const reportedMissing = useRef<string | null>(null)
   useEffect(() => {
-    if (!selectedCardId || status !== 'ready' || selectedCard) return
+    if (!selectedCardId) {
+      reportedMissing.current = null
+      return
+    }
+    if (status !== 'ready' || selectedCard || reportedMissing.current === selectedCardId) return
+    reportedMissing.current = selectedCardId
     const removedHere = removedByUser.current.delete(selectedCardId)
-    setSelectedCardId(null)
+    setCardParam(null)
     if (!removedHere) {
       toast.info(t('board.messages.cardUnavailable'))
     }
-  }, [selectedCardId, selectedCard, status, t])
+  }, [selectedCardId, selectedCard, status, t, setCardParam])
 
   const updateCardData = async (updatedCard: CardData) => {
     try {

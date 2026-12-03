@@ -26,6 +26,7 @@ import { canAccessAccounting } from '@/lib/permissions'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 import { ChatUnreadBadge } from '@/components/chat/chat-unread-badge'
 import { LiveBoardsProvider, useLiveBoards } from '@/contexts/live-boards-context'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 
 interface Task {
   id: string
@@ -145,6 +146,7 @@ function EmployeeDashboard() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+          <NotificationBell />
           <Link href={`/org/${user.organizationId}/calendar`}>
             <Button variant="ghost" className="text-slate-400 hover:text-white">
               <Calendar className="w-4 h-4 mr-2" />

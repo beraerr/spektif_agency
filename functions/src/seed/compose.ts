@@ -1,4 +1,7 @@
-import { DemoBoard, DemoCalendarDay, DemoCard, DemoClient, DemoDate, DemoStaff, DEMO_TIME_ZONE, VIDEO_LINK_BASE, WeekdayName } from './demo-data';
+import {
+  DemoBoard, DemoCalendarDay, DemoCard, DemoClient, DemoDate, DemoNotification, DemoRelativeDate, DemoStaff, DEMO_TIME_ZONE, isRelativeDate,
+  VIDEO_LINK_BASE, WeekdayName
+} from './demo-data';
 import { addDays, CalendarDay, formatWeekRange, zonedTimeToDate } from './dates';
 
 const DAYS_PER_WEEK = 7;
@@ -10,13 +13,15 @@ export function weekStart(thisMonday: CalendarDay, week: number): Date {
   return zonedTimeToDate(addDays(thisMonday, week * DAYS_PER_WEEK), 0, 0, DEMO_TIME_ZONE);
 }
 
-/** The instant a DemoDate refers to, e.g. "W0 Thu 19:00" = Thursday of the current week at 19:00. */
-export function resolveDemoDate(ref: DemoDate, thisMonday: CalendarDay): Date {
+/** The instant a DemoDate refers to (`today` is the seed day in DEMO_TIME_ZONE, for relative dates), e.g. "W0 Thu 19:00" = Thursday of the current week at 19:00. */
+export function resolveDemoDate(ref: DemoDate | DemoRelativeDate, thisMonday: CalendarDay, today: CalendarDay): Date {
   const time = TIME_PATTERN.exec(ref.time);
   if (!time) {
     throw new Error(`Invalid demo time "${ref.time}", expected HH:mm`);
   }
-  const day = addDays(thisMonday, ref.week * DAYS_PER_WEEK + WEEKDAY_INDEX[ref.day]);
+  const day = isRelativeDate(ref)
+    ? addDays(today, ref.daysFromToday)
+    : addDays(thisMonday, ref.week * DAYS_PER_WEEK + WEEKDAY_INDEX[ref.day]);
   return zonedTimeToDate(day, Number(time[1]), Number(time[2]), DEMO_TIME_ZONE);
 }
 
@@ -56,7 +61,7 @@ export function composeDescription(card: DemoCard): string {
  * Checks the demo data for internal consistency before anything is deleted or
  * written: unique IDs, known clients, and card members that belong on the board.
  */
-export function validateDemoData(boards: DemoBoard[], staff: DemoStaff[], clients: DemoClient[]): void {
+export function validateDemoData(boards: DemoBoard[], staff: DemoStaff[], clients: DemoClient[], notifications: DemoNotification[]): void {
   const staffIds = new Set(staff.map(user => user.id));
   const clientIds = new Set(clients.map(client => client.id));
   const cardIds = new Set<string>();
@@ -103,11 +108,59 @@ export function validateDemoData(boards: DemoBoard[], staff: DemoStaff[], client
           if (!card.memberIds.includes(comment.by)) {
             throw new Error(`Comment on card ${card.id} is written by ${comment.by}, who is not a member`);
           }
+          for (const mentioned of comment.mentions ?? []) {
+            if (!card.memberIds.includes(mentioned)) {
+              throw new Error(`Comment on card ${card.id} mentions ${mentioned}, who is not a member`);
+            }
+          }
         }
         if (card.images && card.images.length > 0 && !(card.brandClientId ?? list.clientId)) {
           throw new Error(`Card ${card.id} has images but no client brand to draw them with`);
         }
       }
     }
+  }
+  validateNotifications(boards, notifications);
+}
+
+/** Every curated notification must point to a real card (and comment) the recipient really is part of. */
+function validateNotifications(boards: DemoBoard[], notifications: DemoNotification[]): void {
+  const seen = new Set<string>();
+  for (const notification of notifications) {
+    const { recipient, type, card: cardId, comment: commentIndex, by } = notification;
+    const label = `Notification ${type} for ${recipient} on card ${cardId}`;
+    const board = boards.find(candidate => candidate.lists.some(list => list.cards.some(card => card.id === cardId)));
+    const card = board?.lists.flatMap(list => list.cards).find(candidate => candidate.id === cardId);
+    if (!board || !card) throw new Error(`${label}: the card does not exist`);
+    if (!board.memberIds.includes(recipient) || !card.memberIds.includes(recipient)) {
+      throw new Error(`${label}: the recipient is not on the card and its board`);
+    }
+    if (notification.minutesAgo <= 0) throw new Error(`${label}: minutesAgo must be positive`);
+
+    const comment = commentIndex === undefined ? undefined : (card.comments ?? [])[commentIndex];
+    if (type === 'comment_mention' || type === 'card_comment') {
+      if (!comment) throw new Error(`${label}: comment ${commentIndex} does not exist`);
+      if (comment.by === recipient) throw new Error(`${label}: the recipient wrote the comment`);
+      const mentioned = (comment.mentions ?? []).includes(recipient);
+      if (type === 'comment_mention' && !mentioned) throw new Error(`${label}: the comment does not mention the recipient`);
+      if (type === 'card_comment' && mentioned) throw new Error(`${label}: the recipient is mentioned, so the notification is a comment_mention`);
+    } else if (commentIndex !== undefined) {
+      throw new Error(`${label}: only comment notifications point to a comment`);
+    }
+    if (type === 'card_member_added') {
+      if (!by || by === recipient || !board.memberIds.includes(by)) throw new Error(`${label}: "by" must be another board member`);
+    } else if (by !== undefined) {
+      throw new Error(`${label}: only card_member_added has "by"`);
+    }
+    if (type === 'deadline_tomorrow') {
+      if (!card.due || !isRelativeDate(card.due) || card.due.daysFromToday !== 1) {
+        throw new Error(`${label}: the card is not due tomorrow`);
+      }
+      if (card.status === 'done') throw new Error(`${label}: a done card has no deadline`);
+    }
+
+    const key = [recipient, type, cardId, commentIndex ?? ''].join('|');
+    if (seen.has(key)) throw new Error(`${label}: declared twice`);
+    seen.add(key);
   }
 }

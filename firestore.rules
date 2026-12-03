@@ -167,6 +167,20 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // ------------------------------------------------------------------
+    // Notifications: personal, so only the owner reads them. The Cloud
+    // Functions create and delete them; the owner may only mark one as read
+    // (`readAt` set to the server time, nothing else changes).
+    // ------------------------------------------------------------------
+    match /users/{userId}/notifications/{notificationId} {
+      allow get, list: if request.auth != null && request.auth.uid == userId;
+      allow update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+        && request.resource.data.readAt == request.time;
+      allow create, delete: if false;
+    }
+
     // Everything else is only reachable through the Cloud Functions (Admin SDK).
     match /{document=**} {
       allow read, write: if false;

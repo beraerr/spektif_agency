@@ -9,6 +9,7 @@ import { AccountingSection } from '@/components/accounting/accounting-section'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { canAccessAccounting } from '@/lib/permissions'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 
 export default function AccountingPage() {
   const params = useParams()
@@ -45,6 +46,7 @@ export default function AccountingPage() {
             </div>
           </div>
           <div className="flex items-center space-x-4">
+            <NotificationBell />
             <LanguageSwitcher />
             <ThemeSwitcher />
           </div>

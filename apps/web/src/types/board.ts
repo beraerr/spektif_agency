@@ -107,8 +107,11 @@ export interface Attachment {
 export interface Comment {
   id: string
   cardId: string
-  authorId: string
+  /** `null` for a comment written by the system (the demo seed); `author` still says who it is attributed to. */
+  authorId: string | null
   text: string
+  /** Ids of the people the text mentions with @Name. */
+  mentionIds: string[]
   createdAt: string
   updatedAt: string
   author: {

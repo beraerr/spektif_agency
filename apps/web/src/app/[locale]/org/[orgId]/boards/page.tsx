@@ -13,6 +13,7 @@ import { LanguageSwitcher } from '@/components/language-switcher'
 import { BoardMemberAvatars } from '@/components/board/board-member-avatars'
 import { useStaffNames } from '@/hooks/use-staff-names'
 import { LiveBoardsProvider, useLiveBoards } from '@/contexts/live-boards-context'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 
 export default function BoardsPage() {
   return (
@@ -74,6 +75,7 @@ function BoardsOverview() {
           </div>
 
           <div className="flex items-center space-x-4">
+            <NotificationBell />
             <LanguageSwitcher />
             <ThemeSwitcher />
             <Button onClick={() => router.push('/dashboard')}>

@@ -240,10 +240,21 @@ function parseAuthor(value: unknown): Comment['author'] | undefined {
   return { id: value.id, name: value.name }
 }
 
-/** A comment without an author falls back to the author id with an empty name, like the backend (`serializeComment`). */
+/** Comments written before mentions existed have no `mentionIds`. */
+function parseMentionIds(value: unknown): string[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || !value.every((id): id is string => typeof id === 'string')) {
+    throw new MalformedDocumentError('"mentionIds" is not a list of ids')
+  }
+  return value
+}
+
 export function parseComment(snapshot: QueryDocumentSnapshot, cardId: string): Comment {
   const data = snapshot.data({ serverTimestamps: 'estimate' })
-  const authorId = requireString(data, 'authorId')
+  // A system write (the demo seed) has no author id; its `author` snapshot is all there is.
+  const authorId = data.authorId === null ? null : requireString(data, 'authorId')
+  const author = parseAuthor(data.author)
+  if (!author && authorId === null) throw new MalformedDocumentError('the comment has neither "authorId" nor "author"')
   const createdAt = optionalIso(data, 'createdAt')
   if (createdAt === undefined) throw new MalformedDocumentError('the comment has no "createdAt"')
   return {
@@ -251,9 +262,11 @@ export function parseComment(snapshot: QueryDocumentSnapshot, cardId: string): C
     cardId,
     authorId,
     text: requireString(data, 'text'),
+    mentionIds: parseMentionIds(data.mentionIds),
     createdAt,
     updatedAt: optionalIso(data, 'updatedAt') ?? createdAt,
-    author: parseAuthor(data.author) ?? { id: authorId, name: '' }
+    // Without an author snapshot the author id is shown with an empty name, like the backend (`serializeComment`).
+    author: author ?? { id: authorId ?? '', name: '' }
   }
 }
 

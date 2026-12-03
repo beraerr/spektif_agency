@@ -15,6 +15,7 @@ import { useCardModal } from '@/hooks/use-card-modal'
 import { useNow } from '@/hooks/use-now'
 import { toCardData } from '@/lib/board-cards'
 import { cardEntries, itemEntries, type CalendarEntry } from '@/lib/calendar'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 
 /** What the item dialog shows: a new item on a day, or an existing item (looked up live, so it follows changes). */
 type DialogState = { kind: 'new'; day: string } | { kind: 'item'; itemId: string }
@@ -107,6 +108,9 @@ export default function BoardCalendarPage() {
           <Badge variant="outline" className="border-white/30 bg-white/10 text-xs text-white">
             {t('cardsPlanned', { count: cardCount })}
           </Badge>
+          <div className="ml-auto">
+            <NotificationBell />
+          </div>
         </div>
       </header>
 
@@ -132,6 +136,7 @@ export default function BoardCalendarPage() {
         onArchive={cardModal.archiveSelected}
         onDelete={cardModal.deleteSelected}
         boardId={boardId}
+        boardMemberIds={board?.members}
       />
 
       <CalendarItemDialog

@@ -287,6 +287,23 @@
     "portalDescription": "Talk to your agency team here.",
     "portalEmpty": "Your agency has not opened a conversation with you yet."
   },
+  "notifications": {
+    "title": "Notifications",
+    "bellLabel": "{count, plural, =0 {Notifications} one {Notifications, # unread} other {Notifications, # unread}}",
+    "empty": "No notifications yet",
+    "loading": "Loading notifications...",
+    "loadFailed": "Notifications could not be loaded",
+    "markAllRead": "Mark all as read",
+    "markReadFailed": "Could not mark the notification as read",
+    "markAllReadFailed": "Could not mark all notifications as read",
+    "unread": "Unread",
+    "types": {
+      "card_member_added": "{actor} added you to {card}",
+      "comment_mention": "{actor} mentioned you on {card}",
+      "card_comment": "{actor} commented on {card}",
+      "deadline_tomorrow": "{card} is due tomorrow"
+    }
+  },
   "accounting": {
     "title": "Accounting",
     "description": "Income, expenses and payroll",
@@ -520,7 +537,8 @@
     "linkAdded": "Link added",
     "linkAddFailed": "Could not add the link",
     "cardUpdated": "Card updated",
-    "cardUpdateFailed": "Could not update the card"
+    "cardUpdateFailed": "Could not update the card",
+    "mentionSuggestions": "People you can mention"
   },
   "listMenu": {
     "menu": "List menu",
@@ -751,6 +769,9 @@
     "DIRECT_MESSAGE_STAFF_ONLY": "Direct messages are only available between agency staff.",
     "CLIENT_CHANNEL_STAFF_ONLY": "Only agency staff can create client channels.",
     "SEED_EMULATOR_ONLY": "Demo data can only be created in the local emulator.",
+    "REMINDERS_EMULATOR_ONLY": "Deadline reminders can only be triggered in the local emulator.",
+    "MENTION_DUPLICATE": "Each person can only be mentioned once.",
+    "MENTION_NOT_ALLOWED": "You can only mention staff who have access to this board.",
     "VALIDATION_REQUIRED_FIELD": "A required field is missing.",
     "VALIDATION_INVALID_FIELD": "One of the values is not valid.",
     "VALIDATION_UNSUPPORTED_FIELDS": "The request contains fields that cannot be changed.",

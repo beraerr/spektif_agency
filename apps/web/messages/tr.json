@@ -287,6 +287,23 @@
     "portalDescription": "Ajans ekibinizle buradan yazışın.",
     "portalEmpty": "Ajansınız henüz sizinle bir konuşma açmadı."
   },
+  "notifications": {
+    "title": "Bildirimler",
+    "bellLabel": "{count, plural, =0 {Bildirimler} one {Bildirimler, # okunmamış} other {Bildirimler, # okunmamış}}",
+    "empty": "Henüz bildirim yok",
+    "loading": "Bildirimler yükleniyor...",
+    "loadFailed": "Bildirimler yüklenemedi",
+    "markAllRead": "Tümünü okundu olarak işaretle",
+    "markReadFailed": "Bildirim okundu olarak işaretlenemedi",
+    "markAllReadFailed": "Bildirimler okundu olarak işaretlenemedi",
+    "unread": "Okunmadı",
+    "types": {
+      "card_member_added": "{actor} sizi {card} kartına ekledi",
+      "comment_mention": "{actor} sizden {card} kartında bahsetti",
+      "card_comment": "{actor} {card} kartına yorum yaptı",
+      "deadline_tomorrow": "{card} kartının son tarihi yarın"
+    }
+  },
   "accounting": {
     "title": "Muhasebe",
     "description": "Gelir, gider ve maaşlar",
@@ -520,7 +537,8 @@
     "linkAdded": "Bağlantı eklendi",
     "linkAddFailed": "Bağlantı eklenemedi",
     "cardUpdated": "Kart güncellendi",
-    "cardUpdateFailed": "Kart güncellenemedi"
+    "cardUpdateFailed": "Kart güncellenemedi",
+    "mentionSuggestions": "Anılabilecek kişiler"
   },
   "listMenu": {
     "menu": "Liste menüsü",
@@ -751,6 +769,9 @@
     "DIRECT_MESSAGE_STAFF_ONLY": "Doğrudan mesajlar yalnızca ajans çalışanları arasında kullanılabilir.",
     "CLIENT_CHANNEL_STAFF_ONLY": "Müşteri kanallarını yalnızca ajans çalışanları oluşturabilir.",
     "SEED_EMULATOR_ONLY": "Demo verileri yalnızca yerel emülatörde oluşturulabilir.",
+    "REMINDERS_EMULATOR_ONLY": "Son tarih hatırlatıcıları yalnızca yerel emülatörde çalıştırılabilir.",
+    "MENTION_DUPLICATE": "Her kişi yalnızca bir kez anılabilir.",
+    "MENTION_NOT_ALLOWED": "Yalnızca bu panoya erişimi olan çalışanlardan bahsedebilirsiniz.",
     "VALIDATION_REQUIRED_FIELD": "Zorunlu bir alan eksik.",
     "VALIDATION_INVALID_FIELD": "Değerlerden biri geçerli değil.",
     "VALIDATION_UNSUPPORTED_FIELDS": "İstek, değiştirilemeyen alanlar içeriyor.",

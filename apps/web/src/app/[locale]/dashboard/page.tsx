@@ -32,6 +32,7 @@ import { initialsOf } from '@/lib/people'
 import { BoardMemberAvatars } from '@/components/board/board-member-avatars'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 import { ChatUnreadBadge } from '@/components/chat/chat-unread-badge'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 
 export default function DashboardPage() {
   const { data: session, status } = useSession()
@@ -223,6 +224,7 @@ export default function DashboardPage() {
             </div>
 
             <div className="flex items-center space-x-4">
+              <NotificationBell />
               <LanguageSwitcher />
               <ThemeSwitcher />
             </div>

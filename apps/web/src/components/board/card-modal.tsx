@@ -54,11 +54,13 @@ import { CardData } from './draggable-card'
 import { DatePickerModal } from './date-picker-modal'
 import { AttachmentModal } from './attachment-modal'
 import { ChecklistManager } from './checklist-manager'
+import { MentionComposer } from './mention-composer'
 import { apiClient } from '@/lib/api'
 import { waitForFirebaseUser } from '@/lib/firebase'
 import { trackListener } from '@/lib/chat'
 import { commentsQuery, parseComment, parseDocuments } from '@/lib/board-realtime'
 import { canAccessAccounting, canEditCard, canManageAdministrative } from '@/lib/permissions'
+import { splitMentions, type MentionPerson } from '@/lib/mentions'
 import { CardAccountingBox } from '@/components/accounting/card-accounting-box'
 import {
   CARD_STATUSES,
@@ -81,10 +83,13 @@ interface CardModalProps {
   /** Deletes the card; must throw when it fails. */
   onDelete?: (card: CardData) => Promise<void>
   boardId?: string
+  /** Members of the board: with the administrators, the people a comment may mention. */
+  boardMemberIds?: string[]
 }
 
 interface AvailableMember {
   id: string
+  role: string
   name: string
   surname: string
   email: string
@@ -97,7 +102,7 @@ const NO_STATUS = 'none'
 
 const DUE_SOON_DAYS = 2
 
-export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete, boardId }: CardModalProps) {
+export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete, boardId, boardMemberIds }: CardModalProps) {
   const { data: session } = useSession()
   const format = useFormat()
   const t = useTranslations('cardModal')
@@ -112,6 +117,8 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
   const [pendingDescription, setPendingDescription] = useState<string | null>(null)
   const [isEditingDescription, setIsEditingDescription] = useState(false)
   const [newComment, setNewComment] = useState('')
+  const [newCommentMentionIds, setNewCommentMentionIds] = useState<string[]>([])
+  const [mentionMenuOpen, setMentionMenuOpen] = useState(false)
   // The checklist is stored on the card; every change is saved through onUpdate.
   const checklist = card?.checklist ?? []
   const [comments, setComments] = useState<Comment[]>([])
@@ -147,6 +154,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
     setIsEditingTitle(false)
     setIsEditingDescription(false)
     setNewComment('')
+    setNewCommentMentionIds([])
   }, [card?.id])
 
   // Live comments of the open card (created through the API, delivered by Firestore)
@@ -211,6 +219,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
         
         const employeeMembers: AvailableMember[] = (employees || []).map(member => ({
           id: member.id,
+          role: String(member.role ?? '').toLowerCase(),
           name: member.name,
           surname: member.surname || '',
           email: member.email,
@@ -220,6 +229,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
         
         const clientMembers: AvailableMember[] = (clients || []).map(client => ({
           id: client.id,
+          role: 'client',
           name: client.name,
           surname: '',
           email: client.email,
@@ -241,6 +251,13 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
       fetchAvailableMembers()
     }
   }, [card?.id, organizationId])
+
+  // Staff who can read this board (administrators and the board's members), other than the writer.
+  const mentionPeople = useMemo<MentionPerson[]>(() => availableMembers
+    .filter(member => member.role !== 'client' && member.id !== session?.user?.id
+      && (member.role === 'admin' || (boardMemberIds ?? []).includes(member.id)))
+    .map(member => ({ id: member.id, name: `${member.name} ${member.surname}`.trim() })),
+  [availableMembers, boardMemberIds, session?.user?.id])
 
   if (!card) return null
 
@@ -288,8 +305,9 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
 
     try {
       // The backend takes the author from the signed-in user; the comment list updates through its listener
-      await apiClient.createComment(card.id, boardId, newComment.trim())
+      await apiClient.createComment(card.id, boardId, newComment.trim(), newCommentMentionIds)
       setNewComment('')
+      setNewCommentMentionIds([])
       toast.success(t('commentAdded'))
     } catch (error) {
       console.error('Error adding comment:', error)
@@ -405,7 +423,11 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
   return (
     <>
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-0">
+      <DialogContent
+        className="max-w-4xl max-h-[90vh] overflow-y-auto p-0"
+        // Escape closes the open @-suggestions first, not the card.
+        onEscapeKeyDown={event => { if (mentionMenuOpen) event.preventDefault() }}
+      >
         <DialogHeader className="flex-row items-start justify-between space-y-0 p-6 pb-0">
           <div className="flex-1 min-w-0">
             <DialogTitle className="sr-only">{t('title')}</DialogTitle>
@@ -705,12 +727,14 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                     </AvatarFallback>
                   </Avatar>
                   <div className="flex-1 space-y-2">
-                    <Textarea
+                    <MentionComposer
                       value={newComment}
-                      onChange={(e) => setNewComment(e.target.value)}
+                      onChange={(text, mentionIds) => { setNewComment(text); setNewCommentMentionIds(mentionIds) }}
+                      people={mentionPeople}
                       placeholder={t('commentPlaceholder')}
                       className="min-h-[80px]"
                       disabled={readOnly}
+                      onMenuOpenChange={setMentionMenuOpen}
                     />
                     <Button size="sm" onClick={handleAddComment} disabled={readOnly || !newComment.trim()}>
                       {t('save')}
@@ -751,7 +775,14 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                                 {format.relative(comment.createdAt)}
                               </span>
                             </div>
-                            <p className="text-sm text-foreground">{comment.text}</p>
+                            <p className="whitespace-pre-wrap break-words text-sm text-foreground">
+                              {splitMentions(comment.text, comment.mentionIds.flatMap(id => {
+                                const mentioned = membersById.get(id)
+                                return mentioned ? [`${mentioned.name} ${mentioned.surname}`.trim()] : []
+                              })).map((segment, index) => segment.mention
+                                ? <span key={index} className="rounded bg-primary/15 px-0.5 font-medium text-primary">{segment.text}</span>
+                                : <span key={index}>{segment.text}</span>)}
+                            </p>
                           </div>
                         </div>
                       </div>

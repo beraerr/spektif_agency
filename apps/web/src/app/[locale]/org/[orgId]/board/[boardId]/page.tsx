@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
-import { useParams, useSearchParams } from 'next/navigation'
+import { useParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -34,14 +34,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { X } from 'lucide-react'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 
 export default function BoardPage() {
   const params = useParams()
   const orgId = params.orgId as string
   const boardId = params.boardId as string
   const t = useTranslations()
-  const searchParams = useSearchParams()
-  const requestedCardId = searchParams.get('card')
 
   const errorMessage = useErrorMessage()
 
@@ -167,17 +166,6 @@ export default function BoardPage() {
     archiveCard,
     deleteCard
   })
-  const { openCard } = cardModal
-
-  // Open the card named in ?card= (used by deadline links) once the board has loaded
-  const [openedRequestedCardId, setOpenedRequestedCardId] = useState<string | null>(null)
-  useEffect(() => {
-    if (!requestedCardId || openedRequestedCardId === requestedCardId) return
-    if (lists.some(list => list.cards.some(card => card.id === requestedCardId))) {
-      openCard(requestedCardId)
-      setOpenedRequestedCardId(requestedCardId)
-    }
-  }, [requestedCardId, openedRequestedCardId, lists, openCard])
 
   // Drag-and-drop shows its result at once and rolls back with its own error message (see useBoard).
   const handleMoveCard = async (cardId: string, listId: string, index: number) => {
@@ -431,6 +419,8 @@ export default function BoardPage() {
               {t('archivedCards.button')}
             </Button>
 
+            <NotificationBell />
+
             <LanguageSwitcher />
             <ThemeSwitcher />
           </div>
@@ -463,6 +453,7 @@ export default function BoardPage() {
         onArchive={cardModal.archiveSelected}
         onDelete={cardModal.deleteSelected}
         boardId={boardId}
+        boardMemberIds={board.members}
       />
 
       <ArchivedCardsDialog

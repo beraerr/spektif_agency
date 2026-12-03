@@ -49,7 +49,16 @@ Sign in with the seeded accounts (listed in the seed output and in `functions/sr
 With `NEXT_PUBLIC_DEMO_MODE=true` the login page has "Try the demo" buttons for the Admin, Employee, Accountant and Client roles.
 Passwords live in Firebase Auth only; every API call carries the Firebase ID token as a Bearer token.
 
-### 6. Run the backend tests
+### 6. Notifications and deadline reminders
+Staff get in-app notifications (bell in the header): added to a card, mentioned or commented on a card, and a reminder the day before a card is due.
+The first three are written by Firestore triggers and appear live. The reminders run once a day at 08:00 as a scheduled function; the emulators do not run schedules, so trigger the same job by hand:
+```bash
+curl -X POST http://localhost:5001/demo-spektif/europe-west4/runDeadlineReminders
+```
+It answers with the day it reminded about and how many reminders it wrote (running it again writes none: ids are `deadline_<cardId>_<YYYY-MM-DD>`). The same run deletes notifications older than 60 days.
+The endpoint refuses to run outside the emulators. "Tomorrow" is decided in the time zone of the organization, which is one setting for now: `ORGANIZATION_TIME_ZONE` (IANA name, default `Europe/Istanbul`), a Firebase param. Copy `functions/.env.example` to `functions/.env.local` (emulators) or `functions/.env.<project>` (deploy) to change it. Phase 6 moves it into the organization's settings.
+
+### 7. Run the backend tests
 `npm run test:functions` starts its own emulators (ports 15001/18080/19099/19199, see `firebase.test.json`) and runs the suites in `functions/test`.
 
 ## 📁 Project Structure

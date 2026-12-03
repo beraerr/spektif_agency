@@ -10,6 +10,7 @@ import { ChatWorkspace } from '@/components/chat/chat-workspace'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { homePath, loginPath } from '@/lib/routes'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 
 /** Staff chat: channel list on the left, conversation on the right. */
 export default function ChatPage() {
@@ -50,6 +51,7 @@ export default function ChatPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <NotificationBell />
           <LanguageSwitcher />
           <ThemeSwitcher />
         </div>
