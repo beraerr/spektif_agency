@@ -8,7 +8,8 @@
 import { createRequire } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const require = createRequire(import.meta.url);
+// Resolve packages the way the functions code does (honours package "exports").
+const require = createRequire(new URL('../functions/package.json', import.meta.url));
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || 'demo-spektif';
 const REGION = 'europe-west4';
@@ -28,9 +29,9 @@ process.env.FIRESTORE_EMULATOR_HOST = firestoreHost;
 process.env.GCLOUD_PROJECT = PROJECT_ID;
 process.env.GOOGLE_CLOUD_PROJECT = PROJECT_ID;
 
-const { initializeApp, getApps } = require('../functions/node_modules/firebase-admin/app');
-const { getFirestore } = require('../functions/node_modules/firebase-admin/firestore');
-const { DEMO_ORGANIZATION } = require('../functions/lib/seed/demo-data.js');
+const { initializeApp, getApps } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
+const { DEMO_ORGANIZATION } = require('./lib/seed/demo-data.js');
 
 if (getApps().length === 0) {
   initializeApp({ projectId: PROJECT_ID });

@@ -7,7 +7,7 @@ const nextConfig = {
   experimental: {
     // `@shared/*` is functions/src/shared (limits the backend and the web app must agree on).
     externalDir: true,
-    serverComponentsExternalPackages: ['@prisma/client', 'firebase', 'firebase-admin'],
+    serverComponentsExternalPackages: ['firebase-admin'],
   },
   images: {
     domains: [
