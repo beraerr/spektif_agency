@@ -28,7 +28,6 @@
     "login": "Zaloguj się",
     "email": "Email",
     "password": "Hasło",
-    "forgotPassword": "Zapomniałeś hasła?",
     "welcome": "Witamy",
     "invalidCredentials": "Nieprawidłowy email lub hasło",
     "loginDescription": "Zaloguj się do swojego konta Spektif Agency",
@@ -678,8 +677,8 @@
     "accountingTitle": "Księgowość",
     "accountingDescription": "Przychody, koszty i płace w jednym miejscu",
     "ctaTitle": "Gotowy, by wypróbować Spektif Agency?",
-    "ctaSubtitle": "Zacznij od 14-dniowego bezpłatnego okresu próbnego",
-    "ctaButton": "Wypróbuj za darmo"
+    "ctaSubtitle": "Zaloguj się kontem demo i poznaj tablice, czat oraz księgowość",
+    "ctaButton": "Zacznij"
   },
   "employeeDashboard": {
     "greeting": "Cześć, {name}",

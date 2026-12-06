@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { onSnapshot } from 'firebase/firestore'
-import { channelsQuery, countUnread, markChannelRead, parseChannel, trackListener, type ChatIdentity } from '@/lib/chat'
+import { channelsQuery, countUnread, markChannelRead, parseChannel, trackFirestoreListener, type ChatIdentity } from '@/lib/chat'
 import type { Channel } from '@/types/chat'
 
 export type ChannelsStatus = 'loading' | 'ready' | 'error'
@@ -54,7 +54,7 @@ export function useChatChannels(): ChatChannels {
   useEffect(() => {
     if (!identity) return
     setStatus('loading')
-    return trackListener('channels', onSnapshot(
+    return trackFirestoreListener('channels', onSnapshot(
       channelsQuery(identity.organizationId, identity.userId),
       snapshot => {
         try {

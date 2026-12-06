@@ -25,6 +25,7 @@ alwaysApply: true
 # Before you say you're done
 - `cd functions && npm run build` passes.
 - `cd apps/web && npx tsc --noEmit` passes.
+- `bun run --cwd apps/web build:check` passes when a production build check is in scope (writes to `.next-check`, does not touch `.next` / a running `next dev`).
 - Report the real results of these commands. If you could not run something, say so explicitly. Never claim something works without checking it.
 - End with: list of changed files, what you verified and how, and open issues you noticed but did not fix.
 

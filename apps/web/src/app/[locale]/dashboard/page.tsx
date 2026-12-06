@@ -14,7 +14,6 @@ import { Calendar, MessageSquare, Users, BarChart3, Home, UserCheck, Building2, 
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { apiClient } from '@/lib/api'
-import { cache, cacheKeys } from '@/lib/cache'
 import { toast } from 'sonner'
 import { SalaryFields, formToSalary, salaryToForm, type SalaryForm } from '@/components/employee/salary-fields'
 import { DEFAULT_CURRENCY } from '@/types/board'
@@ -1050,10 +1049,7 @@ function MembersView({ session }: { session: any }) {
   const loadMembers = async () => {
     try {
       setIsLoading(true)
-      
-      // Clear any cached employees data
-      cache.delete(cacheKeys.employees(organizationId))
-      
+
       const allUsers = await apiClient.getEmployees() as Member[]
       
       // STRICT FILTER: Only show employees, accountants, admins - NO CLIENTS

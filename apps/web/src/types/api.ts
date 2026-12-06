@@ -206,7 +206,7 @@ export interface PayrollResponse {
   employees: PayrollEmployee[]
 }
 
-// Entry of the organization's activity log (see functions: getActivities)
+// Entry of the organization's activity log (written by the backend; the web app reads it live from Firestore)
 export const ACTIVITY_TYPES = [
   'project_created', 'employee_added', 'client_added', 'card_moved', 'payment_received', 'payment_overdue'
 ] as const

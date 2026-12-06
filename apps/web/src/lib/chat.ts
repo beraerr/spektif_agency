@@ -169,16 +169,16 @@ const openListeners = new Map<string, number>()
 
 declare global {
   interface Window {
-    /** Development aid: number of open chat listeners per kind (each open view should hold exactly one of each). */
-    __chatListeners?: () => Record<string, number>
+    /** Development aid: number of open Firestore listeners per kind (each open view should hold exactly one of each). */
+    __firestoreListeners?: () => Record<string, number>
   }
 }
 
-/** Wraps an unsubscribe function so open listeners can be counted (`window.__chatListeners()` in the browser console). */
-export function trackListener(kind: string, unsubscribe: () => void): () => void {
+/** Wraps an unsubscribe function so open listeners can be counted (`window.__firestoreListeners()` in the browser console). */
+export function trackFirestoreListener(kind: string, unsubscribe: () => void): () => void {
   openListeners.set(kind, (openListeners.get(kind) ?? 0) + 1)
   if (typeof window !== 'undefined') {
-    window.__chatListeners = () => Object.fromEntries(openListeners)
+    window.__firestoreListeners = () => Object.fromEntries(openListeners)
   }
   let closed = false
   return () => {

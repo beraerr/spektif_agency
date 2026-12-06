@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { onSnapshot } from 'firebase/firestore'
 import { parseDocuments } from '@/lib/board-realtime'
-import { trackListener } from '@/lib/chat'
+import { trackFirestoreListener } from '@/lib/chat'
 import { markAllNotificationsRead, markNotificationRead, notificationsQuery, parseNotification, unreadNotificationsQuery } from '@/lib/notifications'
 import type { AppNotification } from '@/types/notification'
 
@@ -32,7 +32,7 @@ export function useNotifications(): Notifications {
   useEffect(() => {
     if (!userId) return
     setListStatus('loading')
-    return trackListener('notifications', onSnapshot(
+    return trackFirestoreListener('notifications', onSnapshot(
       notificationsQuery(userId),
       snapshot => {
         setNotifications(parseDocuments(snapshot.docs, parseNotification))
@@ -49,7 +49,7 @@ export function useNotifications(): Notifications {
   useEffect(() => {
     if (!userId) return
     setUnreadStatus('loading')
-    return trackListener('notifications-unread', onSnapshot(
+    return trackFirestoreListener('notifications-unread', onSnapshot(
       unreadNotificationsQuery(userId),
       snapshot => {
         setUnreadCount(snapshot.size)

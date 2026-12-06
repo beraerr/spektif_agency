@@ -7,7 +7,7 @@ import {
   type FirestoreError, type QueryDocumentSnapshot
 } from 'firebase/firestore'
 import { db, waitForFirebaseUser } from '@/lib/firebase'
-import { trackListener } from '@/lib/chat'
+import { trackFirestoreListener } from '@/lib/chat'
 import { MalformedDocumentError, parseDocuments } from '@/lib/board-realtime'
 import { ACTIVITY_TYPES, type Activity } from '@/types/api'
 
@@ -57,7 +57,7 @@ export function useActivities(maxItems: number = 10) {
       .then(user => {
         if (cancelled) return
         if (!user) throw new Error('There is no signed-in Firebase user')
-        unsubscribe = trackListener('activities', onSnapshot(
+        unsubscribe = trackFirestoreListener('activities', onSnapshot(
           query(collection(db, 'organizations', organizationId, 'activities'), orderBy('timestamp', 'desc'), limit(maxItems)),
           snapshot => {
             if (cancelled) return

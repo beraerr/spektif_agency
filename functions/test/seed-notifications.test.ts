@@ -6,10 +6,6 @@ import { call, projectId } from './helpers';
 
 const db = getFirestore(initializeApp({ projectId }, 'seed-notifications-test'));
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-/** The triggers of the seed's own writes run asynchronously; give them time to (wrongly) write something. */
-const TRIGGER_SETTLE_MS = 5000;
-
 interface StoredNotification {
   type: string;
   boardId: string;
@@ -38,10 +34,7 @@ async function allNotifications() {
 
 beforeAll(async () => {
   await seed();
-  // The chat triggers of the first run are still busy; seeding on top of them times out on locks.
-  await sleep(TRIGGER_SETTLE_MS);
   await seed(); // running it again must leave the same inbox, not add to it
-  await sleep(TRIGGER_SETTLE_MS);
 });
 
 describe('seeded notifications', () => {

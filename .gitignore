@@ -9,6 +9,8 @@ node_modules/
 
 # Next.js
 .next/
+.next-check/
+*.tsbuildinfo
 out/
 build
 dist/
@@ -30,6 +32,7 @@ firestore-debug.log
 ui-debug.log
 .firebase/
 emulator-data/
+firebase-export-*/
 
 # Debug
 npm-debug.log*

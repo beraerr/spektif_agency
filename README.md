@@ -27,7 +27,7 @@ cd functions && npm install && cd ..
 ```bash
 bun run dev:all
 ```
-This builds the functions once, then runs the Firebase emulators (project `demo-spektif`), the functions TypeScript watcher and the web app side by side. You can also run them separately with `bun run dev:emulators`, `bun run dev:functions` and `bun run dev:web`.
+This builds the functions once, then runs the Firebase emulators (project `demo-spektif`), the functions TypeScript watcher, the web app, and a one-shot `seed-if-empty` process side by side. The seed process waits for the Functions emulator, checks whether the demo organization already exists (Admin SDK against the Firestore emulator only), and calls `seedDatabase` only when it is missing — so a first run or a wiped `emulator-data/` is enough to log in without a manual curl. You can also run the pieces separately with `bun run dev:emulators`, `bun run dev:functions`, `bun run dev:web` and `bun run dev:seed`.
 
 - Web app: http://localhost:3000/tr
 - Emulator UI: http://localhost:4000
@@ -36,7 +36,8 @@ This builds the functions once, then runs the Firebase emulators (project `demo-
 - Storage: http://localhost:9199
 - Functions: http://localhost:5001
 
-### 3. Seed the Database (First time only)
+### 3. Reset the Database (optional)
+`dev:all` seeds only when empty. To wipe and rewrite the demo data on purpose:
 ```bash
 curl http://localhost:5001/demo-spektif/europe-west4/seedDatabase
 ```
@@ -59,7 +60,17 @@ It answers with the day it reminded about and how many reminders it wrote (runni
 The endpoint refuses to run outside the emulators. "Tomorrow" is decided in the time zone of the organization, which is one setting for now: `ORGANIZATION_TIME_ZONE` (IANA name, default `Europe/Istanbul`), a Firebase param. Copy `functions/.env.example` to `functions/.env.local` (emulators) or `functions/.env.<project>` (deploy) to change it. Phase 6 moves it into the organization's settings.
 
 ### 7. Run the backend tests
-`npm run test:functions` starts its own emulators (ports 15001/18080/19099/19199, see `firebase.test.json`) and runs the suites in `functions/test`.
+`bun run test:functions` starts its own emulators (ports 15001/18080/19099/19199, see `firebase.test.json`) and runs the suites in `functions/test`.
+
+### 8. Verification build (does not break `next dev`)
+`next build` writes into `apps/web/.next`, the same folder `next dev` uses. For a production build check that leaves a running dev server alone:
+```bash
+bun run --cwd apps/web build:check
+```
+It loads non-secret placeholders from `apps/web/.env.check` (see that file for the required variables) and writes to `apps/web/.next-check` instead of `.next`.
+
+### Stale git worktrees
+Earlier debugging may have left unused entries under `.git/worktrees/`. Remove the stale records with `git worktree prune` (do not delete anything outside the repository by hand).
 
 ## 📁 Project Structure
 
@@ -180,7 +191,6 @@ All endpoints are in `functions/src/index.ts`:
 - Organizations: `/getOrganizations`
 - Employees: `/getEmployees`, `/createEmployee`, `/updateEmployee`, `/deleteEmployee`
 - Clients: `/getClients`, `/createClient`, `/updateClient`, `/deleteClient`
-- Activity: `/getActivities`, `/createActivity`
 - Utility: `/health`, `/seedDatabase`
 
 ### Important Files

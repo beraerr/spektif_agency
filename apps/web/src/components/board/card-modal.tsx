@@ -57,7 +57,7 @@ import { ChecklistManager } from './checklist-manager'
 import { MentionComposer } from './mention-composer'
 import { apiClient } from '@/lib/api'
 import { waitForFirebaseUser } from '@/lib/firebase'
-import { trackListener } from '@/lib/chat'
+import { trackFirestoreListener } from '@/lib/chat'
 import { commentsQuery, parseComment, parseDocuments } from '@/lib/board-realtime'
 import { canAccessAccounting, canEditCard, canManageAdministrative } from '@/lib/permissions'
 import { splitMentions, type MentionPerson } from '@/lib/mentions'
@@ -177,7 +177,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
       .then(user => {
         if (cancelled) return
         if (!user) throw new Error('There is no signed-in Firebase user')
-        unsubscribe = trackListener('comments', onSnapshot(
+        unsubscribe = trackFirestoreListener('comments', onSnapshot(
           commentsQuery(boardId, cardId),
           snapshot => {
             if (cancelled) return

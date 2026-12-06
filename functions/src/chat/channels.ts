@@ -1,4 +1,5 @@
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { logger } from '../logger';
 
 /**
  * Chat channels live in `organizations/{orgId}/channels`. Only this module (and
@@ -195,7 +196,9 @@ export async function applyLastMessage(organizationId: string, channelId: string
   await getFirestore().runTransaction(async transaction => {
     const channel = await transaction.get(ref);
     if (!channel.exists) {
-      throw new Error(`Channel ${channelId} of ${organizationId} does not exist`);
+      // Expected during a seed reset: messages from a previous run can still trigger after channels are deleted.
+      logger.warn('Channel missing while applying lastMessage; skipped', { path: ref.path });
+      return;
     }
     const current = channel.data()?.lastMessage as LastMessage | null | undefined;
     if (current && current.createdAt.toMillis() > message.createdAt.toMillis()) {

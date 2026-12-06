@@ -3,7 +3,7 @@ import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from "firebas
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineString } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
-import * as logger from "firebase-functions/logger";
+import { logger } from "./logger";
 import * as admin from "firebase-admin";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
@@ -1826,30 +1826,6 @@ function addActivityToBatch(batch: FirebaseFirestore.WriteBatch, actor: Actor, t
   });
 }
 
-const DEFAULT_ACTIVITY_LIMIT = 10;
-const MAX_ACTIVITY_LIMIT = 50;
-
-export const getActivities = endpoint('Get activities', async (req, res, actor) => {
-  assertStaffOfOrganization(actor, actor.organizationId);
-  const limit = req.query.limit === undefined ? DEFAULT_ACTIVITY_LIMIT : Number(req.query.limit);
-  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ACTIVITY_LIMIT) {
-    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `limit must be an integer between 1 and ${MAX_ACTIVITY_LIMIT}`);
-  }
-  const snapshot = await db.collection('organizations').doc(actor.organizationId)
-    .collection('activities').orderBy('timestamp', 'desc').limit(limit).get();
-  res.json(snapshot.docs.map(doc => {
-    const data = doc.data();
-    return {
-      id: doc.id,
-      type: data.type,
-      userName: data.userName ?? null,
-      projectName: data.projectName ?? null,
-      timestamp: toIsoString(data.timestamp),
-      metadata: data.metadata ?? null
-    };
-  }));
-});
-
 // ============================================================================
 // HEALTH CHECK
 // ============================================================================
@@ -1899,8 +1875,19 @@ async function deleteOrganizationData(organizationId: string, extraAuthUserIds: 
     // recursiveDelete also removes the notifications under users/{uid}.
     await Promise.all(snapshot.docs.map(doc => db.recursiveDelete(doc.ref)));
   }
-  await db.recursiveDelete(db.collection('organizations').doc(organizationId));
+  // Drop chat messages before the channel docs so in-flight lastMessage triggers finish against a
+  // still-present channel (or no-op with a warning once the channel is gone). Then remove the org.
+  const orgRef = db.collection('organizations').doc(organizationId);
+  const channels = await orgRef.collection('channels').get();
+  for (const channel of channels.docs) {
+    await db.recursiveDelete(channel.ref);
+  }
+  await db.recursiveDelete(orgRef);
   await storage.bucket().deleteFiles({ prefix: `orgs/${organizationId}/`, force: true });
+  const stillThere = await orgRef.get();
+  if (stillThere.exists) {
+    throw new Error(`Organization ${organizationId} still exists after delete; refusing to seed`);
+  }
 }
 
 /** Download URL of a seeded object. The token makes it readable without signing in. */
@@ -2507,27 +2494,6 @@ export const updateBoardBackground = endpoint('Update board background', async (
     updatedAt: FieldValue.serverTimestamp()
   });
   res.json({ success: true });
-});
-
-export const getCalendarEvents = endpoint('Get calendar events', async (req, res, actor) => {
-  const board = await requireBoard(actor, req.query.boardId);
-  // Archived cards are hidden; administrative cards are for staff only.
-  const cardsSnapshot = await board.ref.collection('cards').where('dueDate', '!=', null).get();
-  res.json(cardsSnapshot.docs
-    .filter(doc => isCardVisible(doc.data(), seesAdministrativeCards(actor)))
-    .map(doc => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        title: data.title,
-        description: data.description,
-        dueDate: serializeCard(doc.id, data).dueDate,
-        listId: data.listId,
-        boardId: board.id,
-        memberIds: data.memberIds || [],
-        priority: data.priority || 'medium'
-      };
-    }));
 });
 
 // ============================================================================

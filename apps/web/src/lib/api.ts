@@ -11,7 +11,6 @@ import type {
   UpdateListDto,
   CreateCalendarItemDto,
   UpdateCalendarItemDto,
-  Activity
 } from '@/types/api'
 import type { Card, Comment, EmployeeLevel, Salary } from '@/types'
 import { config } from './config'
@@ -258,13 +257,10 @@ class ApiClient {
     description?: string
     color?: string
   }) {
-    const result = await this.request<{ id: string }>('/createBoard', {
+    return this.request<{ id: string }>('/createBoard', {
       method: 'POST',
       body: JSON.stringify(data),
     })
-
-    cache.invalidatePattern('^boards_')
-    return result
   }
 
   async updateBoard(boardId: string, data: Partial<{
@@ -275,46 +271,33 @@ class ApiClient {
     pinned: boolean
     deleted: boolean
   }>) {
-    const result = await this.request('/updateBoard', {
+    return this.request('/updateBoard', {
       method: 'POST',
       body: JSON.stringify({
         id: boardId,
         ...data
       }),
     })
-    
-    // Invalidate boards cache after update
-    cache.invalidatePattern('boards_')
-    return result
   }
 
   async deleteBoard(boardId: string) {
-    const result = await this.request('/updateBoard', {
+    return this.request('/updateBoard', {
       method: 'POST',
       body: JSON.stringify({
         id: boardId,
         deleted: true
       }),
     })
-    
-    // Invalidate boards cache so deleted board doesn't appear after refresh
-    cache.invalidatePattern('boards_')
-    
-    return result
   }
 
   async pinBoard(boardId: string, pinned: boolean) {
-    const result = await this.request('/updateBoard', {
+    return this.request('/updateBoard', {
       method: 'POST',
       body: JSON.stringify({
         id: boardId,
         pinned: pinned
       }),
     })
-    
-    // Invalidate boards cache
-    cache.invalidatePattern('^boards_')
-    return result
   }
 
   // Lists
@@ -438,22 +421,10 @@ class ApiClient {
 
   /** `null` removes the background. */
   async updateBoardBackground(boardId: string, backgroundUrl: string | null) {
-    const result = await this.request('/updateBoardBackground', {
+    return this.request('/updateBoardBackground', {
       method: 'POST',
       body: JSON.stringify({ boardId, backgroundUrl }),
     })
-    
-    // Invalidate boards cache to reflect background changes
-    cache.invalidatePattern('^boards_')
-    return result
-  }
-
-  async getCalendarEvents(boardId: string, startDate?: string, endDate?: string) {
-    const params = new URLSearchParams({ boardId })
-    if (startDate) params.append('startDate', startDate)
-    if (endDate) params.append('endDate', endDate)
-
-    return this.request(`/getCalendarEvents?${params.toString()}`)
   }
 
   // Card Members
@@ -563,13 +534,6 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ boardId, itemId }),
     })
-  }
-
-  // Activity log
-  async getActivities(limit?: number): Promise<Activity[]> {
-    const params = new URLSearchParams()
-    if (limit !== undefined) params.append('limit', String(limit))
-    return this.request<Activity[]>(`/getActivities?${params.toString()}`)
   }
 
   // Card Attachments

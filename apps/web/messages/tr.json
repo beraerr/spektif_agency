@@ -28,7 +28,6 @@
     "login": "Giriş Yap",
     "email": "Email",
     "password": "Şifre",
-    "forgotPassword": "Şifrenizi mi unuttunuz?",
     "welcome": "Hoş geldiniz",
     "invalidCredentials": "Geçersiz email veya şifre",
     "loginDescription": "Spektif Agency hesabınıza giriş yapın",
@@ -678,8 +677,8 @@
     "accountingTitle": "Muhasebe",
     "accountingDescription": "Gelir, gider ve bordro tek yerde",
     "ctaTitle": "Spektif Agency'yi denemeye hazır mısınız?",
-    "ctaSubtitle": "14 günlük ücretsiz deneme ile başlayın",
-    "ctaButton": "Ücretsiz deneyin"
+    "ctaSubtitle": "Demo hesabıyla giriş yapın; panoları, sohbeti ve muhasebeyi keşfedin",
+    "ctaButton": "Başlayın"
   },
   "employeeDashboard": {
     "greeting": "Merhaba, {name}",

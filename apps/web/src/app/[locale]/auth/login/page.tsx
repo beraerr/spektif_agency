@@ -128,14 +128,6 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <div className="text-center">
-              <Link
-                href="/auth/forgot-password"
-                className="text-sm text-muted-foreground hover:text-brand-primary transition-colors"
-              >
-                {t('auth.forgotPassword')}
-              </Link>
-            </div>
           </CardContent>
         </Card>
 

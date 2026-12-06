@@ -28,7 +28,6 @@
     "login": "Sign In",
     "email": "Email",
     "password": "Password",
-    "forgotPassword": "Forgot your password?",
     "welcome": "Welcome",
     "invalidCredentials": "Invalid email or password",
     "loginDescription": "Sign in to your Spektif Agency account",
@@ -678,8 +677,8 @@
     "accountingTitle": "Accounting",
     "accountingDescription": "Income, expenses and payroll in one place",
     "ctaTitle": "Ready to try Spektif Agency?",
-    "ctaSubtitle": "Start with a 14-day free trial",
-    "ctaButton": "Try it for free"
+    "ctaSubtitle": "Sign in with a demo account and explore the boards, chat and accounting",
+    "ctaButton": "Get started"
   },
   "employeeDashboard": {
     "greeting": "Hello, {name}",

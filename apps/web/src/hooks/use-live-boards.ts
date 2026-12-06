@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { useSession } from 'next-auth/react'
 import { onSnapshot, type FirestoreError, type QuerySnapshot } from 'firebase/firestore'
 import { waitForFirebaseUser } from '@/lib/firebase'
-import { trackListener } from '@/lib/chat'
+import { trackFirestoreListener } from '@/lib/chat'
 import {
   assembleBoard, cardsQuery, listsQuery, parseBoard, parseCard, parseDocuments, parseList, selectVisibleBoards,
   visibleBoardsQuery, type BoardDetails, type ListDetails
@@ -74,7 +74,7 @@ export function useLiveBoardsSource(): LiveBoards {
       .then(user => {
         if (cancelled) return
         if (!user) throw new Error('There is no signed-in Firebase user')
-        unsubscribe = trackListener('live-boards', onSnapshot(
+        unsubscribe = trackFirestoreListener('live-boards', onSnapshot(
           visibleBoardsQuery({ id: userId, role, organizationId }),
           (snapshot: QuerySnapshot) => {
             if (cancelled) return
@@ -188,10 +188,10 @@ function subscribeToBoard(
 
   update({ lists: undefined, cards: undefined, unavailable: false })
   unsubscribers.push(
-    trackListener('live-board-lists', onSnapshot(listsQuery(boardId), handle('lists', snapshot => {
+    trackFirestoreListener('live-board-lists', onSnapshot(listsQuery(boardId), handle('lists', snapshot => {
       update({ lists: parseDocuments(snapshot.docs, parseList) })
     }), onError('lists'))),
-    trackListener('live-board-cards', onSnapshot(cardsQuery(boardId), handle('cards', snapshot => {
+    trackFirestoreListener('live-board-cards', onSnapshot(cardsQuery(boardId), handle('cards', snapshot => {
       update({ cards: parseDocuments(snapshot.docs, parseCard) })
     }), onError('cards')))
   )

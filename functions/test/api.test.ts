@@ -1,9 +1,12 @@
+import { initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEMO_BOARDS } from '../src/seed/demo-data';
-import { accounts, call, organizationId, signIn } from './helpers';
+import { accounts, call, organizationId, projectId, signIn } from './helpers';
 
 type Role = keyof typeof accounts;
 
+const db = getFirestore(initializeApp({ projectId }, 'api-test'));
 const tokens = {} as Record<Role, string>;
 const responses: string[] = [];
 
@@ -167,10 +170,20 @@ describe('admin', () => {
 describe('activity feed', () => {
   interface ActivityBody { id: string; type: string; userName: string | null; projectName: string | null; metadata: Record<string, unknown> | null }
 
+  /** The feed is read live from Firestore in the web app; tests read the same collection. */
   async function activitiesWhere(matches: (activity: ActivityBody) => boolean): Promise<ActivityBody[]> {
-    const result = await api('admin', 'getActivities', { query: { limit: '50' } });
-    expect(result.status, result.text).toBe(200);
-    return (result.body as ActivityBody[]).filter(matches);
+    const snapshot = await db.collection('organizations').doc(organizationId)
+      .collection('activities').orderBy('timestamp', 'desc').limit(50).get();
+    return snapshot.docs.map(doc => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        type: data.type as string,
+        userName: (data.userName as string | null) ?? null,
+        projectName: (data.projectName as string | null) ?? null,
+        metadata: (data.metadata as Record<string, unknown> | null) ?? null
+      };
+    }).filter(matches);
   }
 
   it('no longer lets the browser post activities', async () => {

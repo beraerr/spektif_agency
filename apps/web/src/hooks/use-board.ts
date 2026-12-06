@@ -7,7 +7,7 @@ import { onSnapshot, type DocumentSnapshot, type FirestoreError, type QuerySnaps
 import { toast } from 'sonner'
 import { apiClient } from '@/lib/api'
 import { waitForFirebaseUser } from '@/lib/firebase'
-import { trackListener } from '@/lib/chat'
+import { trackFirestoreListener } from '@/lib/chat'
 import {
   assembleBoard, boardRef, cardsQuery, listsQuery, parseBoard, parseCard, parseDocuments, parseList,
   type BoardDetails, type ListDetails
@@ -108,7 +108,7 @@ export function useBoard(boardId: string) {
         if (cancelled) return
         if (!user) throw new Error('There is no signed-in Firebase user')
         unsubscribers.push(
-          trackListener('board', onSnapshot(boardRef(boardId), handle<DocumentSnapshot>('board', snapshot => {
+          trackFirestoreListener('board', onSnapshot(boardRef(boardId), handle<DocumentSnapshot>('board', snapshot => {
             if (!snapshot.exists()) {
               console.error(`[board] Board ${boardId} does not exist`)
               fail('not-found')
@@ -116,10 +116,10 @@ export function useBoard(boardId: string) {
             }
             setDetails(parseBoard(snapshot))
           }), onListenError('board'))),
-          trackListener('lists', onSnapshot(listsQuery(boardId), handle<QuerySnapshot>('lists', snapshot => {
+          trackFirestoreListener('lists', onSnapshot(listsQuery(boardId), handle<QuerySnapshot>('lists', snapshot => {
             setLists(parseDocuments(snapshot.docs, parseList))
           }), onListenError('lists'))),
-          trackListener('cards', onSnapshot(cardsQuery(boardId), handle<QuerySnapshot>('cards', snapshot => {
+          trackFirestoreListener('cards', onSnapshot(cardsQuery(boardId), handle<QuerySnapshot>('cards', snapshot => {
             setCards(parseDocuments(snapshot.docs, parseCard))
           }), onListenError('cards')))
         )

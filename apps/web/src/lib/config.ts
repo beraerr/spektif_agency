@@ -43,6 +43,4 @@ export const config = {
   emulatorFirestoreHost: EMULATOR_FIRESTORE_HOST,
   /** Shows the "Try the demo" buttons on the login page. */
   demoMode: process.env.NEXT_PUBLIC_DEMO_MODE === 'true',
-  /** Address shown to clients who need to reach the agency (null = not configured). */
-  contactEmail: process.env.NEXT_PUBLIC_CONTACT_EMAIL || null,
 } as const

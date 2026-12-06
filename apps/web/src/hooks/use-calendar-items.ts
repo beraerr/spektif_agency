@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { onSnapshot, type FirestoreError, type QuerySnapshot } from 'firebase/firestore'
 import { waitForFirebaseUser } from '@/lib/firebase'
-import { trackListener } from '@/lib/chat'
+import { trackFirestoreListener } from '@/lib/chat'
 import { calendarItemsQuery, parseCalendarItem, parseDocuments } from '@/lib/board-realtime'
 import type { CalendarItem } from '@/types/calendar'
 
@@ -96,7 +96,7 @@ function subscribeToItems(boardId: string, deliver: (items: BoardItems) => void)
     .then(user => {
       if (closed) return
       if (!user) throw new Error('There is no signed-in Firebase user')
-      unsubscribe = trackListener('calendar-items', onSnapshot(
+      unsubscribe = trackFirestoreListener('calendar-items', onSnapshot(
         calendarItemsQuery(boardId),
         (snapshot: QuerySnapshot) => {
           if (closed) return

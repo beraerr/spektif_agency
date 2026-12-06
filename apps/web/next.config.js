@@ -2,6 +2,8 @@
 const withNextIntl = require('next-intl/plugin')('./src/i18n.ts')
 
 const nextConfig = {
+  // Verification builds (`build:check`) write to `.next-check` so they do not break a running `next dev`.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   experimental: {
     // `@shared/*` is functions/src/shared (limits the backend and the web app must agree on).
     externalDir: true,

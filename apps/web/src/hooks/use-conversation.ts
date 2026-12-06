@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getDocs, onSnapshot, query, startAfter, orderBy, limit, Timestamp, type QueryDocumentSnapshot } from 'firebase/firestore'
 import {
   deleteMessage, editMessage, latestMessagesQuery, MAX_MESSAGE_LENGTH, MESSAGE_PAGE_SIZE, messagesCollection,
-  newMessageId, parseMessage, sendMessage, trackListener, TYPING_WRITE_INTERVAL_MS, typingCollection, writeTyping,
+  newMessageId, parseMessage, sendMessage, trackFirestoreListener, TYPING_WRITE_INTERVAL_MS, typingCollection, writeTyping,
   type ChatIdentity
 } from '@/lib/chat'
 import type { ChatMessage, OutgoingMessage, TypingUser } from '@/types/chat'
@@ -77,7 +77,7 @@ export function useConversation(identity: ChatIdentity | null, channelId: string
     if (!organizationId || !channelId) return
     setStatus('loading')
 
-    return trackListener('messages', onSnapshot(
+    return trackFirestoreListener('messages', onSnapshot(
       latestMessagesQuery(organizationId, channelId),
       { includeMetadataChanges: true },
       snapshot => {
@@ -112,7 +112,7 @@ export function useConversation(identity: ChatIdentity | null, channelId: string
   // Typing markers of the other members.
   useEffect(() => {
     if (!organizationId || !channelId || !userId) return
-    return trackListener('typing', onSnapshot(
+    return trackFirestoreListener('typing', onSnapshot(
       typingCollection(organizationId, channelId),
       snapshot => {
         setTypingDocs(

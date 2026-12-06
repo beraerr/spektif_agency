@@ -14,7 +14,7 @@
  * System writes (the seed, migrations, scheduled jobs) notify nobody: a card written with
  * `lastModifiedBy: null` or a comment written with `authorId: null` has no person behind it.
  */
-import * as logger from 'firebase-functions/logger';
+import { logger } from './logger';
 import { FieldValue, Firestore, Timestamp } from 'firebase-admin/firestore';
 import { canReadBoard, isActiveStaff } from './access';
 import { isOpenDeadlineCard } from './deadlines';
