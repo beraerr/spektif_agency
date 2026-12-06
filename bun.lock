@@ -32,6 +32,7 @@
         "@radix-ui/react-select": "^2.2.6",
         "@radix-ui/react-slot": "^1.2.3",
         "@radix-ui/react-tabs": "^1.1.13",
+        "@spektif/shared": "workspace:*",
         "@tiptap/react": "^2.1.0",
         "@tiptap/starter-kit": "^2.1.0",
         "axios": "^1.6.0",
@@ -87,6 +88,14 @@
         "eslint-plugin-jsx-a11y": "^6.7.0",
         "eslint-plugin-react": "^7.33.0",
         "eslint-plugin-react-hooks": "^4.6.0",
+      },
+    },
+    "packages/shared": {
+      "name": "@spektif/shared",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@spektif/typescript-config": "*",
+        "typescript": "^5.0.0",
       },
     },
     "packages/typescript-config": {
@@ -600,6 +609,8 @@
     "@so-ric/colorspace": ["@so-ric/colorspace@1.1.6", "", { "dependencies": { "color": "^5.0.2", "text-hex": "1.0.x" } }, "sha512-/KiKkpHNOBgkFJwu9sh48LkHSMYGyuTcSFK/qMBdnOAlrRJzRSXAOFB5qwzaVQuDl8wAvHVMkaASQDReTahxuw=="],
 
     "@spektif/eslint-config": ["@spektif/eslint-config@workspace:packages/eslint-config"],
+
+    "@spektif/shared": ["@spektif/shared@workspace:packages/shared"],
 
     "@spektif/typescript-config": ["@spektif/typescript-config@workspace:packages/typescript-config"],
 

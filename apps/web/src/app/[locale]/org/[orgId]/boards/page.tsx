@@ -8,12 +8,10 @@ import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Folder, Plus, Calendar, MessageSquare } from 'lucide-react'
-import { ThemeSwitcher } from '@/components/theme-switcher'
-import { LanguageSwitcher } from '@/components/language-switcher'
 import { BoardMemberAvatars } from '@/components/board/board-member-avatars'
+import { StaffHeader } from '@/components/staff-header'
 import { useStaffNames } from '@/hooks/use-staff-names'
 import { LiveBoardsProvider, useLiveBoards } from '@/contexts/live-boards-context'
-import { NotificationBell } from '@/components/notifications/notification-bell'
 
 export default function BoardsPage() {
   return (
@@ -64,27 +62,22 @@ function BoardsOverview() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b border-border bg-card header-background">
-        <div className="flex items-center justify-between px-6 py-4">
-          <div>
-            <h1 className="text-2xl font-bold">{t('boards.workspaceTitle')}</h1>
-            <p className="text-sm text-muted-foreground">
-              {t('boards.templatesDescription')}
-            </p>
-          </div>
-
-          <div className="flex items-center space-x-4">
-            <NotificationBell />
-            <LanguageSwitcher />
-            <ThemeSwitcher />
-            <Button onClick={() => router.push('/dashboard')}>
-              <Plus className="w-4 h-4 mr-2" />
-              {t('boards.newBoard')}
-            </Button>
-          </div>
+      <StaffHeader
+        className="border-b border-border bg-card header-background"
+        trailing={
+          <Button onClick={() => router.push('/dashboard')}>
+            <Plus className="w-4 h-4 mr-2" />
+            {t('boards.newBoard')}
+          </Button>
+        }
+      >
+        <div>
+          <h1 className="text-2xl font-bold">{t('boards.workspaceTitle')}</h1>
+          <p className="text-sm text-muted-foreground">
+            {t('boards.templatesDescription')}
+          </p>
         </div>
-      </header>
+      </StaffHeader>
 
       {/* Content */}
       <main className="p-6">

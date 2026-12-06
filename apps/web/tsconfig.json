@@ -2,8 +2,7 @@
   "extends": "@spektif/typescript-config/nextjs.json",
   "compilerOptions": {
     "paths": {
-      "@/*": ["./src/*"],
-      "@shared/*": ["../../functions/src/shared/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": [

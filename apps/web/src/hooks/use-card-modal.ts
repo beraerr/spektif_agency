@@ -61,7 +61,16 @@ export function useCardModal({ cards, status, updateCard, archiveCard, deleteCar
 
   // The id in the URL is not on the board (archived, deleted, no access) or the open card was removed by
   // someone else: say so once and drop the parameter. A card this user removed is not news.
+  // Cards we already had open and then lost were archived/deleted while open; a deep link to a missing
+  // id is "not found or no access".
   const reportedMissing = useRef<string | null>(null)
+  const previouslyOpenIds = useRef(new Set<string>())
+  useEffect(() => {
+    if (selectedCardId && selectedCard) {
+      previouslyOpenIds.current.add(selectedCardId)
+    }
+  }, [selectedCardId, selectedCard])
+
   useEffect(() => {
     if (!selectedCardId) {
       reportedMissing.current = null
@@ -70,9 +79,10 @@ export function useCardModal({ cards, status, updateCard, archiveCard, deleteCar
     if (status !== 'ready' || selectedCard || reportedMissing.current === selectedCardId) return
     reportedMissing.current = selectedCardId
     const removedHere = removedByUser.current.delete(selectedCardId)
+    const wasOpenHere = previouslyOpenIds.current.delete(selectedCardId)
     setCardParam(null)
     if (!removedHere) {
-      toast.info(t('board.messages.cardUnavailable'))
+      toast.info(t(wasOpenHere ? 'board.messages.cardRemovedWhileOpen' : 'board.messages.cardNotFoundOrNoAccess'))
     }
   }, [selectedCardId, selectedCard, status, t, setCardParam])
 

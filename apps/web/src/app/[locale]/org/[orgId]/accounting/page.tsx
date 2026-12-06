@@ -6,10 +6,8 @@ import { useSession } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
 import { ArrowLeft } from 'lucide-react'
 import { AccountingSection } from '@/components/accounting/accounting-section'
-import { LanguageSwitcher } from '@/components/language-switcher'
-import { ThemeSwitcher } from '@/components/theme-switcher'
+import { StaffHeader } from '@/components/staff-header'
 import { canAccessAccounting } from '@/lib/permissions'
-import { NotificationBell } from '@/components/notifications/notification-bell'
 
 export default function AccountingPage() {
   const params = useParams()
@@ -30,28 +28,19 @@ export default function AccountingPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card">
-        <div className="flex items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-4">
-            <Link
-              href="/dashboard"
-              className="text-muted-foreground hover:text-foreground"
-              aria-label={t('back')}
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </Link>
-            <div>
-              <h1 className="text-2xl font-bold">{t('title')}</h1>
-              <p className="text-sm text-muted-foreground">{t('description')}</p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-4">
-            <NotificationBell />
-            <LanguageSwitcher />
-            <ThemeSwitcher />
-          </div>
+      <StaffHeader className="border-b border-border bg-card">
+        <Link
+          href="/dashboard"
+          className="text-muted-foreground hover:text-foreground"
+          aria-label={t('back')}
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </Link>
+        <div>
+          <h1 className="text-2xl font-bold">{t('title')}</h1>
+          <p className="text-sm text-muted-foreground">{t('description')}</p>
         </div>
-      </header>
+      </StaffHeader>
 
       <main className="p-6">
         {allowed ? (

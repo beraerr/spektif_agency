@@ -1,6 +1,6 @@
 /**
  * Notification vocabulary shared by the Cloud Functions and the web app.
- * No imports on purpose (see `@shared` in apps/web/tsconfig.json).
+ * Plain TypeScript only — no Firebase imports.
  */
 
 export const NOTIFICATION_TYPES = ['card_member_added', 'comment_mention', 'card_comment', 'deadline_tomorrow'] as const;

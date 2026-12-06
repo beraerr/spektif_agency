@@ -42,3 +42,15 @@ export function canEditCalendarItem(user: (PermissionSubject & { id?: string }) 
   const role = (user?.role ?? '').toLowerCase().trim()
   return role === 'admin' || user?.level === 'director' || (user?.id !== undefined && user.id === item.createdBy)
 }
+
+/**
+ * Mirror of `deleteComment`: the author, administrators and directors may delete a comment.
+ * Seeded comments have `authorId: null` — only admins/directors. The backend decides.
+ */
+export function canDeleteComment(
+  user: (PermissionSubject & { id?: string }) | undefined,
+  comment: { authorId: string | null }
+): boolean {
+  if (canManageAdministrative(user)) return true
+  return user?.id !== undefined && comment.authorId !== null && user.id === comment.authorId
+}

@@ -8,8 +8,7 @@ import { ArrowLeft, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { CalendarItemDialog } from '@/components/calendar/calendar-item-dialog'
 import { MonthCalendar } from '@/components/calendar/month-calendar'
-import { LanguageSwitcher } from '@/components/language-switcher'
-import { ThemeSwitcher } from '@/components/theme-switcher'
+import { StaffHeader } from '@/components/staff-header'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -20,7 +19,6 @@ import { cardEntries, itemEntries, type CalendarEntry } from '@/lib/calendar'
 import { Link, useRouter } from '@/lib/navigation'
 import { boardPath, homePath } from '@/lib/routes'
 import { cn } from '@/lib/utils'
-import { NotificationBell } from '@/components/notifications/notification-bell'
 
 /** What the item dialog shows: a new item on a day, or an existing item (looked up live, so it follows changes). */
 type DialogState = { kind: 'new'; day: string } | { kind: 'item'; boardId: string; itemId: string }
@@ -102,28 +100,19 @@ function OrganizationCalendar() {
   }
 
   const header = (
-    <header className="border-b border-border bg-card">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div className="flex items-center gap-4">
-          <Link
-            href={homePath(role)}
-            className="text-muted-foreground hover:text-foreground"
-            aria-label={t('back')}
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-          <div>
-            <h1 className="text-2xl font-bold">{t('organizationTitle')}</h1>
-            <p className="text-sm text-muted-foreground">{t('organizationDescription')}</p>
-          </div>
-        </div>
-        <div className="flex items-center space-x-4">
-          <NotificationBell />
-          <LanguageSwitcher />
-          <ThemeSwitcher />
-        </div>
+    <StaffHeader className="border-b border-border bg-card">
+      <Link
+        href={homePath(role)}
+        className="text-muted-foreground hover:text-foreground"
+        aria-label={t('back')}
+      >
+        <ArrowLeft className="h-5 w-5" />
+      </Link>
+      <div>
+        <h1 className="text-2xl font-bold">{t('organizationTitle')}</h1>
+        <p className="text-sm text-muted-foreground">{t('organizationDescription')}</p>
       </div>
-    </header>
+    </StaffHeader>
   )
 
   if (sessionStatus === 'loading' || status === 'loading') {

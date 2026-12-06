@@ -10,8 +10,8 @@ export function useBoardBackground(boardId: string) {
       try {
         setLoading(true)
         // Try to get from database first
-        const boardData = await apiClient.getBoard(boardId) as any
-        if (boardData?.backgroundUrl) {
+        const boardData = await apiClient.getBoard(boardId)
+        if (boardData.backgroundUrl) {
           setBoardBackground(boardData.backgroundUrl)
           return
         }

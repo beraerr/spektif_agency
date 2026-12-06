@@ -81,7 +81,7 @@ describe('useCardModal: the URL is the open card', () => {
     const { result, replaced } = setup('view=compact&card=gone')
     expect(result.current.selectedCard).toBeNull()
     expect(toastInfo).toHaveBeenCalledTimes(1)
-    expect(toastInfo).toHaveBeenCalledWith('board.messages.cardUnavailable')
+    expect(toastInfo).toHaveBeenCalledWith('board.messages.cardNotFoundOrNoAccess')
     expect(replaced).toEqual(['/org/org-1/board/board-1?view=compact'])
   })
 
@@ -104,6 +104,7 @@ describe('useCardModal: the URL is the open card', () => {
     board.cards = [CARDS[0]]
     theirs.rerender()
     expect(toastInfo).toHaveBeenCalledTimes(1)
+    expect(toastInfo).toHaveBeenCalledWith('board.messages.cardRemovedWhileOpen')
     expect(theirs.replaced).toEqual(['/org/org-1/board/board-1'])
   })
 })

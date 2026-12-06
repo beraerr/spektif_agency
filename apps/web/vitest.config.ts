@@ -6,7 +6,10 @@ export default defineConfig({
   esbuild: { jsx: 'automatic' },
   resolve: {
     alias: {
-      '@shared': path.resolve(__dirname, '../../functions/src/shared'),
+      '@spektif/shared/limits': path.resolve(__dirname, '../../packages/shared/src/limits.ts'),
+      '@spektif/shared/calendar': path.resolve(__dirname, '../../packages/shared/src/calendar.ts'),
+      '@spektif/shared/notifications': path.resolve(__dirname, '../../packages/shared/src/notifications.ts'),
+      '@spektif/shared': path.resolve(__dirname, '../../packages/shared/src/index.ts'),
       '@': path.resolve(__dirname, 'src'),
     },
   },

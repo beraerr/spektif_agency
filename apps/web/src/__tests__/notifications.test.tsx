@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, screen } from '@testing-library/react'
-import { NOTIFICATION_TYPES } from '@shared/notifications'
+import { NOTIFICATION_TYPES } from '@spektif/shared/notifications'
 import { NotificationItem } from '@/components/notifications/notification-item'
 import { formatBadge, MAX_BADGE_COUNT, notificationHref } from '@/lib/notifications'
 import type { AppNotification, NotificationType } from '@/types/notification'

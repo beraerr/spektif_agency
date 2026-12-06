@@ -175,7 +175,8 @@
       "cardCreated": "Kart oluşturuldu",
       "cardCreateFailed": "Kart oluşturulamadı",
       "positionsSaveFailed": "Liste sırası kaydedilemedi",
-      "cardUnavailable": "Bu kart başka biri tarafından arşivlendi veya silindi"
+      "cardRemovedWhileOpen": "Bu kart başka biri tarafından arşivlendi veya silindi",
+      "cardNotFoundOrNoAccess": "Bu kart bulunamadı veya erişiminiz yok"
     }
   },
   "calendar": {
@@ -537,7 +538,11 @@
     "linkAddFailed": "Bağlantı eklenemedi",
     "cardUpdated": "Kart güncellendi",
     "cardUpdateFailed": "Kart güncellenemedi",
-    "mentionSuggestions": "Anılabilecek kişiler"
+    "mentionSuggestions": "Anılabilecek kişiler",
+    "deleteComment": "Sil",
+    "deleteCommentConfirm": "Bu yorum silinsin mi?",
+    "commentDeleted": "Yorum silindi",
+    "commentDeleteFailed": "Yorum silinemedi"
   },
   "listMenu": {
     "menu": "Liste menüsü",
@@ -778,6 +783,8 @@
     "NETWORK_ERROR": "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
     "NOT_SIGNED_IN": "Giriş yapmadınız.",
     "UNKNOWN_ERROR": "Bir şeyler ters gitti. Lütfen tekrar deneyin.",
-    "ACCOUNTING_AMOUNT_REQUIRED": "Tutarı olmayan bir kayıt ödendi olarak işaretlenemez."
+    "ACCOUNTING_AMOUNT_REQUIRED": "Tutarı olmayan bir kayıt ödendi olarak işaretlenemez.",
+    "COMMENT_NOT_FOUND": "Yorum bulunamadı.",
+    "COMMENT_DELETE_FORBIDDEN": "Bu yorumu yalnızca yazarı, bir yönetici veya bir direktör silebilir."
   }
 }

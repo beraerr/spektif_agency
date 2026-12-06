@@ -78,3 +78,5 @@ continue.config.json
 
 # Build output
 functions/lib/
+# Copied from packages/shared on functions build (source of truth stays in packages/shared)
+functions/src/shared/

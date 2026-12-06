@@ -7,10 +7,8 @@ import { useSession } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
 import { ArrowLeft } from 'lucide-react'
 import { ChatWorkspace } from '@/components/chat/chat-workspace'
-import { LanguageSwitcher } from '@/components/language-switcher'
-import { ThemeSwitcher } from '@/components/theme-switcher'
+import { StaffHeader } from '@/components/staff-header'
 import { homePath, loginPath } from '@/lib/routes'
-import { NotificationBell } from '@/components/notifications/notification-bell'
 
 /** Staff chat: channel list on the left, conversation on the right. */
 export default function ChatPage() {
@@ -40,22 +38,15 @@ export default function ChatPage() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3">
-        <div className="flex items-center gap-3">
-          <Link href={homePath(role)} aria-label={t('title')} className="text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-          <div>
-            <h1 className="text-lg font-semibold">{t('title')}</h1>
-            <p className="text-xs text-muted-foreground">{t('description')}</p>
-          </div>
+      <StaffHeader className="border-b border-border bg-card" innerClassName="px-4 py-3">
+        <Link href={homePath(role)} aria-label={t('title')} className="text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-5 w-5" />
+        </Link>
+        <div>
+          <h1 className="text-lg font-semibold">{t('title')}</h1>
+          <p className="text-xs text-muted-foreground">{t('description')}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <NotificationBell />
-          <LanguageSwitcher />
-          <ThemeSwitcher />
-        </div>
-      </header>
+      </StaffHeader>
       <main className="min-h-0 flex-1">
         <Suspense fallback={null}>
           <ChatWorkspace variant="staff" />

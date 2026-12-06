@@ -29,8 +29,8 @@ export function BoardBackgroundProvider({ children, boardId }: BoardBackgroundPr
 
     try {
       setLoading(true)
-      const boardData = await apiClient.getBoard(boardId) as any
-      if (boardData?.backgroundUrl) {
+      const boardData = await apiClient.getBoard(boardId)
+      if (boardData.backgroundUrl) {
         setBackground(boardData.backgroundUrl)
       }
     } catch (error) {

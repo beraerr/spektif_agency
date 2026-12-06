@@ -1,19 +1,17 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
-  ArrowLeft,
   Plus,
   Star,
-  Users,
-  Settings,
   Loader2,
   Lock,
-  Archive
+  Archive,
+  X
 } from 'lucide-react'
 import { DragDropBoard } from '@/components/board/drag-drop-board'
 import { ListData, CardData, ListChanges, ClientOption } from '@/components/board/droppable-list'
@@ -24,24 +22,19 @@ import { toCardData } from '@/lib/board-cards'
 import { useErrorMessage } from '@/hooks/use-error-message'
 import { toast } from 'sonner'
 import { CardModal } from '@/components/board/card-modal'
-import { ThemeSwitcher } from '@/components/theme-switcher'
-import { LanguageSwitcher } from '@/components/language-switcher'
-import { apiClient } from '@/lib/api'
+import { StaffHeader } from '@/components/staff-header'
+import { usePeople } from '@/hooks/use-people'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { X } from 'lucide-react'
-import { NotificationBell } from '@/components/notifications/notification-bell'
 
 export default function BoardPage() {
   const params = useParams()
-  const orgId = params.orgId as string
   const boardId = params.boardId as string
   const t = useTranslations()
-
   const errorMessage = useErrorMessage()
 
   // The board is live: changes made in this or any other window arrive through Firestore listeners.
@@ -62,46 +55,26 @@ export default function BoardPage() {
     updateBoard
   } = useBoard(boardId)
 
-  const [availableMembers, setAvailableMembers] = useState<any[]>([])
+  const { employees, clients } = usePeople()
+  const availableMembers = useMemo(() => [
+    ...employees.map(emp => ({
+      id: emp.id,
+      name: `${emp.name} ${emp.surname || ''}`.trim(),
+      email: emp.email,
+      type: 'employee' as const,
+      role: emp.role
+    })),
+    ...clients.map(client => ({
+      id: client.id,
+      name: client.name || client.company || client.id,
+      email: client.email,
+      type: 'client' as const,
+      role: 'client'
+    }))
+  ], [employees, clients])
   const [showMemberDropdown, setShowMemberDropdown] = useState(false)
   const [showAllMembersDropdown, setShowAllMembersDropdown] = useState(false)
   const [isArchivedDialogOpen, setIsArchivedDialogOpen] = useState(false)
-  // Background is handled by the layout
-
-  // Load available members (employees + clients)
-  useEffect(() => {
-    const loadMembers = async () => {
-      try {
-        const [employees, clients] = await Promise.all([
-          apiClient.getEmployees() as Promise<any[]>,
-          apiClient.getClients() as Promise<any[]>
-        ])
-        
-        const allMembers = [
-          ...(employees || []).map(emp => ({
-            id: emp.id,
-            name: `${emp.name} ${emp.surname || ''}`.trim(),
-            email: emp.email,
-            type: 'employee',
-            role: emp.role
-          })),
-          ...(clients || []).map(client => ({
-            id: client.id,
-            name: client.name || client.company,
-            email: client.email,
-            type: 'client',
-            role: 'client'
-          }))
-        ]
-        
-        setAvailableMembers(allMembers)
-      } catch (error) {
-        console.error('Error loading members:', error)
-      }
-    }
-    
-    loadMembers()
-  }, [orgId])
 
   // Handle member addition/removal
   const handleAddMember = async (memberId: string) => {
@@ -276,33 +249,25 @@ export default function BoardPage() {
   return (
     <div className="min-h-screen relative overflow-hidden">
       
-      {/* Header */}
-      <header className="relative z-10 bg-black/10 dark:bg-black/30 backdrop-blur-sm border-b border-white/10 dark:border-white/20">
-        <div className="flex items-center justify-between px-6 py-3">
-          <div className="flex items-center space-x-4">
-            <div className="flex items-center space-x-3">
-              <h1 className="text-lg font-semibold text-white">{board.title || t('board.untitled')}</h1>
-              <Button variant="ghost" size="sm" className="text-white/80 hover:bg-white/10 w-8 h-8 p-0">
-                <Star className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-3">
+      <StaffHeader
+        className="relative z-10 border-b border-white/10 bg-black/10 backdrop-blur-sm dark:border-white/20 dark:bg-black/30"
+        innerClassName="space-x-3 py-3"
+        actions={
+          <>
             <div className="flex items-center space-x-1">
               {board?.members?.slice(0, 3).map(memberId => {
                 const member = availableMembers.find(m => m.id === memberId)
                 if (!member) return null
-                
-                const initials = member.name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)
+
+                const initials = member.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
                 return (
-                  <Avatar 
-                    key={memberId} 
-                    className="w-8 h-8 border-2 border-white/30 cursor-pointer hover:scale-110 transition-transform"
+                  <Avatar
+                    key={memberId}
+                    className="h-8 w-8 cursor-pointer border-2 border-white/30 transition-transform hover:scale-110"
                     onClick={() => handleRemoveMember(memberId)}
                     title={t('board.removeMemberHint', { name: member.name })}
                   >
-                    <AvatarFallback className={`${member.type === 'employee' ? 'bg-blue-500' : 'bg-purple-500'} text-white text-xs font-medium`}>
+                    <AvatarFallback className={`${member.type === 'employee' ? 'bg-blue-500' : 'bg-purple-500'} text-xs font-medium text-white`}>
                       {initials}
                     </AvatarFallback>
                   </Avatar>
@@ -311,35 +276,34 @@ export default function BoardPage() {
               {board?.members && board.members.length > 3 && (
                 <DropdownMenu open={showAllMembersDropdown} onOpenChange={setShowAllMembersDropdown}>
                   <DropdownMenuTrigger asChild>
-                    <Avatar className="w-8 h-8 border-2 border-white/30 cursor-pointer hover:scale-110 transition-transform">
-                      <AvatarFallback className="bg-gray-500 text-white text-xs font-medium">
+                    <Avatar className="h-8 w-8 cursor-pointer border-2 border-white/30 transition-transform hover:scale-110">
+                      <AvatarFallback className="bg-gray-500 text-xs font-medium text-white">
                         +{board.members.length - 3}
                       </AvatarFallback>
                     </Avatar>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-64 bg-white dark:bg-gray-800 max-h-96 overflow-y-auto">
+                  <DropdownMenuContent align="end" className="max-h-96 w-64 overflow-y-auto bg-white dark:bg-gray-800">
                     <div className="p-2">
-                      <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2 px-2">{t('board.allMembers', { count: board.members.length })}</p>
-                      {/* Show all members except the first 3 that are already displayed */}
+                      <p className="mb-2 px-2 text-xs font-semibold text-gray-700 dark:text-gray-300">{t('board.allMembers', { count: board.members.length })}</p>
                       {board.members.slice(3).map(memberId => {
                         const member = availableMembers.find(m => m.id === memberId)
                         if (!member) return null
-                        
-                        const initials = member.name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)
+
+                        const initials = member.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
                         return (
                           <DropdownMenuItem
                             key={memberId}
-                            className="flex items-center justify-between cursor-pointer px-2 py-2 hover:bg-gray-100 dark:hover:bg-gray-700"
+                            className="flex cursor-pointer items-center justify-between px-2 py-2 hover:bg-gray-100 dark:hover:bg-gray-700"
                             onSelect={(e) => e.preventDefault()}
                           >
-                            <div className="flex items-center space-x-2 flex-1">
-                              <Avatar className="w-8 h-8">
-                                <AvatarFallback className={`${member.type === 'employee' ? 'bg-blue-500' : 'bg-purple-500'} text-white text-xs font-medium`}>
+                            <div className="flex flex-1 items-center space-x-2">
+                              <Avatar className="h-8 w-8">
+                                <AvatarFallback className={`${member.type === 'employee' ? 'bg-blue-500' : 'bg-purple-500'} text-xs font-medium text-white`}>
                                   {initials}
                                 </AvatarFallback>
                               </Avatar>
-                              <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
                                   {member.name}
                                 </p>
                                 <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -350,7 +314,7 @@ export default function BoardPage() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-6 w-6 p-0 hover:bg-red-100 dark:hover:bg-red-900/30 text-gray-500 hover:text-red-600 dark:hover:text-red-400"
+                              className="h-6 w-6 p-0 text-gray-500 hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-900/30 dark:hover:text-red-400"
                               onClick={(e) => {
                                 e.stopPropagation()
                                 handleRemoveMember(memberId)
@@ -358,7 +322,7 @@ export default function BoardPage() {
                               }}
                               title={t('board.removeMember')}
                             >
-                              <X className="w-4 h-4" />
+                              <X className="h-4 w-4" />
                             </Button>
                           </DropdownMenuItem>
                         )
@@ -374,8 +338,8 @@ export default function BoardPage() {
               )}
               <DropdownMenu open={showMemberDropdown} onOpenChange={setShowMemberDropdown}>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="text-white/90 hover:bg-white/10 border border-white/20 w-8 h-8 p-0">
-                    <Plus className="w-4 h-4" />
+                  <Button variant="ghost" size="sm" className="h-8 w-8 border border-white/20 p-0 text-white/90 hover:bg-white/10">
+                    <Plus className="h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56 bg-white dark:bg-gray-800">
@@ -388,7 +352,7 @@ export default function BoardPage() {
                         className="cursor-pointer"
                       >
                         <div className="flex items-center space-x-2">
-                          <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                          <div className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${
                             member.type === 'employee' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'
                           }`}>
                             {member.name.charAt(0)}
@@ -412,20 +376,22 @@ export default function BoardPage() {
             <Button
               variant="ghost"
               size="sm"
-              className="text-white/90 hover:bg-white/10 border border-white/20"
+              className="border border-white/20 text-white/90 hover:bg-white/10"
               onClick={() => setIsArchivedDialogOpen(true)}
             >
-              <Archive className="w-4 h-4 mr-2" />
+              <Archive className="mr-2 h-4 w-4" />
               {t('archivedCards.button')}
             </Button>
-
-            <NotificationBell />
-
-            <LanguageSwitcher />
-            <ThemeSwitcher />
-          </div>
+          </>
+        }
+      >
+        <div className="flex items-center space-x-3">
+          <h1 className="text-lg font-semibold text-white">{board.title || t('board.untitled')}</h1>
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-white/80 hover:bg-white/10">
+            <Star className="h-4 w-4" />
+          </Button>
         </div>
-      </header>
+      </StaffHeader>
 
       {/* Board Content */}
       <main className="relative z-10 h-[calc(100vh-64px)] overflow-hidden">

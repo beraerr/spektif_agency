@@ -2,8 +2,8 @@ import {
   collection, doc, orderBy, query, Timestamp, where,
   type DocumentData, type DocumentSnapshot, type QueryDocumentSnapshot
 } from 'firebase/firestore'
-import { MAX_BOARDS } from '@shared/limits'
-import { CALENDAR_ITEM_TYPES, isCalendarDay } from '@shared/calendar'
+import { MAX_BOARDS } from '@spektif/shared/limits'
+import { CALENDAR_ITEM_TYPES, isCalendarDay } from '@spektif/shared/calendar'
 import { db } from './firebase'
 import {
   CARD_STATUSES, SCOPES,

@@ -11,8 +11,6 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Calendar, MessageSquare, Users, BarChart3, Home, UserCheck, Building2, LogOut, Sparkles, Folder, Wallet, MoreVertical, Image, Upload, X, Loader2, Edit, Save, Trash2, Pin, PinOff } from 'lucide-react'
-import { ThemeSwitcher } from '@/components/theme-switcher'
-import { LanguageSwitcher } from '@/components/language-switcher'
 import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
 import { SalaryFields, formToSalary, salaryToForm, type SalaryForm } from '@/components/employee/salary-fields'
@@ -31,7 +29,9 @@ import { initialsOf } from '@/lib/people'
 import { BoardMemberAvatars } from '@/components/board/board-member-avatars'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 import { ChatUnreadBadge } from '@/components/chat/chat-unread-badge'
-import { NotificationBell } from '@/components/notifications/notification-bell'
+import { StaffHeader } from '@/components/staff-header'
+import { usePeople } from '@/hooks/use-people'
+import type { ClientSummary, StaffSummary } from '@/lib/api'
 
 export default function DashboardPage() {
   const { data: session, status } = useSession()
@@ -69,8 +69,8 @@ export default function DashboardPage() {
     )
   }
 
-  const userRole = (session as any)?.user?.role
-  
+  const userRole = session?.user?.role
+
   // Normalize role to uppercase for comparison (backend uses lowercase)
   const normalizedRole = userRole?.toUpperCase()
   
@@ -204,31 +204,22 @@ export default function DashboardPage() {
 
       {/* Main Content */}
       <main className="flex-1 overflow-auto">
-        {/* Top Header */}
-        <header className="border-b border-border bg-card">
-          <div className="flex items-center justify-between px-6 py-4">
-            <div>
-              <h2 className="text-xl font-semibold">
-                {activeView === 'home' && t('nav.home')}
-                {activeView === 'templates' && t('dashboard.templates')}
-                {activeView === 'members' && t('dashboard.employees')}
-                {activeView === 'clients' && t('dashboard.clients')}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {activeView === 'home' && t('dashboard.subtitle.home')}
-                {activeView === 'templates' && t('dashboard.subtitle.templates')}
-                {activeView === 'members' && t('dashboard.subtitle.employees')}
-                {activeView === 'clients' && t('dashboard.subtitle.clients')}
-              </p>
-            </div>
-
-            <div className="flex items-center space-x-4">
-              <NotificationBell />
-              <LanguageSwitcher />
-              <ThemeSwitcher />
-            </div>
+        <StaffHeader className="border-b border-border bg-card">
+          <div>
+            <h2 className="text-xl font-semibold">
+              {activeView === 'home' && t('nav.home')}
+              {activeView === 'templates' && t('dashboard.templates')}
+              {activeView === 'members' && t('dashboard.employees')}
+              {activeView === 'clients' && t('dashboard.clients')}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {activeView === 'home' && t('dashboard.subtitle.home')}
+              {activeView === 'templates' && t('dashboard.subtitle.templates')}
+              {activeView === 'members' && t('dashboard.subtitle.employees')}
+              {activeView === 'clients' && t('dashboard.subtitle.clients')}
+            </p>
           </div>
-        </header>
+        </StaffHeader>
 
         {/* Content */}
         <div className="p-6">
@@ -445,9 +436,20 @@ function TemplatesView({ session }: { session: Session }) {
   const [showBoardSettings, setShowBoardSettings] = useState<string | null>(null)
   const [boardBackgrounds, setBoardBackgrounds] = useState<{[key: string]: string}>({})
   const [isCreating, setIsCreating] = useState(false)
-  const [availableMembers, setAvailableMembers] = useState<AvailableMember[]>([]) // Employees + Clients
-  const [loadingMembers, setLoadingMembers] = useState(false)
-  const [membersLoaded, setMembersLoaded] = useState(false)
+  const { employees, clients, loading: loadingMembers } = usePeople({ enabled: Boolean(organizationId) })
+  const availableMembers = useMemo<AvailableMember[]>(() => [
+    ...employees.map((emp): AvailableMember => ({
+      id: emp.id,
+      name: `${emp.name} ${emp.surname || ''}`.trim(),
+      type: 'employee'
+    })),
+    ...clients.map((client): AvailableMember => ({
+      id: client.id,
+      name: client.name || client.company || '',
+      type: 'client'
+    }))
+  ], [employees, clients])
+  const membersLoaded = !loadingMembers
   const people = useMemo(
     () => new Map(availableMembers.map((member): [string, { name: string }] => [member.id, { name: member.name }])),
     [availableMembers]
@@ -459,43 +461,6 @@ function TemplatesView({ session }: { session: Session }) {
     if (saved) {
       setBoardBackgrounds(JSON.parse(saved))
     }
-  }, [])
-
-  // Load available members (employees + clients) for board assignment
-  useEffect(() => {
-    const loadMembers = async () => {
-      try {
-        setLoadingMembers(true)
-        if (!organizationId) return
-        const [employees, clients] = await Promise.all([
-          apiClient.getEmployees(),
-          apiClient.getClients()
-        ])
-        
-        // Combine employees and clients
-        const allMembers: AvailableMember[] = [
-          ...employees.map((emp): AvailableMember => ({
-            id: emp.id,
-            name: `${emp.name} ${emp.surname || ''}`.trim(),
-            type: 'employee'
-          })),
-          ...clients.map((client): AvailableMember => ({
-            id: client.id,
-            name: client.name || client.company || '',
-            type: 'client'
-          }))
-        ]
-        
-        setAvailableMembers(allMembers)
-        setMembersLoaded(true)
-      } catch (error) {
-        console.error('Error loading members:', error)
-      } finally {
-        setLoadingMembers(false)
-      }
-    }
-    
-    loadMembers()
   }, [])
 
   // Save backgrounds to localStorage, board context, and database
@@ -1028,7 +993,24 @@ interface Member {
   joinDate: string
 }
 
-function MembersView({ session }: { session: any }) {
+function toMember(employee: StaffSummary): Member {
+  const level = EMPLOYEE_LEVELS.find(candidate => candidate === employee.level) ?? DEFAULT_EMPLOYEE_LEVEL
+  return {
+    id: employee.id,
+    name: employee.name,
+    surname: employee.surname || '',
+    email: employee.email || '',
+    position: employee.position || '',
+    phone: employee.phone || '',
+    role: employee.role,
+    level,
+    salary: employee.salary,
+    avatar: employee.avatar || '',
+    joinDate: ''
+  }
+}
+
+function MembersView({ session }: { session: Session }) {
   const tLevel = useTranslations('employeeLevel')
   const tSalary = useTranslations('accounting.salary')
   const t = useTranslations('employees')
@@ -1038,48 +1020,26 @@ function MembersView({ session }: { session: any }) {
   const errorMessage = useErrorMessage()
   const [salaryForm, setSalaryForm] = useState<SalaryForm>({ amount: '', currency: DEFAULT_CURRENCY })
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
-  const [members, setMembers] = useState<Member[]>([])
-  const [isLoading, setIsLoading] = useState(true)
   const [editingMember, setEditingMember] = useState<string | null>(null)
   const [editForm, setEditForm] = useState<Partial<Member & { password?: string }>>({})
 
   const organizationId: string = session.user?.organizationId
-
-  // Load members function - ONLY employees, NOT clients
-  const loadMembers = async () => {
-    try {
-      setIsLoading(true)
-
-      const allUsers = await apiClient.getEmployees() as Member[]
-      
-      // STRICT FILTER: Only show employees, accountants, admins - NO CLIENTS
-      const employees = (allUsers || []).filter((user: any) => {
+  const { employees, loading: isLoading, reload: loadMembers } = usePeople({
+    includeClients: false,
+    enabled: Boolean(organizationId),
+    errorToast: 'employees.messages.loadFailed'
+  })
+  const members = useMemo(
+    () => employees
+      .filter(user => {
         const role = String(user.role || '').toUpperCase().trim()
-        // EXCLUDE clients completely
-        if (role === 'CLIENT') {
-          return false
-        }
-        // Only include: EMPLOYEE, ACCOUNTANT, ADMIN
         return role === 'EMPLOYEE' || role === 'ACCOUNTANT' || role === 'ADMIN'
       })
-      
-      console.log('Loaded employees (filtered):', employees.length, 'from', allUsers.length, 'total users')
-      setMembers(employees)
-    } catch (error) {
-      console.error('Error fetching employees:', error)
-      toast.error(t('messages.loadFailed'))
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  // Fetch employees on component mount
-  useEffect(() => {
-    loadMembers()
-  }, [])
+      .map(toMember),
+    [employees]
+  )
 
   const handleEmployeeCreated = async () => {
-    // Reload members to get fresh data from backend
     await loadMembers()
   }
 
@@ -1380,40 +1340,36 @@ function MembersView({ session }: { session: any }) {
   )
 }
 
-function ClientsView({ session }: { session: any }) {
+interface ClientEditForm {
+  name?: string
+  email?: string
+  phone?: string
+  company?: string
+  address?: string
+  notes?: string
+  status?: string
+  password?: string
+}
+
+function ClientsView({ session }: { session: Session }) {
   const tClientStatus = useTranslations('clientStatus')
   const t = useTranslations('clients')
   const tCommon = useTranslations('common')
   const errorMessage = useErrorMessage()
-  const [clients, setClients] = useState<any[]>([])
-  const [isLoading, setIsLoading] = useState(true)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingClient, setEditingClient] = useState<string | null>(null)
-  const [editForm, setEditForm] = useState<Partial<any>>({})
+  const [editForm, setEditForm] = useState<ClientEditForm>({})
   const organizationId: string = session.user?.organizationId
-
-  useEffect(() => {
-    loadClients()
-  }, [])
-
-  const loadClients = async () => {
-    try {
-      setIsLoading(true)
-      const clientsData = await apiClient.getClients() as any[]
-      setClients(clientsData)
-    } catch (error) {
-      console.error('Error loading clients:', error)
-      toast.error(t('messages.loadFailed'))
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  const { clients, loading: isLoading, reload: loadClients } = usePeople({
+    enabled: Boolean(organizationId),
+    errorToast: 'clients.messages.loadFailed'
+  })
 
   const handleClientCreated = () => {
-    loadClients()
+    void loadClients()
   }
 
-  const handleEditClient = (client: any) => {
+  const handleEditClient = (client: ClientSummary) => {
     setEditingClient(client.id)
     setEditForm({
       name: client.name,

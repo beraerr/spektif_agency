@@ -2,8 +2,9 @@
   "name": "functions",
   "scripts": {
     "lint": "eslint --ext .js,.ts .",
-    "build": "tsc",
-    "build:watch": "tsc --watch",
+    "sync-shared": "node scripts/sync-shared.mjs",
+    "build": "npm run sync-shared && tsc",
+    "build:watch": "npm run sync-shared && tsc --watch",
     "serve": "npm run build && firebase emulators:start --only functions",
     "shell": "npm run build && firebase functions:shell",
     "start": "npm run shell",

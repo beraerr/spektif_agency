@@ -2,8 +2,8 @@ import {
   collection, doc, getDocs, limit, orderBy, query, serverTimestamp, Timestamp, updateDoc, where, writeBatch,
   type DocumentData, type QueryDocumentSnapshot
 } from 'firebase/firestore'
-import { NOTIFICATION_LIST_LIMIT } from '@shared/limits'
-import { isNotificationType } from '@shared/notifications'
+import { NOTIFICATION_LIST_LIMIT } from '@spektif/shared/limits'
+import { isNotificationType } from '@spektif/shared/notifications'
 import { db } from './firebase'
 import { MalformedDocumentError } from './board-realtime'
 import { boardPath } from './routes'

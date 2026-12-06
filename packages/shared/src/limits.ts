@@ -1,7 +1,6 @@
 /**
- * Limits that the Cloud Functions and the web app must agree on. This file has no
- * imports on purpose: the web app imports it directly (see `@shared` in apps/web/tsconfig.json),
- * so the live dashboards apply exactly the limits of the HTTP endpoints they replace.
+ * Limits that the Cloud Functions and the web app must agree on.
+ * Plain TypeScript only — no Firebase imports.
  */
 
 /** Most boards a staff user gets on the dashboard (`getBoards` and the live boards list). */

@@ -177,6 +177,21 @@ export async function syncStaffChannels(organizationId: string): Promise<void> {
   })));
 }
 
+/**
+ * Adds an accountant to every board of the organization (accountants work on all boards).
+ * Idempotent: `arrayUnion` and `syncBoardChannel` are safe to run again.
+ */
+export async function addAccountantToOrganizationBoards(uid: string, organizationId: string): Promise<void> {
+  const boards = await getFirestore().collection('boards').where('organizationId', '==', organizationId).get();
+  for (let start = 0; start < boards.docs.length; start += 400) {
+    const batch = getFirestore().batch();
+    boards.docs.slice(start, start + 400).forEach(board =>
+      batch.update(board.ref, { members: FieldValue.arrayUnion(uid) }));
+    await batch.commit();
+  }
+  await Promise.all(boards.docs.map(board => syncBoardChannel(organizationId, board.id)));
+}
+
 /** A deleted staff member leaves every channel of the organization. */
 export async function removeUserFromChannels(organizationId: string, userId: string): Promise<void> {
   const channels = await channelsCollection(organizationId).where('memberIds', 'array-contains', userId).get();

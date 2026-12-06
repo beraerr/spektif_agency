@@ -16,6 +16,29 @@ async function memberIdsOf(channelId: string): Promise<string[]> {
   return snapshot.data()?.memberIds as string[];
 }
 
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+/** Polls until the membership trigger has written what the test expects. */
+async function waitForMembers(
+  channelId: string,
+  predicate: (members: string[]) => boolean,
+  label: string
+): Promise<string[]> {
+  const deadline = Date.now() + 20_000;
+  let last: string[] = [];
+  for (;;) {
+    const snapshot = await channel(channelId).get();
+    last = snapshot.exists && Array.isArray(snapshot.data()?.memberIds)
+      ? snapshot.data()?.memberIds as string[]
+      : [];
+    if (snapshot.exists && predicate(last)) return last;
+    if (Date.now() > deadline) {
+      throw new Error(`Timed out waiting for ${label} on ${channelId}; members=${JSON.stringify(last)} exists=${snapshot.exists}`);
+    }
+    await sleep(250);
+  }
+}
+
 beforeAll(async () => {
   expect(otherStaff).toBeTruthy();
   const seed = await call('seedDatabase', { method: 'POST', body: {} });
@@ -107,15 +130,24 @@ describe('membership follows the data', () => {
     const created = await call('createBoard', { token: tokens.admin, body: { title: 'Chat membership board' } });
     expect(created.status, created.text).toBe(200);
     const boardId = (created.body as { id: string }).id;
-    expect(await memberIdsOf(`board-${boardId}`)).toContain(accounts.admin.id);
+    await waitForMembers(`board-${boardId}`, members => members.includes(accounts.admin.id), 'board channel after create');
 
     const updated = await call('updateBoard', { token: tokens.admin, body: { id: boardId, members: [accounts.admin.id, accounts.employee.id] } });
     expect(updated.status, updated.text).toBe(200);
-    expect([...(await memberIdsOf(`board-${boardId}`))].sort()).toEqual([accounts.admin.id, accounts.employee.id].sort());
+    expect([...(await waitForMembers(
+      `board-${boardId}`,
+      members => members.includes(accounts.admin.id) && members.includes(accounts.employee.id),
+      'board channel after member update'
+    ))].sort()).toEqual([accounts.admin.id, accounts.employee.id].sort());
 
     const removed = await call('updateBoard', { token: tokens.admin, body: { id: boardId, deleted: true } });
     expect(removed.status, removed.text).toBe(200);
-    expect((await channel(`board-${boardId}`).get()).data()?.readOnly).toBe(true);
+    const deadline = Date.now() + 20_000;
+    for (;;) {
+      if ((await channel(`board-${boardId}`).get()).data()?.readOnly === true) break;
+      if (Date.now() > deadline) throw new Error(`Timed out waiting for board-${boardId} to become read-only`);
+      await sleep(250);
+    }
   });
 
   it('adds a new employee to the general channel and removes a deleted one', async () => {
@@ -126,11 +158,11 @@ describe('membership follows the data', () => {
     });
     expect(created.status, created.text).toBe(200);
     const { id } = created.body as { id: string };
-    expect(await memberIdsOf('general')).toContain(id);
+    await waitForMembers('general', members => members.includes(id), 'general channel after createEmployee');
 
     const deleted = await call('deleteEmployee', { token: tokens.admin, body: { id } });
     expect(deleted.status, deleted.text).toBe(200);
-    expect(await memberIdsOf('general')).not.toContain(id);
+    await waitForMembers('general', members => !members.includes(id), 'general channel after deleteEmployee');
   });
 
   it('creates the channel of a new client and closes it when the client is deleted', async () => {
@@ -140,12 +172,21 @@ describe('membership follows the data', () => {
     });
     expect(created.status, created.text).toBe(201);
     const { id } = created.body as { id: string };
-    const members = await memberIdsOf(`client-${id}`);
+    const members = await waitForMembers(
+      `client-${id}`,
+      list => list.includes(id) && list.includes(accounts.admin.id),
+      'client channel after createClient'
+    );
     expect(members).toContain(id);
     expect(members).toContain(accounts.admin.id);
 
     const deleted = await call('deleteClient', { token: tokens.admin, body: { id } });
     expect(deleted.status, deleted.text).toBe(200);
-    expect((await channel(`client-${id}`).get()).data()?.readOnly).toBe(true);
+    const deadline = Date.now() + 20_000;
+    for (;;) {
+      if ((await channel(`client-${id}`).get()).data()?.readOnly === true) break;
+      if (Date.now() > deadline) throw new Error(`Timed out waiting for client-${id} to become read-only`);
+      await sleep(250);
+    }
   });
 });

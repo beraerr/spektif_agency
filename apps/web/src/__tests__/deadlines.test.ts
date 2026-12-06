@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DAY_MS, DEFAULT_DEADLINE_DAYS, MAX_DEADLINE_DAYS } from '@shared/limits'
+import { DAY_MS, DEFAULT_DEADLINE_DAYS, MAX_DEADLINE_DAYS } from '@spektif/shared/limits'
 import { deriveDeadlines } from '@/lib/deadlines'
 import type { Board, Card, List } from '@/types/board'
 

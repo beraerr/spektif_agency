@@ -1,6 +1,6 @@
 /**
  * Calendar item vocabulary shared by the Cloud Functions and the web app.
- * No imports on purpose (see `@shared` in apps/web/tsconfig.json).
+ * Plain TypeScript only — no Firebase imports.
  */
 
 export const CALENDAR_ITEM_TYPES = ['task', 'note', 'event'] as const;

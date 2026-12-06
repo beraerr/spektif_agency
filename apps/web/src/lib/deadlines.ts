@@ -1,4 +1,4 @@
-import { DAY_MS, DEFAULT_DEADLINE_DAYS, MAX_DEADLINE_DAYS } from '@shared/limits'
+import { DAY_MS, DEFAULT_DEADLINE_DAYS, MAX_DEADLINE_DAYS } from '@spektif/shared/limits'
 import type { Board } from '@/types/board'
 import type { UpcomingDeadline } from '@/types/api'
 

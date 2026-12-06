@@ -1,0 +1,24 @@
+{
+  "name": "@spektif/shared",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./limits": "./src/limits.ts",
+    "./calendar": "./src/calendar.ts",
+    "./notifications": "./src/notifications.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc --noEmit",
+    "type-check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@spektif/typescript-config": "*",
+    "typescript": "^5.0.0"
+  }
+}

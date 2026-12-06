@@ -94,12 +94,12 @@ export default function ClientDashboardPage() {
 
     if (session) {
       loadData()
-      
+
       // Set up polling for real-time updates every 10 seconds
       const interval = setInterval(loadData, 10000)
       return () => clearInterval(interval)
     }
-  }, [session])
+  }, [session, t])
 
   if (status === 'loading' || loading) {
     return (
@@ -112,7 +112,10 @@ export default function ClientDashboardPage() {
     )
   }
 
-  const user = session?.user as any
+  const user = session?.user
+  if (!user) {
+    return null
+  }
   const completedProjects = projects.filter(isProjectDone).length
   const activeProjects = projects.length - completedProjects
 
@@ -127,7 +130,7 @@ export default function ClientDashboardPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-white">
-                {tPortal('greeting', { name: user?.name || user?.company })}
+                {tPortal('greeting', { name: user.name ?? '' })}
               </h1>
               <p className="text-sm text-purple-300">{tPortal('title')}</p>
             </div>

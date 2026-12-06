@@ -49,6 +49,13 @@ export interface StaffSummary {
   name: string
   surname?: string
   role: string
+  position?: string
+  phone?: string
+  avatar?: string | null
+  email?: string
+  level?: string
+  /** Present only for administrators and accountants. */
+  salary?: Salary
 }
 
 /** What every staff member gets from getClients. */
@@ -57,6 +64,22 @@ export interface ClientSummary {
   name: string
   company?: string
   email?: string
+  brandColor?: string | null
+  role?: string
+  phone?: string
+  address?: string
+  notes?: string
+  status?: string
+  /** Present for administrators who manage clients. */
+  projects?: number
+}
+
+/** Board document fields used by background helpers. */
+export interface BoardSummary {
+  id: string
+  title?: string
+  backgroundUrl?: string | null
+  members?: string[]
 }
 
 class ApiClient {
@@ -241,13 +264,13 @@ class ApiClient {
 
   async getBoard(boardId: string, forceRefresh = false) {
     const cacheKey = cacheKeys.board(boardId)
-    const cached = forceRefresh ? null : cache.get(cacheKey)
+    const cached = forceRefresh ? null : cache.get<BoardSummary>(cacheKey)
     if (cached) {
       console.log('📦 Cache hit for board')
       return cached
     }
 
-    const data = await this.request(`/getBoard?boardId=${encodeURIComponent(boardId)}`)
+    const data = await this.request<BoardSummary>(`/getBoard?boardId=${encodeURIComponent(boardId)}`)
     cache.set(cacheKey, data, cacheTTL.medium)
     return data
   }

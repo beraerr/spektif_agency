@@ -14,8 +14,9 @@ import { SeededCard, SeededComment, writeSeededNotifications } from "./seed/noti
 import { renderMockPost } from "./seed/mock-image";
 import { composeDescription, resolveDemoCalendarDay, resolveDemoDate, resolveTitle, validateDemoData, weekStart } from "./seed/compose";
 import {
-  applyLastMessage, clearLastMessageText, closeBoardChannel, closeClientChannel, ensureDirectChannel, LAST_MESSAGE_PREVIEW_LENGTH,
-  LastMessage, removeUserFromChannels, syncBoardChannel, syncClientChannel, syncStaffChannels
+  addAccountantToOrganizationBoards, applyLastMessage, clearLastMessageText, closeBoardChannel, closeClientChannel,
+  ensureDirectChannel, LAST_MESSAGE_PREVIEW_LENGTH, LastMessage, removeUserFromChannels, syncBoardChannel,
+  syncClientChannel, syncStaffChannels
 } from "./chat/channels";
 import { writeDemoChat } from "./seed/chat";
 import { canReadBoard, isActiveStaff, NON_CLIENT_ROLES, normalizeRole } from "./access";
@@ -67,6 +68,7 @@ type ErrorCode =
   | 'DIRECT_MESSAGE_SELF' | 'DIRECT_MESSAGE_STAFF_ONLY' | 'CLIENT_CHANNEL_STAFF_ONLY'
   | 'SEED_EMULATOR_ONLY' | 'REMINDERS_EMULATOR_ONLY'
   | 'MENTION_DUPLICATE' | 'MENTION_NOT_ALLOWED'
+  | 'COMMENT_NOT_FOUND' | 'COMMENT_DELETE_FORBIDDEN'
   | 'VALIDATION_REQUIRED_FIELD' | 'VALIDATION_INVALID_FIELD' | 'VALIDATION_UNSUPPORTED_FIELDS'
   | 'INTERNAL_ERROR';
 
@@ -368,18 +370,6 @@ async function requireBoard(actor: Actor, boardId: unknown) {
   const data = doc.data() as FirebaseFirestore.DocumentData;
   assertBoardMember(actor, data);
   return { ref, id: doc.id, data };
-}
-
-/** Adds the accountants of an organization to every board of it (accountants work on all boards). */
-async function addAccountantToOrganizationBoards(uid: string, organizationId: string): Promise<void> {
-  const boards = await db.collection('boards').where('organizationId', '==', organizationId).get();
-  for (let start = 0; start < boards.docs.length; start += 400) {
-    const batch = db.batch();
-    boards.docs.slice(start, start + 400).forEach(board =>
-      batch.update(board.ref, { members: FieldValue.arrayUnion(uid) }));
-    await batch.commit();
-  }
-  await Promise.all(boards.docs.map(board => syncBoardChannel(organizationId, board.id)));
 }
 
 /** Administrative work may be managed by admins and by anyone with level 'director', whatever their role. */
@@ -754,7 +744,7 @@ export const createBoard = endpoint('Create board', async (req, res, actor) => {
     boardId: docRef.id
   });
   await batch.commit();
-  await syncBoardChannel(actor.organizationId, docRef.id);
+  // Board channel membership is synced by onBoardWritten after this commit.
   res.json({ id: docRef.id, ...boardData });
 });
 
@@ -823,9 +813,7 @@ export const updateBoard = endpoint('Update board', async (req, res, actor) => {
   }
 
   await board.ref.update({ ...changes, updatedAt: FieldValue.serverTimestamp() });
-  if (changes.members !== undefined || changes.title !== undefined) {
-    await syncBoardChannel(actor.organizationId, board.id);
-  }
+  // Channel name/members follow the board via onBoardWritten.
   const updatedDoc = await board.ref.get();
   res.json({ id: updatedDoc.id, ...updatedDoc.data() });
 });
@@ -1278,7 +1266,19 @@ export const deleteComment = endpoint('Delete comment', async (req, res, actor) 
   const located = await requireCard(actor, cardId, boardId);
   assertCanEditCard(actor, located.data);
 
-  await located.ref.collection('comments').doc(commentId).delete();
+  const commentRef = located.ref.collection('comments').doc(commentId);
+  const commentDoc = await commentRef.get();
+  if (!commentDoc.exists) {
+    throw new HttpError(404, 'COMMENT_NOT_FOUND', 'Comment not found');
+  }
+  const authorId = commentDoc.data()?.authorId;
+  const isAuthor = typeof authorId === 'string' && authorId === actor.id;
+  // Seeded comments have authorId null: only administrators and directors may delete them.
+  if (!isAuthor && !canManageAdministrative(actor)) {
+    throw new HttpError(403, 'COMMENT_DELETE_FORBIDDEN', 'Only the author, an administrator or a director can delete this comment');
+  }
+
+  await commentRef.delete();
   await located.ref.update({ lastModifiedBy: actor.id, updatedAt: FieldValue.serverTimestamp() });
   res.json({ success: true, message: 'Comment deleted successfully' });
 });
@@ -1592,10 +1592,7 @@ export const createEmployee = endpoint('Create employee', async (req, res, actor
       await batch.commit();
     }
   );
-  if (normalizeRole(employee.role) === 'accountant') {
-    await addAccountantToOrganizationBoards(uid, actor.organizationId);
-  }
-  await syncStaffChannels(actor.organizationId);
+  // Staff channels and accountant board membership are synced by onUserWritten after this commit.
 
   // The temporary password is returned this once; it is not stored anywhere else.
   res.json({ id: uid, tempPassword, ...toUserResponse(employee, true) });
@@ -1652,15 +1649,7 @@ export const updateEmployee = endpoint('Update employee', async (req, res, actor
   if (changes.role !== undefined || changes.level !== undefined) {
     await syncUserClaims(employee.ref.id);
   }
-  const becomesAccountant = typeof changes.role === 'string' && normalizeRole(changes.role) === 'accountant'
-    && normalizeRole(employee.data.role) !== 'accountant';
-  if (becomesAccountant) {
-    await addAccountantToOrganizationBoards(employee.ref.id, actor.organizationId);
-  }
-  if (changes.role !== undefined) {
-    // A new administrator joins every client channel.
-    await syncStaffChannels(actor.organizationId);
-  }
+  // Role changes (accountant boards, admin in client channels) are synced by onUserWritten.
 
   logger.info(`Employee ${employee.ref.id} updated by ${actor.id}`);
   res.json({ success: true, message: 'Employee updated successfully' });
@@ -1742,7 +1731,7 @@ export const createClient = endpoint('Create client', async (req, res, actor) =>
       await batch.commit();
     }
   );
-  await syncClientChannel(actor.organizationId, { id: uid, name: clientName });
+  // Client channel is created by onUserWritten after the users/{uid} document is written.
   res.status(201).json({ id: uid, tempPassword, ...clientData });
 });
 
@@ -1790,9 +1779,7 @@ export const updateClient = endpoint('Update client', async (req, res, actor) =>
     client.ref.update(fields),
     db.collection('clients').doc(client.ref.id).set(fields, { merge: true })
   ]);
-  if (changes.name !== undefined) {
-    await syncClientChannel(actor.organizationId, { id: client.ref.id, name: changes.name });
-  }
+  // Client channel name follows the users/{uid} write via onUserWritten.
   res.json({ success: true, message: 'Client updated successfully' });
 });
 
@@ -2551,9 +2538,7 @@ export const addCardMember = onRequest(
         });
       }
       await batch.commit();
-      if (givesBoardAccess) {
-        await syncBoardChannel(actor.organizationId, boardRef.id);
-      }
+      // Board channel membership follows board.members via onBoardWritten.
 
       const updated = await cardRef.get();
       return res.json({ success: true, memberIds: updated.data()?.memberIds || [] });
@@ -3122,10 +3107,10 @@ export const updateCardAttachments = onRequest(
         throw new HttpError(403, 'ATTACHMENT_BOARD_MISMATCH', 'Attachment belongs to another board');
       }
       const cardData = (await cardRef.get()).data();
-      const currentAttachments = cardData?.attachments || [];
+      const currentAttachments: Array<{ id?: string }> = Array.isArray(cardData?.attachments) ? cardData.attachments : [];
 
       // Add attachment to card if not already present
-      const attachmentExists = currentAttachments.some((att: any) => att.id === attachmentId);
+      const attachmentExists = currentAttachments.some(att => att.id === attachmentId);
       
       if (!attachmentExists) {
         const newAttachment = {
@@ -3182,10 +3167,10 @@ export const removeCardAttachment = onRequest(
       assertCanEditCard(actor, located.data);
       const cardRef = located.ref;
 
-      const currentAttachments = located.data.attachments || [];
-      
+      const currentAttachments: Array<{ id?: string }> = Array.isArray(located.data.attachments) ? located.data.attachments : [];
+
       // Remove attachment
-      const updatedAttachments = currentAttachments.filter((att: any) => att.id !== attachmentId);
+      const updatedAttachments = currentAttachments.filter(att => att.id !== attachmentId);
 
       await cardRef.update({
         attachments: updatedAttachments,
@@ -3323,6 +3308,81 @@ export const onCommentCreated = onDocumentCreated('boards/{boardId}/cards/{cardI
     commentId: event.params.commentId,
     comment: event.data?.data()
   });
+});
+
+// ============================================================================
+// CHAT / MEMBERSHIP SIDE EFFECTS
+// ============================================================================
+// Creating a user or board must succeed once the main batch is committed. Channel membership and
+// accountant board access are applied by these triggers (retried by the platform if they fail).
+
+function sameStringArray(before: unknown, after: unknown): boolean {
+  const left = Array.isArray(before) ? before.filter((value): value is string => typeof value === 'string') : [];
+  const right = Array.isArray(after) ? after.filter((value): value is string => typeof value === 'string') : [];
+  if (left.length !== right.length) return false;
+  const sortedLeft = [...left].sort();
+  const sortedRight = [...right].sort();
+  return sortedLeft.every((value, index) => value === sortedRight[index]);
+}
+
+/** After a user document is written: staff channels, accountant boards, or the client channel. */
+export const onUserWritten = onDocumentWritten('users/{uid}', async event => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  if (!after || after.deleted === true) return;
+
+  const organizationId = after.organizationId;
+  if (typeof organizationId !== 'string' || !organizationId) return;
+
+  const role = normalizeRole(after.role);
+  const previousRole = before ? normalizeRole(before.role) : null;
+  const created = !before;
+  const roleChanged = previousRole !== null && previousRole !== role;
+  const uid = event.params.uid;
+
+  if (role === 'client') {
+    const name = typeof after.name === 'string' ? after.name : uid;
+    const nameChanged = created || before?.name !== after.name;
+    if (nameChanged) {
+      await syncClientChannel(organizationId, { id: uid, name });
+    }
+    return;
+  }
+
+  if (!NON_CLIENT_ROLES.includes(role)) return;
+
+  if (created || roleChanged) {
+    await syncStaffChannels(organizationId);
+  }
+  if (role === 'accountant' && (created || previousRole !== 'accountant')) {
+    await addAccountantToOrganizationBoards(uid, organizationId);
+  }
+});
+
+/** After a board is written: keep its channel in sync with title/members (or close it when deleted). */
+export const onBoardWritten = onDocumentWritten('boards/{boardId}', async event => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  const boardId = event.params.boardId;
+
+  if (!after) {
+    const organizationId = before?.organizationId;
+    if (typeof organizationId === 'string' && organizationId) {
+      await closeBoardChannel(organizationId, boardId);
+    }
+    return;
+  }
+
+  const organizationId = after.organizationId;
+  if (typeof organizationId !== 'string' || !organizationId) return;
+
+  const created = !before;
+  const titleChanged = before?.title !== after.title;
+  const membersChanged = !sameStringArray(before?.members, after.members);
+  const deletedChanged = before?.deleted !== after.deleted;
+  if (created || titleChanged || membersChanged || deletedChanged || after.deleted === true) {
+    await syncBoardChannel(organizationId, boardId);
+  }
 });
 
 /** Every day at 08:00 (organization time zone): deadline reminders for tomorrow, and cleanup of old notifications. */

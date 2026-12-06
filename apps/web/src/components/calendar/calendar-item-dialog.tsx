@@ -1,12 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
 import { Loader2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { isCalendarDay } from '@shared/calendar'
-import { MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH, MAX_CALENDAR_ITEM_TITLE_LENGTH } from '@shared/limits'
+import { isCalendarDay } from '@spektif/shared/calendar'
+import { MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH, MAX_CALENDAR_ITEM_TITLE_LENGTH } from '@spektif/shared/limits'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -43,15 +43,21 @@ interface CalendarItemDialogProps {
  */
 export function CalendarItemDialog({ open, onClose, item, day, boards }: CalendarItemDialogProps) {
   const t = useTranslations('calendar')
+  // Keep the last title mode while the dialog closes so a deleted item does not flash "New calendar item".
+  const [titleIsExisting, setTitleIsExisting] = useState(item !== null)
+  useEffect(() => {
+    if (!open) return
+    setTitleIsExisting(item !== null)
+  }, [open, item])
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) onClose() }}>
       <DialogContent aria-describedby={undefined} className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{item ? t('editItem') : t('newItem')}</DialogTitle>
+          <DialogTitle>{item || titleIsExisting ? t('editItem') : t('newItem')}</DialogTitle>
         </DialogHeader>
         {/* Mounted only while the dialog is open, so every opening starts from the item (or day) given. */}
-        <ItemForm item={item} day={day} boards={boards} onClose={onClose} />
+        {open && <ItemForm item={item} day={day} boards={boards} onClose={onClose} />}
       </DialogContent>
     </Dialog>
   )

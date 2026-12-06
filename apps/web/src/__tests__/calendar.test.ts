@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isCalendarDay } from '@shared/calendar'
+import { isCalendarDay } from '@spektif/shared/calendar'
 import {
   calendarDayOfInstant, calendarDayToDate, cardEntries, cardTone, entriesByDay, formatCalendarDay, itemEntries, localCalendarDay,
   monthGrid

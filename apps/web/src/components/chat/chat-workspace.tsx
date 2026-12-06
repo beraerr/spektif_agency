@@ -1,60 +1,18 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Loader2, MessageSquare, Settings2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useChatChannels } from '@/hooks/use-chat-channels'
-import { apiClient } from '@/lib/api'
+import { usePeople } from '@/hooks/use-people'
 import type { ChatPerson } from '@/types/chat'
 import { channelTitle } from './chat-format'
 import { ChannelList } from './channel-list'
 import { ConversationView } from './conversation-view'
 import { ManageMembersDialog } from './manage-members-dialog'
 import { NewDirectMessageDialog } from './new-direct-message-dialog'
-
-interface StaffEntry {
-  id: string
-  name: string
-  surname?: string
-  role: string
-}
-
-interface StaffDirectory {
-  people: Map<string, ChatPerson>
-  administratorIds: Set<string>
-}
-
-const EMPTY_DIRECTORY: StaffDirectory = { people: new Map(), administratorIds: new Set() }
-
-/** Names of the organization's staff (for direct messages and the member picker). */
-function useStaffDirectory(enabled: boolean): StaffDirectory {
-  const t = useTranslations('chat')
-  const [directory, setDirectory] = useState<StaffDirectory>(EMPTY_DIRECTORY)
-
-  useEffect(() => {
-    if (!enabled) return
-    let cancelled = false
-    apiClient.getEmployees()
-      .then(response => {
-        if (cancelled) return
-        const entries = response as StaffEntry[]
-        setDirectory({
-          people: new Map(entries.map((entry): [string, ChatPerson] => [entry.id, { id: entry.id, name: [entry.name, entry.surname].filter(Boolean).join(' ') }])),
-          administratorIds: new Set(entries.filter(entry => entry.role.toLowerCase() === 'admin').map(entry => entry.id)),
-        })
-      })
-      .catch(error => {
-        console.error('[chat] Could not load the staff directory:', error)
-        if (!cancelled) toast.error(t('membersLoadFailed'))
-      })
-    return () => { cancelled = true }
-  }, [enabled, t])
-
-  return directory
-}
 
 interface ChatWorkspaceProps {
   /** 'staff': channel list + conversation. 'client': only the client's own channel. */
@@ -68,7 +26,20 @@ export function ChatWorkspace({ variant }: ChatWorkspaceProps) {
   const searchParams = useSearchParams()
   const chat = useChatChannels()
   const isStaff = variant === 'staff'
-  const directory = useStaffDirectory(isStaff && chat.identity !== null)
+  const { employees } = usePeople({
+    includeClients: false,
+    enabled: isStaff && chat.identity !== null
+  })
+  const people = useMemo(
+    () => new Map<string, ChatPerson>(
+      employees.map(entry => [entry.id, { id: entry.id, name: [entry.name, entry.surname].filter(Boolean).join(' ') }])
+    ),
+    [employees]
+  )
+  const administratorIds = useMemo(
+    () => new Set(employees.filter(entry => entry.role.toLowerCase() === 'admin').map(entry => entry.id)),
+    [employees]
+  )
   const [newDirectOpen, setNewDirectOpen] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
 
@@ -84,10 +55,10 @@ export function ChatWorkspace({ variant }: ChatWorkspaceProps) {
     router.replace(`${pathname}?channel=${encodeURIComponent(channelId)}`)
   }, [router, pathname])
 
-  const isAdmin = (identity !== null && directory.administratorIds.has(identity.userId))
+  const isAdmin = (identity !== null && administratorIds.has(identity.userId))
   const otherStaff = useMemo(
-    () => Array.from(directory.people.values()).filter(person => person.id !== identity?.userId),
-    [directory.people, identity?.userId]
+    () => Array.from(people.values()).filter(person => person.id !== identity?.userId),
+    [people, identity?.userId]
   )
 
   if (chat.status === 'loading' || !identity) {
@@ -108,7 +79,7 @@ export function ChatWorkspace({ variant }: ChatWorkspaceProps) {
 
   const labels = { general: t('generalChannel'), agency: t('agency') }
   const titleOf = (channel: NonNullable<typeof activeChannel>) =>
-    channelTitle(channel, identity.userId, directory.people, labels, !isStaff)
+    channelTitle(channel, identity.userId, people, labels, !isStaff)
 
   if (!isStaff) {
     return activeChannel ? (
@@ -135,7 +106,7 @@ export function ChatWorkspace({ variant }: ChatWorkspaceProps) {
           channels={chat.channels}
           selectedId={activeChannel?.id ?? null}
           userId={identity.userId}
-          people={directory.people}
+          people={people}
           unreadByChannel={chat.unreadByChannel}
           onSelect={select}
           onNewDirectMessage={() => setNewDirectOpen(true)}
@@ -176,8 +147,8 @@ export function ChatWorkspace({ variant }: ChatWorkspaceProps) {
           open={membersOpen}
           onOpenChange={setMembersOpen}
           channel={activeChannel}
-          staff={Array.from(directory.people.values())}
-          administratorIds={directory.administratorIds}
+          staff={Array.from(people.values())}
+          administratorIds={administratorIds}
         />
       )}
     </div>

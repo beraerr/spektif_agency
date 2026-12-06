@@ -59,7 +59,8 @@ import { apiClient } from '@/lib/api'
 import { waitForFirebaseUser } from '@/lib/firebase'
 import { trackFirestoreListener } from '@/lib/chat'
 import { commentsQuery, parseComment, parseDocuments } from '@/lib/board-realtime'
-import { canAccessAccounting, canEditCard, canManageAdministrative } from '@/lib/permissions'
+import { usePeople } from '@/hooks/use-people'
+import { canAccessAccounting, canDeleteComment, canEditCard, canManageAdministrative } from '@/lib/permissions'
 import { splitMentions, type MentionPerson } from '@/lib/mentions'
 import { CardAccountingBox } from '@/components/accounting/card-accounting-box'
 import {
@@ -137,17 +138,46 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
   const shownDescription = pendingDescription ?? card?.description ?? ''
   // Bumped after the scopes were saved, so the accounting box loads the entry the backend just created.
   const [accountingReloadKey, setAccountingReloadKey] = useState(0)
-  const [availableMembers, setAvailableMembers] = useState<AvailableMember[]>([])
-  const [isLoadingMembers, setIsLoadingMembers] = useState(false)
+  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null)
+  const [confirmingCommentId, setConfirmingCommentId] = useState<string | null>(null)
   const organizationId = session?.user?.organizationId
+  const { employees, clients, loading: isLoadingMembers } = usePeople({ enabled: isOpen && Boolean(organizationId) })
+
+  const availableMembers = useMemo<AvailableMember[]>(() => [
+    ...employees.map(member => ({
+      id: member.id,
+      role: String(member.role ?? '').toLowerCase(),
+      name: member.name,
+      surname: member.surname || '',
+      email: member.email || '',
+      position: member.position || t('employee'),
+      avatar: member.avatar || ''
+    })),
+    ...clients.map(client => ({
+      id: client.id,
+      role: 'client',
+      name: client.name,
+      surname: '',
+      email: client.email || '',
+      position: t('client'),
+      avatar: ''
+    }))
+  ], [employees, clients, t])
 
   const readOnly = card ? !canEditCard(session?.user, card) : true
   const mayManageAdministrative = canManageAdministrative(session?.user)
 
-  // Reset the local form state whenever another card is opened.
+  // Reset the local form state whenever another card is opened (not on every live field update).
+  const openedCardIdRef = React.useRef<string | null>(null)
   useEffect(() => {
-    setTitle(card?.title || '')
-    setDescription(card?.description || '')
+    if (!card?.id) {
+      openedCardIdRef.current = null
+      return
+    }
+    if (openedCardIdRef.current === card.id) return
+    openedCardIdRef.current = card.id
+    setTitle(card.title || '')
+    setDescription(card.description || '')
     setPendingTitle(null)
     setPendingDescription(null)
     setPendingDueDate(null)
@@ -155,7 +185,9 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
     setIsEditingDescription(false)
     setNewComment('')
     setNewCommentMentionIds([])
-  }, [card?.id])
+    setConfirmingCommentId(null)
+    setDeletingCommentId(null)
+  }, [card])
 
   // Live comments of the open card (created through the API, delivered by Firestore)
   const cardId = card?.id
@@ -203,54 +235,6 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
       unsubscribe?.()
     }
   }, [cardId, boardId, isOpen])
-
-  // Fetch available members when card changes
-  useEffect(() => {
-    const fetchAvailableMembers = async () => {
-      if (!card?.id || !organizationId) return
-      
-      try {
-        setIsLoadingMembers(true)
-        // Get employees AND clients from the organization
-        const [employees, clients] = await Promise.all([
-          apiClient.getEmployees() as Promise<any[]>,
-          apiClient.getClients() as Promise<any[]>
-        ])
-        
-        const employeeMembers: AvailableMember[] = (employees || []).map(member => ({
-          id: member.id,
-          role: String(member.role ?? '').toLowerCase(),
-          name: member.name,
-          surname: member.surname || '',
-          email: member.email,
-          position: member.position || t('employee'),
-          avatar: member.avatar || ''
-        }))
-        
-        const clientMembers: AvailableMember[] = (clients || []).map(client => ({
-          id: client.id,
-          role: 'client',
-          name: client.name,
-          surname: '',
-          email: client.email,
-          position: t('client'),
-          avatar: ''
-        }))
-        
-        setAvailableMembers([...employeeMembers, ...clientMembers])
-      } catch (error) {
-        console.error('Error fetching available members:', error)
-        toast.error(t('membersLoadFailed'))
-        setAvailableMembers([])
-      } finally {
-        setIsLoadingMembers(false)
-      }
-    }
-
-    if (card?.id && organizationId) {
-      fetchAvailableMembers()
-    }
-  }, [card?.id, organizationId])
 
   // Staff who can read this board (administrators and the board's members), other than the writer.
   const mentionPeople = useMemo<MentionPerson[]>(() => availableMembers
@@ -312,6 +296,21 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
     } catch (error) {
       console.error('Error adding comment:', error)
       toast.error(t('commentAddFailed'))
+    }
+  }
+
+  const handleDeleteComment = async (commentId: string) => {
+    if (!boardId || !card) return
+    setDeletingCommentId(commentId)
+    try {
+      await apiClient.deleteComment(commentId, card.id, boardId)
+      setConfirmingCommentId(null)
+      toast.success(t('commentDeleted'))
+    } catch (error) {
+      console.error('Error deleting comment:', error)
+      toast.error(t('commentDeleteFailed'))
+    } finally {
+      setDeletingCommentId(null)
     }
   }
 
@@ -758,7 +757,11 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                       {t('noComments')}
                     </div>
                   ) : (
-                    comments.map((comment) => (
+                    comments.map((comment) => {
+                      const mayDelete = canDeleteComment(session?.user, comment)
+                      const confirming = confirmingCommentId === comment.id
+                      const deleting = deletingCommentId === comment.id
+                      return (
                       <div key={comment.id} className="flex space-x-3">
                         <Avatar className="w-8 h-8">
                           <AvatarFallback className="bg-blue-500 text-white text-xs">
@@ -767,13 +770,26 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                         </Avatar>
                         <div className="flex-1">
                           <div className="border border-transparent rounded p-3 hover:border-border/50 transition-all duration-200">
-                            <div className="flex items-center justify-between mb-2">
+                            <div className="flex items-center justify-between mb-2 gap-2">
                               <span className="font-medium text-sm text-foreground">
                                 {comment.author?.name || t('unknownUser')}
                               </span>
-                              <span className="text-xs text-muted-foreground">
-                                {format.relative(comment.createdAt)}
-                              </span>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-xs text-muted-foreground">
+                                  {format.relative(comment.createdAt)}
+                                </span>
+                                {mayDelete && !confirming && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                                    onClick={() => setConfirmingCommentId(comment.id)}
+                                  >
+                                    {t('deleteComment')}
+                                  </Button>
+                                )}
+                              </div>
                             </div>
                             <p className="whitespace-pre-wrap break-words text-sm text-foreground">
                               {splitMentions(comment.text, comment.mentionIds.flatMap(id => {
@@ -783,10 +799,36 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                                 ? <span key={index} className="rounded bg-primary/15 px-0.5 font-medium text-primary">{segment.text}</span>
                                 : <span key={index}>{segment.text}</span>)}
                             </p>
+                            {mayDelete && confirming && (
+                              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-muted/60 px-3 py-2 text-sm">
+                                <span className="text-muted-foreground">{t('deleteCommentConfirm')}</span>
+                                <Button
+                                  type="button"
+                                  variant="destructive"
+                                  size="sm"
+                                  className="h-7"
+                                  disabled={deleting}
+                                  onClick={() => void handleDeleteComment(comment.id)}
+                                >
+                                  {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t('deleteComment')}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7"
+                                  disabled={deleting}
+                                  onClick={() => setConfirmingCommentId(null)}
+                                >
+                                  {t('cancel')}
+                                </Button>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
-                    ))
+                      )
+                    })
                   )}
                 </div>
               </div>

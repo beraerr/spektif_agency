@@ -25,8 +25,8 @@ import { useTranslations } from 'next-intl'
 import { canAccessAccounting } from '@/lib/permissions'
 import { UpcomingDeadlines } from '@/components/dashboard/upcoming-deadlines'
 import { ChatUnreadBadge } from '@/components/chat/chat-unread-badge'
+import { StaffHeader } from '@/components/staff-header'
 import { LiveBoardsProvider, useLiveBoards } from '@/contexts/live-boards-context'
-import { NotificationBell } from '@/components/notifications/notification-bell'
 
 interface Task {
   id: string
@@ -131,55 +131,56 @@ function EmployeeDashboard() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800">
-      {/* Header */}
-      <header className="bg-slate-800/50 border-b border-slate-700 px-6 py-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <div className="w-10 h-10 bg-green-500 rounded-full flex items-center justify-center">
-              <User className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-white">
-                {tEmployee('greeting', { name: user.name ?? '' })}
-              </h1>
-              <p className="text-sm text-slate-400">{tRole('employee')}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-          <NotificationBell />
-          <Link href={`/org/${user.organizationId}/calendar`}>
-            <Button variant="ghost" className="text-slate-400 hover:text-white">
-              <Calendar className="w-4 h-4 mr-2" />
-              {tNav('calendar')}
-            </Button>
-          </Link>
-          <Link href={`/org/${user.organizationId}/chat`}>
-            <Button variant="ghost" className="text-slate-400 hover:text-white">
-              <MessageSquare className="w-4 h-4 mr-2" />
-              {tNav('chat')}
-              <ChatUnreadBadge className="ml-2" />
-            </Button>
-          </Link>
-          {/* Accountants get Boards (this page) and Accounting, nothing else. */}
-          {canAccessAccounting(user) && (
-            <Link href={`/org/${user.organizationId}/accounting`}>
+      <StaffHeader
+        className="border-b border-slate-700 bg-slate-800/50"
+        innerClassName="mx-auto max-w-7xl"
+        trailing={
+          <>
+            <Link href={`/org/${user.organizationId}/calendar`}>
               <Button variant="ghost" className="text-slate-400 hover:text-white">
-                <Wallet className="w-4 h-4 mr-2" />
-                {tNav('accounting')}
+                <Calendar className="w-4 h-4 mr-2" />
+                {tNav('calendar')}
               </Button>
             </Link>
-          )}
-          <Button 
-            variant="ghost" 
-            className="text-slate-400 hover:text-white"
-            onClick={() => signOutEverywhere().catch(error => console.error('Sign-out failed:', error))}
-          >
-            <LogOut className="w-4 h-4 mr-2" />
-            {tCommon('signOut')}
-          </Button>
+            <Link href={`/org/${user.organizationId}/chat`}>
+              <Button variant="ghost" className="text-slate-400 hover:text-white">
+                <MessageSquare className="w-4 h-4 mr-2" />
+                {tNav('chat')}
+                <ChatUnreadBadge className="ml-2" />
+              </Button>
+            </Link>
+            {/* Accountants get Boards (this page) and Accounting, nothing else. */}
+            {canAccessAccounting(user) && (
+              <Link href={`/org/${user.organizationId}/accounting`}>
+                <Button variant="ghost" className="text-slate-400 hover:text-white">
+                  <Wallet className="w-4 h-4 mr-2" />
+                  {tNav('accounting')}
+                </Button>
+              </Link>
+            )}
+            <Button
+              variant="ghost"
+              className="text-slate-400 hover:text-white"
+              onClick={() => signOutEverywhere().catch(error => console.error('Sign-out failed:', error))}
+            >
+              <LogOut className="w-4 h-4 mr-2" />
+              {tCommon('signOut')}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex items-center space-x-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-green-500">
+            <User className="h-6 w-6 text-white" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-white">
+              {tEmployee('greeting', { name: user.name ?? '' })}
+            </h1>
+            <p className="text-sm text-slate-400">{tRole('employee')}</p>
           </div>
         </div>
-      </header>
+      </StaffHeader>
 
       <main className="max-w-7xl mx-auto px-6 py-8">
         {/* Stats */}

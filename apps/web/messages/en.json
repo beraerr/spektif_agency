@@ -175,7 +175,8 @@
       "cardCreated": "Card created",
       "cardCreateFailed": "Could not create the card",
       "positionsSaveFailed": "Could not save the list order",
-      "cardUnavailable": "This card was archived or deleted by someone else"
+      "cardRemovedWhileOpen": "This card was archived or deleted by someone else",
+      "cardNotFoundOrNoAccess": "This card was not found or you do not have access to it"
     }
   },
   "calendar": {
@@ -537,7 +538,11 @@
     "linkAddFailed": "Could not add the link",
     "cardUpdated": "Card updated",
     "cardUpdateFailed": "Could not update the card",
-    "mentionSuggestions": "People you can mention"
+    "mentionSuggestions": "People you can mention",
+    "deleteComment": "Delete",
+    "deleteCommentConfirm": "Delete this comment?",
+    "commentDeleted": "Comment deleted",
+    "commentDeleteFailed": "Could not delete the comment"
   },
   "listMenu": {
     "menu": "List menu",
@@ -778,6 +783,8 @@
     "NETWORK_ERROR": "Could not reach the server. Check your connection and try again.",
     "NOT_SIGNED_IN": "You are not signed in.",
     "UNKNOWN_ERROR": "Something went wrong. Please try again.",
-    "ACCOUNTING_AMOUNT_REQUIRED": "An entry without an amount cannot be marked as paid."
+    "ACCOUNTING_AMOUNT_REQUIRED": "An entry without an amount cannot be marked as paid.",
+    "COMMENT_NOT_FOUND": "Comment not found.",
+    "COMMENT_DELETE_FORBIDDEN": "Only the author, an administrator or a director can delete this comment."
   }
 }

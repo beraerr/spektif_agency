@@ -175,7 +175,8 @@
       "cardCreated": "Karta została utworzona",
       "cardCreateFailed": "Nie udało się utworzyć karty",
       "positionsSaveFailed": "Nie udało się zapisać kolejności list",
-      "cardUnavailable": "Ta karta została zarchiwizowana lub usunięta przez kogoś innego"
+      "cardRemovedWhileOpen": "Ta karta została zarchiwizowana lub usunięta przez kogoś innego",
+      "cardNotFoundOrNoAccess": "Nie znaleziono tej karty albo nie masz do niej dostępu"
     }
   },
   "calendar": {
@@ -537,7 +538,11 @@
     "linkAddFailed": "Nie udało się dodać linku",
     "cardUpdated": "Karta zaktualizowana",
     "cardUpdateFailed": "Nie udało się zaktualizować karty",
-    "mentionSuggestions": "Osoby, które można oznaczyć"
+    "mentionSuggestions": "Osoby, które można oznaczyć",
+    "deleteComment": "Usuń",
+    "deleteCommentConfirm": "Usunąć ten komentarz?",
+    "commentDeleted": "Komentarz usunięty",
+    "commentDeleteFailed": "Nie udało się usunąć komentarza"
   },
   "listMenu": {
     "menu": "Menu listy",
@@ -778,6 +783,8 @@
     "NETWORK_ERROR": "Nie można połączyć się z serwerem. Sprawdź połączenie i spróbuj ponownie.",
     "NOT_SIGNED_IN": "Nie jesteś zalogowany.",
     "UNKNOWN_ERROR": "Coś poszło nie tak. Spróbuj ponownie.",
-    "ACCOUNTING_AMOUNT_REQUIRED": "Wpisu bez kwoty nie można oznaczyć jako opłaconego."
+    "ACCOUNTING_AMOUNT_REQUIRED": "Wpisu bez kwoty nie można oznaczyć jako opłaconego.",
+    "COMMENT_NOT_FOUND": "Nie znaleziono komentarza.",
+    "COMMENT_DELETE_FORBIDDEN": "Ten komentarz może usunąć tylko autor, administrator lub dyrektor."
   }
 }

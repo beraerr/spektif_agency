@@ -15,7 +15,7 @@ import { useCardModal } from '@/hooks/use-card-modal'
 import { useNow } from '@/hooks/use-now'
 import { toCardData } from '@/lib/board-cards'
 import { cardEntries, itemEntries, type CalendarEntry } from '@/lib/calendar'
-import { NotificationBell } from '@/components/notifications/notification-bell'
+import { StaffHeader } from '@/components/staff-header'
 
 /** What the item dialog shows: a new item on a day, or an existing item (looked up live, so it follows changes). */
 type DialogState = { kind: 'new'; day: string } | { kind: 'item'; itemId: string }
@@ -99,20 +99,18 @@ export default function BoardCalendarPage() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-10 border-b border-white/10 bg-black/20 px-6 py-4 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded bg-white/20">
-            <CalendarIcon className="h-5 w-5 text-white" />
-          </div>
-          <h1 className="text-xl font-semibold text-white">{board.title || tBoard('untitled')}</h1>
-          <Badge variant="outline" className="border-white/30 bg-white/10 text-xs text-white">
-            {t('cardsPlanned', { count: cardCount })}
-          </Badge>
-          <div className="ml-auto">
-            <NotificationBell />
-          </div>
+      <StaffHeader
+        className="sticky top-0 z-10 border-b border-white/10 bg-black/20 backdrop-blur-md"
+        innerClassName="gap-3"
+      >
+        <div className="flex h-8 w-8 items-center justify-center rounded bg-white/20">
+          <CalendarIcon className="h-5 w-5 text-white" />
         </div>
-      </header>
+        <h1 className="text-xl font-semibold text-white">{board.title || tBoard('untitled')}</h1>
+        <Badge variant="outline" className="border-white/30 bg-white/10 text-xs text-white">
+          {t('cardsPlanned', { count: cardCount })}
+        </Badge>
+      </StaffHeader>
 
       <main className="space-y-3 p-4">
         {calendarItems.failedBoardIds.length > 0 && (

@@ -1,4 +1,4 @@
-import type { NotificationType } from '@shared/notifications'
+import type { NotificationType } from '@spektif/shared/notifications'
 
 export type { NotificationType }
 
