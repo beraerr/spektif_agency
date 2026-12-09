@@ -789,6 +789,10 @@
     "titleTemplate": "%s | {productName}",
     "description": "Panolar, takvim, sohbet, muhasebe ve müşteri portalı — ajansınız için tek panel."
   },
+  "demoBanner": {
+    "message": "Demo — veriler her gece sıfırlanır",
+    "dismiss": "Kapat"
+  },
   "errors": {
     "AUTH_REQUIRED": "Bunun için giriş yapmanız gerekiyor.",
     "AUTH_TOKEN_INVALID": "Oturumunuzun süresi doldu. Lütfen tekrar giriş yapın.",
@@ -828,6 +832,10 @@
     "CLIENT_CHANNEL_STAFF_ONLY": "Müşteri kanallarını yalnızca ajans çalışanları oluşturabilir.",
     "SEED_EMULATOR_ONLY": "Demo verileri yalnızca yerel emülatörde oluşturulabilir.",
     "REMINDERS_EMULATOR_ONLY": "Son tarih hatırlatıcıları yalnızca yerel emülatörde çalıştırılabilir.",
+    "DEMO_ACCOUNT_CREDENTIALS_LOCKED": "Demo hesaplarının e-postası ve şifresi değiştirilemez.",
+    "DEMO_ACCOUNT_PROTECTED": "Demo hesapları silinemez veya devre dışı bırakılamaz.",
+    "DEMO_ADMIN_ROLE_LOCKED": "Demo yöneticisinin rolü değiştirilemez.",
+    "DEMO_STORAGE_LIMIT_REACHED": "Demo dosya depolama alanı dolu (sınır: {maxMb} MB). Dosyalar her gece temizlenir.",
     "MENTION_DUPLICATE": "Her kişi yalnızca bir kez anılabilir.",
     "MENTION_NOT_ALLOWED": "Yalnızca bu panoya erişimi olan çalışanlardan bahsedebilirsiniz.",
     "VALIDATION_REQUIRED_FIELD": "Zorunlu bir alan eksik.",

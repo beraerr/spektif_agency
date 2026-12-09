@@ -31,3 +31,9 @@ export const NOTIFICATION_RETENTION_DAYS = 60;
 
 /** Most people one comment may mention. */
 export const MAX_COMMENT_MENTIONS = 20;
+
+/**
+ * Most bytes of uploaded files (`files` records) an organization may hold while the backend runs with
+ * DEMO_MODE=true. Uploads beyond it are rejected; the nightly demo reset clears the files again.
+ */
+export const DEMO_STORAGE_TOTAL_LIMIT_BYTES = 50 * 1024 * 1024;

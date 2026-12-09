@@ -1,0 +1,31 @@
+# Site block for the Spektif web app. Add it to the Caddyfile of your existing Caddy and reload:
+#   docker exec <caddy-container> caddy reload --config /etc/caddy/Caddyfile
+#
+# Replace the host name with your subdomain. Caddy obtains and renews the certificate on its own.
+# The Caddy container must be attached to the Docker network named by CADDY_NETWORK (deploy/.env.build);
+# if it is not, attach it:  docker network connect caddy <caddy-container>
+#
+# Alternative without a shared network: publish the port in deploy/docker-compose.yml
+# ("127.0.0.1:3100:3000") and use `reverse_proxy 127.0.0.1:3100` when Caddy runs on the host
+# (or `host.docker.internal:3100` / the Docker gateway address when it runs in a container).
+
+spektif.example.com {
+	encode zstd gzip
+
+	header {
+		# Browsers remember to use HTTPS for this host for a year.
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		# No Content-Security-Policy yet: Next.js inlines scripts and the Firebase SDK talks to several
+		# Google domains. A CSP needs to be written and tested against the running app (later phase).
+		-Server
+	}
+
+	reverse_proxy spektif-web:3000 {
+		# Caddy already sets X-Forwarded-For/Proto/Host. Stop sending traffic to the container while it is unhealthy.
+		health_uri /api/health
+		health_interval 30s
+	}
+}

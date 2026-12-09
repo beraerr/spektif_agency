@@ -789,6 +789,10 @@
     "titleTemplate": "%s | {productName}",
     "description": "Boards, calendar, chat, accounting and a client portal — one panel for your agency."
   },
+  "demoBanner": {
+    "message": "Demo — data resets every night",
+    "dismiss": "Dismiss"
+  },
   "errors": {
     "AUTH_REQUIRED": "You need to sign in to do this.",
     "AUTH_TOKEN_INVALID": "Your session has expired. Please sign in again.",
@@ -828,6 +832,10 @@
     "CLIENT_CHANNEL_STAFF_ONLY": "Only agency staff can create client channels.",
     "SEED_EMULATOR_ONLY": "Demo data can only be created in the local emulator.",
     "REMINDERS_EMULATOR_ONLY": "Deadline reminders can only be triggered in the local emulator.",
+    "DEMO_ACCOUNT_CREDENTIALS_LOCKED": "The e-mail and password of demo accounts cannot be changed.",
+    "DEMO_ACCOUNT_PROTECTED": "Demo accounts cannot be deleted or disabled.",
+    "DEMO_ADMIN_ROLE_LOCKED": "The role of the demo administrator cannot be changed.",
+    "DEMO_STORAGE_LIMIT_REACHED": "The demo file storage is full (limit: {maxMb} MB). Files are cleared every night.",
     "MENTION_DUPLICATE": "Each person can only be mentioned once.",
     "MENTION_NOT_ALLOWED": "You can only mention staff who have access to this board.",
     "VALIDATION_REQUIRED_FIELD": "A required field is missing.",

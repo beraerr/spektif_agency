@@ -1,7 +1,6 @@
 import { setGlobalOptions } from "firebase-functions";
 import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
-import { defineString } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
 import { logger } from "./logger";
 import * as admin from "firebase-admin";
@@ -9,22 +8,22 @@ import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { Request, Response } from "express";
 import { randomBytes, randomUUID } from "crypto";
-import { calendarDayIn, mondayOfWeek } from "./seed/dates";
-import { SeededCard, SeededComment, writeSeededNotifications } from "./seed/notifications";
-import { renderMockPost } from "./seed/mock-image";
-import { composeDescription, resolveDemoCalendarDay, resolveDemoDate, resolveTitle, validateDemoData, weekStart } from "./seed/compose";
 import {
   addAccountantToOrganizationBoards, applyLastMessage, clearLastMessageText, closeBoardChannel, closeClientChannel,
   ensureDirectChannel, LAST_MESSAGE_PREVIEW_LENGTH, LastMessage, removeUserFromChannels, syncBoardChannel,
   syncClientChannel, syncStaffChannels
 } from "./chat/channels";
-import { writeDemoChat } from "./seed/chat";
 import { canReadBoard, isActiveStaff, NON_CLIENT_ROLES, normalizeRole } from "./access";
 import { isDoneList, isOpenDeadlineCard } from "./deadlines";
 import { notifyCardMembersAdded, notifyCommentCreated, sendDeadlineReminders } from "./notifications";
-import { DAY_MS, DEFAULT_DEADLINE_DAYS, MAX_BOARDS, MAX_COMMENT_MENTIONS, MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH, MAX_CALENDAR_ITEM_TITLE_LENGTH, MAX_DEADLINE_DAYS } from "./shared/limits";
+import { DAY_MS, DEMO_STORAGE_TOTAL_LIMIT_BYTES, DEFAULT_DEADLINE_DAYS, MAX_BOARDS, MAX_COMMENT_MENTIONS, MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH, MAX_CALENDAR_ITEM_TITLE_LENGTH, MAX_DEADLINE_DAYS } from "./shared/limits";
 import { CALENDAR_ITEM_TYPES, CalendarItemType, isCalendarDay } from "./shared/calendar";
-import { DEMO_ADMIN, DEMO_BOARDS, DEMO_CLIENTS, DEMO_EMPLOYEES, DEMO_MANUAL_ENTRIES, DEMO_NOTIFICATIONS, DEMO_ORGANIZATION, DEMO_TIME_ZONE, DemoMonthDay } from "./seed/demo-data";
+import { formatSeedSummary, seedOrganization } from "./seed/organization";
+import { runDemoReset } from "./demo-reset";
+import { ALLOWED_WEB_ORIGINS, DEMO_MODE, ORGANIZATION_TIME_ZONE } from "./params";
+import { corsOptions, parseOriginList } from "./cors";
+import { claimsFor, DEFAULT_EMPLOYEE_LEVEL, EMPLOYEE_LEVELS, EmployeeLevel, isOneOf } from "./users";
+import { storageDownloadUrl } from "./storage-urls";
 
 // Initialize Firebase Admin.
 // The project ID comes from the runtime: the emulator sets GCLOUD_PROJECT from
@@ -43,8 +42,9 @@ setGlobalOptions({
   region: 'europe-west4'
 });
 
-// CORS middleware - Use the cors package that was working before
-const cors = require('cors')({ origin: true });
+// CORS: only the origins of the ALLOWED_WEB_ORIGINS param may call the functions from a browser
+// (the emulators also accept localhost). The origin list is read per request: params resolve at runtime.
+const cors = require('cors')(corsOptions(() => parseOriginList(ALLOWED_WEB_ORIGINS.value()), isEmulator));
 
 // ============================================================================
 // SHARED HELPERS
@@ -67,6 +67,7 @@ type ErrorCode =
   | 'ACCOUNTING_AMOUNT_REQUIRED' | 'ACCOUNTING_ENTRY_REMOVED' | 'ACCOUNTING_CARD_ENTRY_NOT_DELETABLE'
   | 'DIRECT_MESSAGE_SELF' | 'DIRECT_MESSAGE_STAFF_ONLY' | 'CLIENT_CHANNEL_STAFF_ONLY'
   | 'SEED_EMULATOR_ONLY' | 'REMINDERS_EMULATOR_ONLY'
+  | 'DEMO_ACCOUNT_CREDENTIALS_LOCKED' | 'DEMO_ACCOUNT_PROTECTED' | 'DEMO_ADMIN_ROLE_LOCKED' | 'DEMO_STORAGE_LIMIT_REACHED'
   | 'MENTION_DUPLICATE' | 'MENTION_NOT_ALLOWED'
   | 'COMMENT_NOT_FOUND' | 'COMMENT_DELETE_FORBIDDEN'
   | 'VALIDATION_REQUIRED_FIELD' | 'VALIDATION_INVALID_FIELD' | 'VALIDATION_UNSUPPORTED_FIELDS'
@@ -210,14 +211,6 @@ const CURRENCIES = ['EUR', 'TRY', 'PLN'] as const;
 type Currency = typeof CURRENCIES[number];
 const DEFAULT_CURRENCY: Currency = 'EUR';
 
-const EMPLOYEE_LEVELS = ['director', 'manager', 'staff'] as const;
-type EmployeeLevel = typeof EMPLOYEE_LEVELS[number];
-const DEFAULT_EMPLOYEE_LEVEL: EmployeeLevel = 'staff';
-
-function isOneOf<T extends string>(allowed: readonly T[], value: unknown): value is T {
-  return typeof value === 'string' && (allowed as readonly string[]).includes(value);
-}
-
 function parseScopes(value: unknown): Scope[] {
   if (!Array.isArray(value) || !value.every(item => isOneOf(SCOPES, item))) {
     throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `scopes must be an array containing only: ${SCOPES.join(', ')}`);
@@ -327,12 +320,7 @@ async function syncUserClaims(uid: string): Promise<void> {
   if (!userDoc.exists) {
     throw new Error(`Cannot sync claims: users/${uid} does not exist`);
   }
-  const user = userDoc.data() as FirebaseFirestore.DocumentData;
-  await admin.auth().setCustomUserClaims(uid, {
-    role: normalizeRole(user.role),
-    organizationId: user.organizationId,
-    level: isOneOf(EMPLOYEE_LEVELS, user.level) ? user.level : DEFAULT_EMPLOYEE_LEVEL
-  });
+  await admin.auth().setCustomUserClaims(uid, claimsFor(userDoc.data() as FirebaseFirestore.DocumentData));
 }
 
 function assertAdmin(actor: Actor): void {
@@ -627,7 +615,7 @@ function endpoint(
   handler: (req: Request, res: Response, actor: Actor) => Promise<unknown>
 ) {
   return onRequest(
-    { cors: true, invoker: "public" },
+    { invoker: "public" },
     (req: Request, res: Response) => cors(req, res, async () => {
       try {
         const actor = await authenticate(req);
@@ -824,7 +812,6 @@ export const updateBoard = endpoint('Update board', async (req, res, actor) => {
 
 export const createList = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -890,7 +877,6 @@ async function assertClientBelongsToBoard(clientId: string, boardId: string): Pr
 
 export const updateList = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -969,7 +955,6 @@ export const updateList = onRequest(
 
 export const createCard = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -1029,7 +1014,6 @@ const UPDATABLE_CARD_FIELDS = [
 
 export const updateCard = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -1121,6 +1105,28 @@ export const updateCard = onRequest(
 // FILE UPLOAD ENDPOINTS
 // ============================================================================
 
+/**
+ * Demo mode only: refuses an upload that would take the files of the organization's boards over
+ * DEMO_STORAGE_TOTAL_LIMIT_BYTES. The size of every file is recorded in `files` when it is uploaded.
+ * (Two uploads at the very same moment may both pass; the nightly reset clears the files anyway.)
+ */
+async function assertDemoStorageHasRoom(organizationId: string, incomingBytes: number): Promise<void> {
+  const boards = await db.collection('boards').where('organizationId', '==', organizationId).get();
+  const usage = await Promise.all(boards.docs.map(async board => {
+    const files = await db.collection('files').where('boardId', '==', board.id).get();
+    return files.docs.reduce((sum, file) => sum + (typeof file.data().size === 'number' ? file.data().size : 0), 0);
+  }));
+  const used = usage.reduce((sum, bytes) => sum + bytes, 0);
+  if (used + incomingBytes > DEMO_STORAGE_TOTAL_LIMIT_BYTES) {
+    throw new HttpError(
+      413,
+      'DEMO_STORAGE_LIMIT_REACHED',
+      'The demo has reached its storage limit; files are cleared every night',
+      { maxMb: Math.round(DEMO_STORAGE_TOTAL_LIMIT_BYTES / (1024 * 1024)) }
+    );
+  }
+}
+
 /** Writes a file to Storage with a download token, so it can be read without signing in. */
 export const uploadFile = endpoint('Upload file', async (req, res, actor) => {
   const { boardId, cardId, fileName, fileType, fileData } = req.body;
@@ -1136,6 +1142,9 @@ export const uploadFile = endpoint('Upload file', async (req, res, actor) => {
   }
 
   const fileBuffer = Buffer.from(fileData, 'base64');
+  if (DEMO_MODE.value()) {
+    await assertDemoStorageHasRoom(actor.organizationId, fileBuffer.length);
+  }
   const mimeType = typeof fileType === 'string' && fileType ? fileType : 'application/octet-stream';
   const bucket = storage.bucket();
   const filePath = `boards/${boardId}/cards/${cardId || 'general'}/${fileName}`;
@@ -1144,10 +1153,7 @@ export const uploadFile = endpoint('Upload file', async (req, res, actor) => {
     metadata: { contentType: mimeType, metadata: { firebaseStorageDownloadTokens: downloadToken } }
   });
 
-  const host = process.env.FIREBASE_STORAGE_EMULATOR_HOST
-    ? `http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}`
-    : 'https://firebasestorage.googleapis.com';
-  const url = `${host}/v0/b/${bucket.name}/o/${encodeURIComponent(filePath)}?alt=media&token=${downloadToken}`;
+  const url = storageDownloadUrl(bucket.name, filePath, downloadToken);
 
   const fileDoc = await db.collection('files').add({
     fileName,
@@ -1598,6 +1604,41 @@ export const createEmployee = endpoint('Create employee', async (req, res, actor
   res.json({ id: uid, tempPassword, ...toUserResponse(employee, true) });
 });
 
+// ----------------------------------------------------------------------------
+// Demo mode (DEMO_MODE=true): the demo accounts are public, so they must not be taken over or removed.
+// Accounts written by the seed carry `isDemoAccount: true`; accounts an admin creates later are ordinary.
+// ----------------------------------------------------------------------------
+
+function isDemoAccount(user: FirebaseFirestore.DocumentData): boolean {
+  return user.isDemoAccount === true;
+}
+
+/** Demo accounts keep their e-mail and password (anyone can sign in with them). */
+function assertDemoCredentialsUnchanged(
+  user: FirebaseFirestore.DocumentData,
+  changes: { email?: unknown; password?: unknown }
+): void {
+  if (!DEMO_MODE.value() || !isDemoAccount(user)) return;
+  const emailChanged = typeof changes.email === 'string' && changes.email.toLowerCase() !== String(user.email).toLowerCase();
+  if (emailChanged || changes.password !== undefined) {
+    throw new HttpError(403, 'DEMO_ACCOUNT_CREDENTIALS_LOCKED', 'The e-mail and password of demo accounts cannot be changed');
+  }
+}
+
+/** Demo accounts are neither deleted nor disabled. */
+function assertDemoAccountRemovable(user: FirebaseFirestore.DocumentData): void {
+  if (DEMO_MODE.value() && isDemoAccount(user)) {
+    throw new HttpError(403, 'DEMO_ACCOUNT_PROTECTED', 'Demo accounts cannot be deleted or disabled');
+  }
+}
+
+/** The demo administrator stays an administrator. */
+function assertDemoAdminKeepsRole(user: FirebaseFirestore.DocumentData, newRole: string): void {
+  if (DEMO_MODE.value() && isDemoAccount(user) && normalizeRole(user.role) === 'admin' && normalizeRole(newRole) !== 'admin') {
+    throw new HttpError(403, 'DEMO_ADMIN_ROLE_LOCKED', 'The role of the demo administrator cannot be changed');
+  }
+}
+
 const UPDATABLE_EMPLOYEE_FIELDS = ['name', 'surname', 'email', 'position', 'phone', 'role', 'level', 'password', 'salary'];
 
 export const updateEmployee = endpoint('Update employee', async (req, res, actor) => {
@@ -1609,6 +1650,7 @@ export const updateEmployee = endpoint('Update employee', async (req, res, actor
   if (unknownFields.length > 0) {
     throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported employee field(s): ${unknownFields.join(', ')}`);
   }
+  assertDemoCredentialsUnchanged(employee.data, updateData);
 
   const changes: Record<string, unknown> = {};
   for (const field of ['name', 'surname', 'email'] as const) {
@@ -1622,6 +1664,7 @@ export const updateEmployee = endpoint('Update employee', async (req, res, actor
     if (employee.ref.id === actor.id && normalizeRole(role) !== 'admin') {
       throw new HttpError(400, 'OWN_ADMIN_ROLE_REMOVAL', 'You cannot remove your own administrator role');
     }
+    assertDemoAdminKeepsRole(employee.data, role);
     changes.role = role;
   }
   if (updateData.level !== undefined) changes.level = parseEmployeeLevel(updateData.level);
@@ -1672,6 +1715,7 @@ export const deleteEmployee = endpoint('Delete employee', async (req, res, actor
   if (employee.ref.id === actor.id) {
     throw new HttpError(400, 'OWN_ACCOUNT_DELETION', 'You cannot delete your own account');
   }
+  assertDemoAccountRemovable(employee.data);
   await disableUser(employee.ref);
   await removeUserFromChannels(actor.organizationId, employee.ref.id);
   logger.info(`Employee ${employee.ref.id} deleted by ${actor.id}`);
@@ -1747,6 +1791,7 @@ export const updateClient = endpoint('Update client', async (req, res, actor) =>
   if (unknownFields.length > 0) {
     throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported client field(s): ${unknownFields.join(', ')}`);
   }
+  assertDemoCredentialsUnchanged(client.data, updateData);
 
   const changes: Record<string, string> = {};
   for (const field of ['name', 'email'] as const) {
@@ -1786,6 +1831,7 @@ export const updateClient = endpoint('Update client', async (req, res, actor) =>
 export const deleteClient = endpoint('Delete client', async (req, res, actor) => {
   assertAdmin(actor);
   const client = await requireManagedUser(actor, req.body.id, 'client');
+  assertDemoAccountRemovable(client.data);
   await disableUser(client.ref, [db.collection('clients').doc(client.ref.id)]);
   await closeClientChannel(actor.organizationId, client.ref.id);
   logger.info(`Client ${client.ref.id} deleted by ${actor.id}`);
@@ -1819,7 +1865,6 @@ function addActivityToBatch(batch: FirebaseFirestore.WriteBatch, actor: Actor, t
 
 export const health = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -1836,398 +1881,8 @@ export const health = onRequest(
 // SEED DATABASE
 // ============================================================================
 
-/**
- * Deletes everything that belongs to the organization: boards (with lists, cards,
- * comments), their file records, users, clients, the organization document
- * (with its accountingEntries) and the uploaded mock images.
- */
-async function deleteOrganizationData(organizationId: string, extraAuthUserIds: string[] = []): Promise<void> {
-  const boards = await db.collection('boards').where('organizationId', '==', organizationId).get();
-  for (const board of boards.docs) {
-    const files = await db.collection('files').where('boardId', '==', board.id).get();
-    await Promise.all(files.docs.map(file => file.ref.delete()));
-    await db.recursiveDelete(board.ref);
-  }
-  const users = await db.collection('users').where('organizationId', '==', organizationId).get();
-  // Auth users are deleted in chunks of at most 1000 (the Admin SDK limit).
-  const authIds = [...users.docs.map(doc => doc.id), ...extraAuthUserIds];
-  for (let start = 0; start < authIds.length; start += 1000) {
-    const result = await admin.auth().deleteUsers(authIds.slice(start, start + 1000));
-    if (result.failureCount > 0) {
-      throw new Error(`Could not delete ${result.failureCount} Auth user(s): ${result.errors.map(e => e.error.message).join('; ')}`);
-    }
-  }
-  for (const collectionName of ['users', 'clients']) {
-    const snapshot = await db.collection(collectionName).where('organizationId', '==', organizationId).get();
-    // recursiveDelete also removes the notifications under users/{uid}.
-    await Promise.all(snapshot.docs.map(doc => db.recursiveDelete(doc.ref)));
-  }
-  // Drop chat messages before the channel docs so in-flight lastMessage triggers finish against a
-  // still-present channel (or no-op with a warning once the channel is gone). Then remove the org.
-  const orgRef = db.collection('organizations').doc(organizationId);
-  const channels = await orgRef.collection('channels').get();
-  for (const channel of channels.docs) {
-    await db.recursiveDelete(channel.ref);
-  }
-  await db.recursiveDelete(orgRef);
-  await storage.bucket().deleteFiles({ prefix: `orgs/${organizationId}/`, force: true });
-  const stillThere = await orgRef.get();
-  if (stillThere.exists) {
-    throw new Error(`Organization ${organizationId} still exists after delete; refusing to seed`);
-  }
-}
-
-/** Download URL of a seeded object. The token makes it readable without signing in. */
-function seededFileUrl(bucketName: string, objectPath: string, token: string): string {
-  const emulatorHost = process.env.FIREBASE_STORAGE_EMULATOR_HOST;
-  if (!emulatorHost) {
-    throw new Error('FIREBASE_STORAGE_EMULATOR_HOST is not set: the seed only runs against the emulators');
-  }
-  return `http://${emulatorHost}/v0/b/${bucketName}/o/${encodeURIComponent(objectPath)}?alt=media&token=${token}`;
-}
-
-function fileNameSlug(caption: string): string {
-  return caption.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-const MINUTE_MS = 60 * 1000;
-const HOUR_MS = 60 * MINUTE_MS;
-/** Weekly work-log and report cards are created on Monday morning of their week. */
-const WEEK_CARD_CREATED_HOUR = 9;
-
-/** Noon (UTC) on the given day of the month `monthsAgo` months before the current month. */
-function monthDayToDate(thisMonday: { year: number; month: number }, entry: DemoMonthDay): Date {
-  return new Date(Date.UTC(thisMonday.year, thisMonday.month - 1 - entry.monthsAgo, entry.day, 12));
-}
-
-/** Writes the demo dataset (seed/demo-data.ts) and returns what was written. */
-async function writeDemoData() {
-  const organizationId = DEMO_ORGANIZATION.id;
-  const staff = [DEMO_ADMIN, ...DEMO_EMPLOYEES];
-  validateDemoData(DEMO_BOARDS, staff, DEMO_CLIENTS, DEMO_NOTIFICATIONS);
-
-  const now = Date.now();
-  const thisMonday = mondayOfWeek(new Date(now), DEMO_TIME_ZONE);
-  const today = calendarDayIn(new Date(now), DEMO_TIME_ZONE);
-  const seededCards = new Map<string, SeededCard>();
-  const bucket = storage.bucket();
-  const userNames = new Map(staff.map(user => [user.id, `${user.name} ${user.surname}`]));
-  const clientsById = new Map(DEMO_CLIENTS.map(client => [client.id, client]));
-
-  // Auth users of the demo accounts are removed too, even when no Firestore document points to them anymore.
-  await deleteOrganizationData(organizationId, [...staff, ...DEMO_CLIENTS].map(user => user.id));
-
-  const counts = { users: 0, clients: 0, organizations: 1, boards: 0, lists: 0, cards: 0, calendarItems: 0, comments: 0, files: 0, accountingEntries: 0, notifications: 0, channels: 0, messages: 0 };
-
-  await db.collection('organizations').doc(organizationId).set({
-    id: organizationId,
-    name: DEMO_ORGANIZATION.name,
-    baseCurrency: DEMO_ORGANIZATION.baseCurrency,
-    members: staff.map(user => user.id),
-    createdAt: FieldValue.serverTimestamp(),
-    updatedAt: FieldValue.serverTimestamp()
-  });
-
-  for (const user of staff) {
-    const { level, team, monthlySalaryEur, password, ...rest } = user;
-    // Passwords live in Firebase Auth only; the uid is the document id.
-    await admin.auth().createUser({
-      uid: user.id,
-      email: user.email,
-      password,
-      displayName: `${user.name} ${user.surname}`
-    });
-    await db.collection('users').doc(user.id).set({
-      ...rest,
-      salary: { amount: monthlySalaryEur, currency: DEMO_ORGANIZATION.baseCurrency },
-      ...(level ? { level } : {}),
-      ...(team ? { team } : {}),
-      organizationId,
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp()
-    });
-    await syncUserClaims(user.id);
-    counts.users++;
-  }
-
-  for (const client of DEMO_CLIENTS) {
-    const { password, ...clientFields } = client;
-    await admin.auth().createUser({
-      uid: client.id,
-      email: client.email,
-      password,
-      displayName: client.name
-    });
-    const clientDoc = {
-      id: client.id,
-      name: client.name,
-      company: client.name,
-      email: clientFields.email,
-      notes: client.industry,
-      industry: client.industry,
-      website: client.website,
-      brandColor: client.brandColor,
-      status: 'active',
-      role: 'client',
-      deleted: false,
-      organizationId,
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp()
-    };
-    // Clients live in both collections: `clients` for management, `users` for login.
-    await db.collection('clients').doc(client.id).set(clientDoc);
-    await db.collection('users').doc(client.id).set(clientDoc);
-    await syncUserClaims(client.id);
-    counts.clients++;
-    counts.users++;
-  }
-
-  for (const [boardIndex, board] of DEMO_BOARDS.entries()) {
-    const boardRef = db.collection('boards').doc(board.id);
-    await boardRef.set({
-      title: board.title,
-      description: board.description,
-      organizationId,
-      color: board.color,
-      members: board.memberIds,
-      deleted: false,
-      // Boards are listed newest first; keep the declared order.
-      createdAt: Timestamp.fromMillis(now - boardIndex * 1000),
-      updatedAt: FieldValue.serverTimestamp()
-    });
-    counts.boards++;
-
-    for (const item of board.calendarItems) {
-      await boardRef.collection('calendarItems').doc(item.id).set({
-        title: item.title,
-        description: item.description ?? '',
-        date: resolveDemoCalendarDay(item.on, thisMonday),
-        type: item.type,
-        completed: item.completed === true,
-        organizationId,
-        createdBy: item.by,
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp()
-      });
-      counts.calendarItems++;
-    }
-
-    for (const [listIndex, list] of board.lists.entries()) {
-      await boardRef.collection('lists').doc(list.id).set({
-        title: list.title,
-        position: listIndex,
-        boardId: board.id,
-        isDone: list.isDone === true,
-        clientId: list.clientId ?? null,
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp()
-      });
-      counts.lists++;
-
-      for (const [cardIndex, card] of list.cards.entries()) {
-        const cardRef = boardRef.collection('cards').doc(card.id);
-        const scopes: Scope[] = card.scopes ?? [];
-        const status: CardStatus | undefined = card.status;
-
-        // Mock post images: generated here, uploaded, then attached like any other file.
-        const attachments: Record<string, unknown>[] = [];
-        const brandClient = clientsById.get(card.brandClientId ?? list.clientId ?? '');
-        for (const [imageIndex, caption] of (card.images ?? []).entries()) {
-          if (!brandClient) {
-            throw new Error(`Card ${card.id} has images but no brand client`);
-          }
-          const fileName = `post-${imageIndex + 1}-${fileNameSlug(caption)}.svg`;
-          const objectPath = `orgs/${organizationId}/cards/${card.id}/${fileName}`;
-          const svg = Buffer.from(renderMockPost({
-            clientName: brandClient.name,
-            brandColor: brandClient.brandColor,
-            caption
-          }), 'utf8');
-          const token = randomUUID();
-          await bucket.file(objectPath).save(svg, {
-            metadata: { contentType: 'image/svg+xml', metadata: { firebaseStorageDownloadTokens: token } }
-          });
-          const fileId = `${card.id}-post-${imageIndex + 1}`;
-          const url = seededFileUrl(bucket.name, objectPath, token);
-          await db.collection('files').doc(fileId).set({
-            fileName,
-            originalName: fileName,
-            url,
-            size: svg.length,
-            mimeType: 'image/svg+xml',
-            boardId: board.id,
-            cardId: card.id,
-            uploadedAt: FieldValue.serverTimestamp()
-          });
-          counts.files++;
-          attachments.push({
-            id: fileId,
-            name: fileName,
-            url,
-            size: svg.length,
-            mimeType: 'image/svg+xml',
-            uploadedAt: new Date(now).toISOString()
-          });
-        }
-
-        // Weekly cards look like they were created on Monday of their week (never in the future).
-        const createdAtMs = card.week === undefined
-          ? now
-          : Math.min(
-              weekStart(thisMonday, card.week).getTime() + WEEK_CARD_CREATED_HOUR * HOUR_MS,
-              now - (2 - card.week) * MINUTE_MS
-            );
-
-        const cardData: FirebaseFirestore.DocumentData = {
-          title: resolveTitle(card, thisMonday),
-          description: composeDescription(card),
-          listId: list.id,
-          boardId: board.id,
-          organizationId,
-          position: cardIndex,
-          memberIds: card.memberIds,
-          scopes,
-          checklist: (card.checklist ?? []).map((text, index) => ({ id: `${card.id}-item-${index + 1}`, text, done: false })),
-          dueDate: card.due ? Timestamp.fromDate(resolveDemoDate(card.due, thisMonday, today)) : null,
-          archived: false,
-          attachments,
-          comments: [],
-          // A system write: the notification triggers ignore it.
-          lastModifiedBy: null,
-          createdAt: Timestamp.fromMillis(createdAtMs),
-          updatedAt: FieldValue.serverTimestamp()
-        };
-        if (status) cardData.status = status;
-        await cardRef.set(cardData);
-        counts.cards++;
-
-        if (scopes.includes('accounting')) {
-          // Same helper the card endpoints use; it creates the (still empty) entry of the card.
-          await syncAccountingEntry(card.id, board.id, cardData, DEMO_ADMIN.id);
-          const cardEntries = card.accounting ?? [];
-          for (const [entryIndex, entry] of cardEntries.entries()) {
-            // The first entry is the one the sync created; further ones (e.g. months of a retainer) are linked copies.
-            const entryRef = entryIndex === 0
-              ? accountingEntries(organizationId).doc(card.id)
-              : accountingEntries(organizationId).doc(`${card.id}-${entryIndex + 1}`);
-            const entryData = {
-              type: entry.type,
-              amount: entry.amount,
-              currency: entry.currency ?? DEMO_ORGANIZATION.baseCurrency,
-              status: entry.status,
-              date: Timestamp.fromDate(monthDayToDate(thisMonday, entry)),
-              updatedAt: FieldValue.serverTimestamp()
-            };
-            if (entryIndex === 0) {
-              await entryRef.update(entryData);
-            } else {
-              await entryRef.set({
-                ...entryData,
-                source: 'card',
-                cardId: card.id,
-                boardId: board.id,
-                boardTitle: board.title,
-                title: cardData.title,
-                removed: false,
-                createdAt: FieldValue.serverTimestamp(),
-                createdBy: DEMO_ADMIN.id
-              });
-            }
-          }
-          counts.accountingEntries += Math.max(cardEntries.length, 1);
-        }
-
-        const comments = card.comments ?? [];
-        const seededComments: SeededComment[] = [];
-        for (const [commentIndex, comment] of comments.entries()) {
-          const authorName = userNames.get(comment.by);
-          if (!authorName) {
-            throw new Error(`Comment on card ${card.id} has unknown author ${comment.by}`);
-          }
-          // Oldest first, a couple of hours apart, the newest one two hours ago.
-          const createdAt = Timestamp.fromMillis(now - (comments.length - commentIndex) * 2 * HOUR_MS);
-          await cardRef.collection('comments').doc(`comment-${commentIndex + 1}`).set({
-            cardId: card.id,
-            boardId: board.id,
-            // A system write (the notification triggers ignore it); `author` still says who wrote it.
-            authorId: null,
-            text: comment.text,
-            mentionIds: comment.mentions ?? [],
-            createdAt,
-            updatedAt: createdAt,
-            author: { id: comment.by, name: authorName }
-          });
-          counts.comments++;
-          seededComments.push({ id: `comment-${commentIndex + 1}`, text: comment.text, authorId: comment.by });
-        }
-        seededCards.set(card.id, {
-          boardId: board.id,
-          boardTitle: board.title,
-          title: cardData.title,
-          dueDate: cardData.dueDate,
-          comments: seededComments
-        });
-      }
-    }
-  }
-
-  for (const entry of DEMO_MANUAL_ENTRIES) {
-    const { monthsAgo: _monthsAgo, day: _day, id, ...fields } = entry;
-    await accountingEntries(organizationId).doc(id).set({
-      ...fields,
-      date: Timestamp.fromDate(monthDayToDate(thisMonday, entry)),
-      source: 'manual',
-      removed: false,
-      createdAt: FieldValue.serverTimestamp(),
-      createdBy: DEMO_ADMIN.id,
-      updatedAt: FieldValue.serverTimestamp()
-    });
-    counts.accountingEntries++;
-  }
-
-  // The cards and comments above are system writes, so the triggers wrote nothing: this is the whole inbox.
-  counts.notifications = await writeSeededNotifications({
-    db,
-    organizationId,
-    now,
-    reminderTimeZone: ORGANIZATION_TIME_ZONE.value(),
-    userNames,
-    cards: seededCards
-  }, DEMO_NOTIFICATIONS);
-
-  const chat = await writeDemoChat(organizationId, now);
-  counts.channels = chat.channels;
-  counts.messages = chat.messages;
-
-  const logins = [
-    ...staff.map(user => ({ role: user.role, name: `${user.name} ${user.surname}`, email: user.email, password: user.password })),
-    ...DEMO_CLIENTS.map(client => ({ role: 'client', name: client.name, email: client.email, password: client.password }))
-  ];
-  return { counts, logins };
-}
-
-function formatSeedSummary(
-  counts: Record<string, number>,
-  logins: { role: string; name: string; email: string; password: string }[]
-): string {
-  const countLines = Object.entries(counts).map(([name, value]) => `  ${name.padEnd(18)} ${value}`);
-  const loginLines = logins.map(login =>
-    `  ${login.role.padEnd(11)} ${login.name.padEnd(32)} ${login.email.padEnd(34)} ${login.password}`);
-  return [
-    'Seed summary',
-    '',
-    'Documents written:',
-    ...countLines,
-    '',
-    'Logins:',
-    `  ${'role'.padEnd(11)} ${'name'.padEnd(32)} ${'email'.padEnd(34)} password`,
-    ...loginLines
-  ].join('\n');
-}
-
 export const seedDatabase = onRequest(
   {
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -2238,7 +1893,11 @@ export const seedDatabase = onRequest(
         throw new HttpError(403, 'SEED_EMULATOR_ONLY', 'seedDatabase only runs in the Firebase emulators');
       }
       logger.info('Seeding the demo organization...');
-      const { counts, logins } = await writeDemoData();
+      // The endpoint has always rewritten the demo organization from scratch: it is a reset.
+      const { counts, logins } = await seedOrganization(db, admin.auth(), storage, Date.now(), {
+        reminderTimeZone: ORGANIZATION_TIME_ZONE.value(),
+        reset: true
+      });
       const summary = formatSeedSummary(counts, logins);
       console.log(`\n${summary}\n`);
       return res.json({ success: true, message: 'Database seeded successfully!', data: counts, logins });
@@ -2259,7 +1918,6 @@ export const seedDatabase = onRequest(
 
 export const deleteList = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -2309,7 +1967,6 @@ export const deleteList = onRequest(
 
 export const deleteCard = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -2333,7 +1990,6 @@ export const deleteCard = onRequest(
 
 export const archiveCard = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -2362,7 +2018,6 @@ export const archiveCard = onRequest(
 
 export const restoreCard = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -2399,7 +2054,6 @@ export const getArchivedCards = endpoint('Get archived cards', async (req, res, 
 
 export const moveCard = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -2511,7 +2165,6 @@ async function loadCardMembershipContext(actor: Actor, boardId: unknown, cardId:
 
 export const addCardMember = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -2550,7 +2203,6 @@ export const addCardMember = onRequest(
 
 export const removeCardMember = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -2582,7 +2234,6 @@ export const removeCardMember = onRequest(
 
 export const getUpcomingDeadlines = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -2646,7 +2297,6 @@ export const getUpcomingDeadlines = onRequest(
 
 export const getClientCards = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -2711,7 +2361,6 @@ function toClientAttachments(attachments: unknown) {
  */
 export const getClientWorkLog = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -2918,7 +2567,7 @@ function accountingEndpoint(
   handler: (req: Request, res: Response, actor: Actor) => Promise<unknown>
 ) {
   return onRequest(
-    { cors: true, invoker: "public" },
+    { invoker: "public" },
     (req: Request, res: Response) => cors(req, res, async () => {
       try {
         const actor = await authenticate(req);
@@ -3044,7 +2693,6 @@ export const getPayroll = accountingEndpoint('Get payroll', async (req, res, act
 
 export const getCardAttachments = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -3079,7 +2727,6 @@ export const getCardAttachments = onRequest(
 
 export const updateCardAttachments = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -3150,7 +2797,6 @@ export const updateCardAttachments = onRequest(
 
 export const removeCardAttachment = onRequest(
   { 
-    cors: true,
     invoker: "public"
   },
   async (req: Request, res: Response) => {
@@ -3279,15 +2925,6 @@ export const onChatMessageUpdated = onDocumentUpdated(CHAT_MESSAGE_PATH, async e
 // In-app notifications live in users/{uid}/notifications (see notifications.ts). The browser reads
 // them and marks them read (firestore.rules); only the code below creates and deletes them.
 
-/**
- * Time zone of the organization, used for "due tomorrow" and for the 08:00 run.
- * TODO(phase 6): read it from the organization's instance settings instead of one deployment-wide value.
- */
-const ORGANIZATION_TIME_ZONE = defineString('ORGANIZATION_TIME_ZONE', {
-  default: 'Europe/Istanbul',
-  description: 'IANA time zone in which deadline reminders are computed and sent (08:00 local time)'
-});
-
 /** A card gained members: tell the new members. Writes that do not change `memberIds` return early. */
 export const onCardWritten = onDocumentWritten('boards/{boardId}/cards/{cardId}', async event => {
   await notifyCardMembersAdded(db, {
@@ -3395,7 +3032,7 @@ export const sendDailyDeadlineReminders = onSchedule(
 
 /** The emulators do not run schedules; this endpoint runs the same job on demand. Emulator only, like seedDatabase. */
 export const runDeadlineReminders = onRequest(
-  { cors: true, invoker: "public" },
+  { invoker: "public" },
   async (req: Request, res: Response) => {
   return cors(req, res, async () => {
     try {
@@ -3409,3 +3046,25 @@ export const runDeadlineReminders = onRequest(
     }
   });
 });
+
+// ============================================================================
+// NIGHTLY DEMO RESET
+// ============================================================================
+
+/**
+ * Every night at 03:00 (organization time zone): rewrites the demo organization from the seed. It only does
+ * anything when the DEMO_MODE param is true; a real installation never loses data to it. The emulators do not
+ * run schedules; the logic lives in demo-reset.ts and is tested there.
+ */
+export const resetDemo = onSchedule(
+  { schedule: '0 3 * * *', timeZone: ORGANIZATION_TIME_ZONE, timeoutSeconds: 540, memory: '512MiB' },
+  async () => {
+    await runDemoReset(DEMO_MODE.value(), {
+      db,
+      auth: admin.auth(),
+      storage,
+      now: Date.now(),
+      reminderTimeZone: ORGANIZATION_TIME_ZONE.value()
+    });
+  }
+);

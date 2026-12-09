@@ -59,18 +59,23 @@ interface ChannelFields {
   name: string | null;
   boardId?: string;
   clientId?: string;
-  memberIds: string[];
+  /** The members, or a function that derives them from the stored ones (evaluated inside the transaction). */
+  memberIds: string[] | ((current: string[]) => string[]);
 }
 
 /**
  * Creates the channel or, when it exists, updates its name and members (and
  * re-opens it). `createdAt`, `lastMessage` and the messages are never touched.
  */
-async function upsertChannel(organizationId: string, channelId: string, fields: ChannelFields): Promise<void> {
+async function upsertChannel(organizationId: string, channelId: string, fields: ChannelFields): Promise<string[]> {
   const ref = channelsCollection(organizationId).doc(channelId);
-  await getFirestore().runTransaction(async transaction => {
+  return getFirestore().runTransaction(async transaction => {
     const existing = await transaction.get(ref);
-    const memberIds = Array.from(new Set(fields.memberIds));
+    const stored: unknown[] = Array.isArray(existing.data()?.memberIds) ? existing.data()?.memberIds : [];
+    const requested = typeof fields.memberIds === 'function'
+      ? fields.memberIds(stored.filter((id): id is string => typeof id === 'string'))
+      : fields.memberIds;
+    const memberIds = Array.from(new Set(requested));
     if (existing.exists) {
       transaction.update(ref, { name: fields.name, memberIds, readOnly: false });
     } else {
@@ -82,6 +87,7 @@ async function upsertChannel(organizationId: string, channelId: string, fields: 
         readOnly: false
       });
     }
+    return memberIds;
   });
 }
 
@@ -145,20 +151,14 @@ export async function syncClientChannel(
   const activeStaffIds = new Set(staff.map(member => member.id));
   const adminIds = staff.filter(member => member.role === 'admin').map(member => member.id);
 
-  let chosen = staffIds;
-  if (!chosen) {
-    const existing = await channelsCollection(organizationId).doc(channelId).get();
-    const current: unknown[] = Array.isArray(existing.data()?.memberIds) ? existing.data()?.memberIds : [];
-    chosen = current.filter((id): id is string => typeof id === 'string');
-  }
-  const memberIds = [client.id, ...adminIds, ...chosen.filter(id => activeStaffIds.has(id))];
-  await upsertChannel(organizationId, channelId, {
+  // The stored members are read inside the transaction: a trigger syncing the name must not overwrite
+  // staff that an explicit sync (or the seed) has just added.
+  return upsertChannel(organizationId, channelId, {
     type: 'client',
     name: client.name,
     clientId: client.id,
-    memberIds
+    memberIds: current => [client.id, ...adminIds, ...(staffIds ?? current).filter(id => activeStaffIds.has(id))]
   });
-  return Array.from(new Set(memberIds));
 }
 
 export async function closeClientChannel(organizationId: string, clientId: string): Promise<void> {

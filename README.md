@@ -60,7 +60,7 @@ It answers with the day it reminded about and how many reminders it wrote (runni
 The endpoint refuses to run outside the emulators. "Tomorrow" is decided in the time zone of the organization, which is one setting for now: `ORGANIZATION_TIME_ZONE` (IANA name, default `Europe/Istanbul`), a Firebase param. Copy `functions/.env.example` to `functions/.env.local` (emulators) or `functions/.env.<project>` (deploy) to change it. Phase 6 moves it into the organization's settings.
 
 ### 7. Run the backend tests
-`bun run test:functions` starts its own emulators (ports 15001/18080/19099/19199, see `firebase.test.json`) and runs the suites in `functions/test`.
+`bun run test:functions` starts its own emulators (ports 15001/18080/19099/19199, see `firebase.test.json`) and runs the suites in `functions/test` (`test:functions:main`). A second emulator session with `DEMO_MODE=true` runs the demo-protection suite (`test:functions:demo`).
 
 ### 8. Verification build (does not break `next dev`)
 `next build` writes into `apps/web/.next`, the same folder `next dev` uses. For a production build check that leaves a running dev server alone:
@@ -68,6 +68,12 @@ The endpoint refuses to run outside the emulators. "Tomorrow" is decided in the 
 bun run --cwd apps/web build:check
 ```
 It loads non-secret placeholders from `apps/web/.env.check` (see that file for the required variables) and writes to `apps/web/.next-check` instead of `.next`.
+
+### 9. Deployment (EU demo)
+The production setup is one Firebase project (Blaze, `europe-west4`) for the backend plus the Next.js app as a Docker image (`Dockerfile.web`) on a VPS behind Caddy. [`DEPLOY.md`](DEPLOY.md) is the one-time, step-by-step guide (Firebase project, service account, `deploy:check` / `deploy:firebase`, seeding with `scripts/seed-production.mjs`, DNS, `deploy/docker-compose.yml`, smoke test, rollback, costs).
+- `deploy/` - compose file for the web container, Caddy site block, and the `*.example` env files (`.env.build` for the `NEXT_PUBLIC_*` build args, `.env.runtime` for the server secrets; the real files are git-ignored).
+- `functions/.env.example` - params of the functions (`ORGANIZATION_TIME_ZONE`, `DEMO_MODE`, `ALLOWED_WEB_ORIGINS`); the real file is `functions/.env.<projectId>`.
+- With `DEMO_MODE=true` the scheduled `resetDemo` function rewrites the demo organization every night and the backend protects the demo accounts. `seedDatabase` and `runDeadlineReminders` stay emulator-only.
 
 ### Stale git worktrees
 Earlier debugging may have left unused entries under `.git/worktrees/`. Remove the stale records with `git worktree prune` (do not delete anything outside the repository by hand).
@@ -84,6 +90,10 @@ spektif_agency/
 │       │   ├── hooks/       # Custom hooks
 │       │   └── lib/         # Utilities & API client
 │       └── messages/        # i18n translations (tr, en, pl)
+├── Dockerfile.web           # Production image of the web app
+├── deploy/                  # VPS compose file, Caddy snippet, env examples
+├── DEPLOY.md                # Deployment guide
+├── scripts/                 # Seed (emulator + production), deploy pre-flight check
 ├── functions/               # Firebase Functions backend
 │   └── src/
 │       └── index.ts         # All API endpoints
@@ -191,7 +201,7 @@ All endpoints are in `functions/src/index.ts`:
 - Organizations: `/getOrganizations`
 - Employees: `/getEmployees`, `/createEmployee`, `/updateEmployee`, `/deleteEmployee`
 - Clients: `/getClients`, `/createClient`, `/updateClient`, `/deleteClient`
-- Utility: `/health`, `/seedDatabase`
+- Utility: `/health`, `/seedDatabase` (emulator only)
 
 ### Important Files
 - `apps/web/src/lib/api.ts` - API client for all backend calls
