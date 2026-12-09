@@ -1,184 +1,171 @@
+'use client'
+
+import {
+  Bell,
+  CalendarDays,
+  Languages,
+  LayoutDashboard,
+  MessageSquare,
+  Receipt,
+  Users,
+} from 'lucide-react'
 import { useTranslations } from 'next-intl'
-import { Link } from '@/lib/navigation'
-import { ArrowRight, Calendar, MessageSquare, Users, BarChart3 } from 'lucide-react'
-import { ThemeSwitcher } from '@/components/theme-switcher'
+import { ActionCard } from '@/components/brand/action-card'
+import { Eyebrow } from '@/components/brand/eyebrow'
+import { GlassNav } from '@/components/brand/glass-nav'
+import { GridBackdrop } from '@/components/brand/grid-backdrop'
+import { LogoMark } from '@/components/brand/logo-mark'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { Link } from '@/lib/navigation'
+import { config } from '@/lib/config'
+import { cn } from '@/lib/utils'
+import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion'
+
+const FEATURE_ICONS = {
+  boards: LayoutDashboard,
+  portal: Users,
+  accounting: Receipt,
+  chat: MessageSquare,
+  calendars: CalendarDays,
+  notifications: Bell,
+  languages: Languages,
+} as const
+
+type FeatureKey = keyof typeof FEATURE_ICONS
+
+const FEATURE_KEYS: FeatureKey[] = [
+  'boards',
+  'portal',
+  'accounting',
+  'chat',
+  'calendars',
+  'notifications',
+  'languages',
+]
 
 export default function HomePage() {
-  const t = useTranslations()
+  const t = useTranslations('landing')
+  const tNav = useTranslations('nav')
+  const tAuth = useTranslations('auth')
+  const reduceMotion = usePrefersReducedMotion()
+
+  const demoHref = config.demoMode ? '/auth/login#demo' : '/auth/login'
+
+  const navItems = [
+    { id: 'features', label: tNav('features'), href: '#features' },
+    { id: 'login', label: tAuth('login'), href: '/auth/login', primary: true },
+  ]
 
   return (
-    <div className="min-h-screen">
-      {/* Header */}
-      <header className="flex items-center justify-between p-6 border-b border-border header-background">
-        <div className="flex items-center space-x-2">
-          <div className="w-8 h-8 bg-brand-primary rounded-md flex items-center justify-center">
-            <span className="text-black font-bold text-lg">S</span>
-          </div>
-          <span className="text-xl font-bold">{t('common.brandName')}</span>
-          <span className="text-sm text-muted-foreground">{t('common.tagline')}</span>
-        </div>
+    <div className="relative min-h-screen overflow-x-hidden">
+      <GridBackdrop />
+      <GlassNav items={navItems} />
 
-        <nav className="hidden md:flex items-center space-x-8">
-          <Link href="#" className="text-sm hover:text-brand-primary transition-colors">
-            {t('nav.home')}
-          </Link>
-          <Link href="#" className="text-sm hover:text-brand-primary transition-colors">
-            {t('nav.about')}
-          </Link>
-          <Link href="#" className="text-sm hover:text-brand-primary transition-colors">
-            {t('nav.projects')}
-          </Link>
-          <Link href="#" className="text-sm hover:text-brand-primary transition-colors">
-            {t('nav.services')}
-          </Link>
-          <Link href="#" className="text-sm hover:text-brand-primary transition-colors">
-            {t('nav.references')}
-          </Link>
-          <Link href="#" className="text-sm hover:text-brand-primary transition-colors">
-            {t('nav.contact')}
-          </Link>
-        </nav>
-
-        <div className="flex items-center space-x-4">
-          <LanguageSwitcher />
-          <ThemeSwitcher />
-          <Link
-            href="/auth/login"
-            className="px-4 py-2 text-sm border border-border rounded-md hover:bg-secondary transition-colors"
-          >
-            {t('auth.login')}
-          </Link>
-        </div>
-      </header>
-
-      {/* Hero Section */}
-      <main>
-        <section className="spektif-gradient py-20 px-6">
-          <div className="max-w-6xl mx-auto">
-            <div className="grid lg:grid-cols-2 gap-12 items-center">
-              <div>
-                <h1 className="text-5xl lg:text-6xl font-bold text-black mb-6">
-                  {t('hero.title')}
-                </h1>
-                <p className="text-xl text-black/80 mb-8">
-                  {t('hero.subtitle')}
-                </p>
-                <Link
-                  href="/auth/login"
-                  className="inline-flex items-center px-6 py-3 bg-black text-white rounded-md hover:bg-black/90 transition-colors"
-                >
-                  {t('hero.cta')}
-                  <ArrowRight className="ml-2 w-4 h-4" />
-                </Link>
-              </div>
-
-              <div className="relative">
-                <div className="bg-black/10 backdrop-blur-sm rounded-2xl p-8">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-white/20 backdrop-blur-sm rounded-lg p-4">
-                      <Users className="w-8 h-8 text-black mb-2" />
-                      <h3 className="font-semibold text-black">{t('hero.features.workspace.title')}</h3>
-                      <p className="text-sm text-black/70">{t('hero.features.workspace.description')}</p>
-                    </div>
-                    <div className="bg-white/20 backdrop-blur-sm rounded-lg p-4">
-                      <Calendar className="w-8 h-8 text-black mb-2" />
-                      <h3 className="font-semibold text-black">{t('hero.features.calendar.title')}</h3>
-                      <p className="text-sm text-black/70">{t('hero.features.calendar.description')}</p>
-                    </div>
-                    <div className="bg-white/20 backdrop-blur-sm rounded-lg p-4">
-                      <MessageSquare className="w-8 h-8 text-black mb-2" />
-                      <h3 className="font-semibold text-black">{t('hero.features.chat.title')}</h3>
-                      <p className="text-sm text-black/70">{t('hero.features.chat.description')}</p>
-                    </div>
-                    <div className="bg-white/20 backdrop-blur-sm rounded-lg p-4">
-                      <BarChart3 className="w-8 h-8 text-black mb-2" />
-                      <h3 className="font-semibold text-black">{t('hero.features.accounting.title')}</h3>
-                      <p className="text-sm text-black/70">{t('hero.features.accounting.description')}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Features Section */}
-        <section className="py-20 px-6 bg-card">
-          <div className="max-w-6xl mx-auto">
-            <div className="text-center mb-16">
-              <h2 className="text-4xl font-bold mb-4">{t('landing.featuresTitle')}</h2>
-              <p className="text-xl text-muted-foreground">
-                {t('landing.featuresSubtitle')}
+      <main className="relative z-10">
+        <section
+          className={cn(
+            'mx-auto flex min-h-[100svh] max-w-5xl flex-col justify-center px-6 pb-16 pt-28 md:pt-32',
+            !reduceMotion && 'animate-hero-enter'
+          )}
+        >
+          <div className="flex flex-col items-start gap-8 md:flex-row md:items-end md:justify-between">
+            <div className="max-w-2xl">
+              <LogoMark size={112} variant="badge" className="mb-8 items-start" />
+              <Eyebrow className="mb-4">{t('eyebrow')}</Eyebrow>
+              <h1 className="font-display text-4xl font-semibold leading-[1.05] tracking-tight text-foreground sm:text-5xl md:text-6xl lg:text-[4.25rem]">
+                {t('headline')}
+              </h1>
+              <p className="mt-5 max-w-xl text-base leading-relaxed text-foreground-2 sm:text-lg">
+                {t('subline')}
               </p>
             </div>
-
-            <div className="grid md:grid-cols-3 gap-8">
-              <div className="text-center">
-                <div className="w-16 h-16 bg-brand-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Users className="w-8 h-8 text-brand-primary" />
-                </div>
-                <h3 className="text-xl font-semibold mb-2">{t('landing.collaborationTitle')}</h3>
-                <p className="text-muted-foreground">
-                  {t('landing.collaborationDescription')}
-                </p>
-              </div>
-
-              <div className="text-center">
-                <div className="w-16 h-16 bg-brand-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Calendar className="w-8 h-8 text-brand-primary" />
-                </div>
-                <h3 className="text-xl font-semibold mb-2">{t('landing.calendarTitle')}</h3>
-                <p className="text-muted-foreground">
-                  {t('landing.calendarDescription')}
-                </p>
-              </div>
-
-              <div className="text-center">
-                <div className="w-16 h-16 bg-brand-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <BarChart3 className="w-8 h-8 text-brand-primary" />
-                </div>
-                <h3 className="text-xl font-semibold mb-2">{t('landing.accountingTitle')}</h3>
-                <p className="text-muted-foreground">
-                  {t('landing.accountingDescription')}
-                </p>
-              </div>
-            </div>
           </div>
-        </section>
 
-        {/* CTA Section */}
-        <section className="py-20 px-6 spektif-gradient">
-          <div className="max-w-4xl mx-auto text-center">
-            <h2 className="text-4xl font-bold text-black mb-4">
-              {t('landing.ctaTitle')}
-            </h2>
-            <p className="text-xl text-black/80 mb-8">
-              {t('landing.ctaSubtitle')}
-            </p>
-            <Link
+          <div className="mt-12 grid gap-4 sm:grid-cols-2">
+            <ActionCard
+              eyebrow={t('tryDemo.eyebrow')}
+              title={t('tryDemo.title')}
+              description={t('tryDemo.description')}
+              href={demoHref}
+            />
+            <ActionCard
+              eyebrow={t('signIn.eyebrow')}
+              title={t('signIn.title')}
+              description={t('signIn.description')}
               href="/auth/login"
-              className="inline-flex items-center px-8 py-4 bg-black text-white rounded-md hover:bg-black/90 transition-colors text-lg"
-            >
-              {t('landing.ctaButton')}
-              <ArrowRight className="ml-2 w-5 h-5" />
-            </Link>
+            />
           </div>
         </section>
+
+        <section id="features" className="mx-auto max-w-5xl px-6 py-20 md:py-28">
+          <Eyebrow className="mb-4">{t('features.eyebrow')}</Eyebrow>
+          <h2 className="font-display max-w-2xl text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
+            {t('features.title')}
+          </h2>
+          <p className="mt-4 max-w-2xl text-foreground-2">{t('features.subtitle')}</p>
+
+          <ul className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURE_KEYS.map((key) => {
+              const Icon = FEATURE_ICONS[key]
+              return (
+                <li
+                  key={key}
+                  className="rounded-card border border-border bg-surface-raised/70 p-5 shadow-brand backdrop-blur-sm"
+                >
+                  <div className="mb-4 inline-flex size-10 items-center justify-center rounded-full border border-border bg-surface-sunk text-accent-text">
+                    <Icon className="size-5" aria-hidden />
+                  </div>
+                  <h3 className="font-display text-lg font-semibold text-foreground">
+                    {t(`features.items.${key}.title`)}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-foreground-2">
+                    {t(`features.items.${key}.description`)}
+                  </p>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+
+        {config.showClientCredit ? (
+          <section className="mx-auto max-w-5xl px-6 pb-20 md:pb-28">
+            <div className="rounded-card border border-border bg-surface-raised/60 px-6 py-8 shadow-brand backdrop-blur-sm md:px-10">
+              <Eyebrow className="mb-3">{t('credit.eyebrow')}</Eyebrow>
+              <p className="max-w-3xl text-base leading-relaxed text-foreground-2 md:text-lg">
+                {t.rich('credit.body', {
+                  productName: config.productName,
+                  agency: (chunks) => (
+                    <a
+                      href={config.clientSiteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-accent-text underline-offset-4 hover:underline"
+                    >
+                      {chunks}
+                    </a>
+                  ),
+                })}
+              </p>
+            </div>
+          </section>
+        ) : null}
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-border py-8 px-6">
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <div className="w-6 h-6 bg-brand-primary rounded-md flex items-center justify-center">
-              <span className="text-black font-bold text-sm">S</span>
-            </div>
-            <span className="font-semibold">{t('common.brandName')}</span>
+      <footer className="relative z-10 border-t border-border bg-surface-sunk/80 backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10 md:flex-row md:items-center md:justify-between">
+          <div>
+            <p className="font-display text-lg font-semibold text-foreground">{config.productName}</p>
+            <p className="mt-1 text-sm text-foreground-3">{t('footer.tagline')}</p>
           </div>
-          <p className="text-sm text-muted-foreground">
-            {t('footer.copyright')}
-          </p>
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <Link href="/auth/login" className="text-foreground-2 hover:text-foreground">
+              {tAuth('login')}
+            </Link>
+            <Link href="/privacy" className="text-foreground-2 hover:text-foreground">
+              {t('footer.privacy')}
+            </Link>
+            <LanguageSwitcher />
+          </div>
         </div>
       </footer>
     </div>

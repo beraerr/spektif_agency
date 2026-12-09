@@ -4,78 +4,137 @@
 
 @layer base {
   :root {
-    /* Spektif Brand Colors - Theme Independent */
-    --brand-primary-rgb: 74, 222, 128; /* #4ADE80 */
-    --brand-secondary-rgb: 0, 0, 0; /* #000000 */
-    --brand-accent-rgb: 34, 197, 94; /* #22C55E */
-    --brand-success-rgb: 16, 185, 129; /* #10B981 */
-    --brand-warning-rgb: 245, 158, 11; /* #F59E0B */
-    --brand-error-rgb: 239, 68, 68; /* #EF4444 */
-
-    /* Light theme */
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    /*
+     * Light theme (theme switcher). Channel values are HSL without the wrapper
+     * so Tailwind opacity modifiers (bg-primary/90) keep working.
+     * Accent fill stays #379D36 in both themes.
+     */
+    --background: 210 33% 98%; /* #FAFBFC */
+    --foreground: 216 33% 6%; /* #0A0E14 */
+    --foreground-2: 218 16% 28%; /* #3D4654 */
+    --foreground-3: 216 12% 41%; /* #5A6575 */
+    --surface-raised: 0 0% 100%;
+    --surface-sunk: 210 22% 95%; /* #EEF1F5 */
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 216 33% 6%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 142 76% 36%; /* Spektif green in HSL */
-    --primary-foreground: 0 0% 0%; /* Black text on green */
-    --secondary: 210 40% 98%;
-    --secondary-foreground: 222.2 84% 4.9%;
-    --muted: 210 40% 98%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 98%;
-    --accent-foreground: 222.2 84% 4.9%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 142 76% 36%;
-    --radius: 0.5rem;
+    --popover-foreground: 216 33% 6%;
+    --primary: 119 49% 41%; /* #379D36 */
+    --primary-hover: 119 49% 36%; /* darker green for light hover */
+    --primary-foreground: 125 67% 4%; /* #030F04 */
+    --secondary: 210 22% 95%;
+    --secondary-foreground: 216 33% 6%;
+    --muted: 210 22% 95%;
+    --muted-foreground: 216 12% 41%;
+    --accent: 210 22% 95%;
+    --accent-foreground: 216 33% 6%;
+    --accent-text: 120 49% 28%; /* #246B24 — AA on light */
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 210 33% 98%;
+    --border: 216 33% 6% / 0.1;
+    --border-subtle: 216 33% 6% / 0.05;
+    --input: 216 33% 6% / 0.1;
+    --ring: 119 49% 41%;
+    --radius: 20px;
 
-    /* Light theme specific */
-    --sidebar-background: 250 50% 98%;
-    --sidebar-foreground: 222.2 84% 4.9%;
+    --brand-primary: 119 49% 41%;
+    --brand-primary-hover: 119 49% 36%;
+    --brand-accent: 120 49% 28%;
+    --brand-success: 119 49% 41%;
+    --brand-warning: 32 95% 44%;
+    --brand-error: 0 72% 51%;
+    --brand-indigo: 249 98% 52%; /* #350FFD */
+    --brand-ice: 188 84% 26%;
+    --brand-teal: 177 64% 33%;
+
+    --accent-glow: #379d3629;
+    --glass-fill: #ffffffb8;
+    --glass-ring: #0a0e1424;
+    --glass-edge: #ffffffcc;
+    --glass-hover: #0a0e140d;
+    --brand-shadow: 0 1px 2px #00000014, 0 16px 48px -20px #00000029;
+
+    --sidebar-background: 210 25% 96%;
+    --sidebar-foreground: 216 33% 6%;
     --header-background: 0 0% 100%;
-    --header-foreground: 222.2 84% 4.9%;
-    --board-background: 220 13% 95%;
+    --header-foreground: 216 33% 6%;
+    --board-background: 210 22% 95%;
     --list-background: 0 0% 100%;
-    --card-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-    --card-hover-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+    --card-shadow: var(--brand-shadow);
+    --card-hover-shadow: 0 1px 2px #0000001a, 0 24px 70px -20px #00000033;
+
+    /* Legacy RGB hooks for older utility classes */
+    --brand-primary-rgb: 55, 157, 54;
+    --brand-secondary-rgb: 10, 14, 20;
+    --brand-accent-rgb: 36, 107, 36;
+    --brand-success-rgb: 55, 157, 54;
+    --brand-warning-rgb: 217, 119, 6;
+    --brand-error-rgb: 220, 38, 38;
   }
 
   .dark {
-    /* Dark theme - Spektif optimized */
-    --background: 222.2 84% 4.9%; /* Very dark blue-gray */
-    --foreground: 210 40% 98%;
-    --card: 217.2 32.6% 17.5%; /* Slightly lighter than background */
-    --card-foreground: 210 40% 98%;
-    --popover: 217.2 32.6% 17.5%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 142 69% 58%; /* Spektif green in dark mode */
-    --primary-foreground: 222.2 84% 4.9%; /* Dark text on green */
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 142 69% 58%;
+    /* Exact Spektif dark palette (agency site) */
+    --background: 220 38% 3%; /* #05070B */
+    --foreground: 214 41% 97%; /* #F3F6FA */
+    --foreground-2: 214 18% 77%; /* #B9C2CE */
+    --foreground-3: 216 12% 60%; /* #8D97A6 */
+    --surface-raised: 217 35% 7%; /* #0C1119 */
+    --surface-sunk: 220 43% 1%; /* #020305 */
+    --card: 217 35% 7%;
+    --card-foreground: 214 41% 97%;
+    --popover: 217 35% 7%;
+    --popover-foreground: 214 41% 97%;
+    --primary: 119 49% 41%; /* #379D36 */
+    --primary-hover: 105 57% 44%; /* #51B030 */
+    --primary-foreground: 125 67% 4%; /* #030F04 */
+    --secondary: 217 35% 7%;
+    --secondary-foreground: 214 41% 97%;
+    --muted: 217 35% 7%;
+    --muted-foreground: 216 12% 60%;
+    --accent: 217 35% 7%;
+    --accent-foreground: 214 41% 97%;
+    --accent-text: 105 57% 44%; /* #51B030 */
+    --destructive: 0 63% 31%;
+    --destructive-foreground: 214 41% 97%;
+    --border: 214 41% 97% / 0.1; /* #F3F6FA1A */
+    --border-subtle: 214 41% 97% / 0.05; /* #F3F6FA0D */
+    --input: 214 41% 97% / 0.1;
+    --ring: 105 57% 44%;
 
-    /* Dark theme specific */
-    --sidebar-background: 217.2 32.6% 15.5%;
-    --sidebar-foreground: 210 40% 98%;
-    --header-background: 217.2 32.6% 17.5%;
-    --header-foreground: 210 40% 98%;
-    --board-background: 222.2 84% 4.9%;
-    --list-background: 217.2 32.6% 17.5%;
-    --card-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
-    --card-hover-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.3), 0 2px 4px -2px rgb(0 0 0 / 0.3);
+    --brand-primary: 119 49% 41%;
+    --brand-primary-hover: 105 57% 44%;
+    --brand-accent: 105 57% 44%;
+    --brand-success: 105 57% 44%;
+    --brand-warning: 38 92% 50%;
+    --brand-error: 0 84% 60%;
+    --brand-indigo: 249 98% 52%;
+    --brand-ice: 191 100% 85%; /* #B2EDFF */
+    --brand-teal: 176 55% 52%; /* #3FC8C0 */
+
+    --accent-glow: #51b03029;
+    --glass-fill: #10141994;
+    --glass-ring: #b9d3db24;
+    --glass-edge: #f7fdff1a;
+    --glass-hover: #f7fdff12;
+    --brand-shadow: 0 1px 2px #0009, 0 24px 70px -20px #000000e6;
+
+    --sidebar-background: 217 35% 7%;
+    --sidebar-foreground: 214 41% 97%;
+    --header-background: 217 35% 7%;
+    --header-foreground: 214 41% 97%;
+    --board-background: 220 38% 3%;
+    --list-background: 217 35% 7%;
+    --card-shadow: var(--brand-shadow);
+    --card-hover-shadow: 0 1px 2px #0009, 0 28px 80px -18px #000000f0;
+
+    --brand-primary-rgb: 55, 157, 54;
+    --brand-secondary-rgb: 5, 7, 11;
+    --brand-accent-rgb: 81, 176, 48;
+    --brand-success-rgb: 81, 176, 48;
+    --brand-warning-rgb: 245, 158, 11;
+    --brand-error-rgb: 239, 68, 68;
+
+    color-scheme: dark;
   }
 }
 
@@ -83,25 +142,33 @@
   * {
     @apply border-border;
   }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .font-display {
+    font-family: var(--font-display), var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .font-ui {
+    font-family: var(--font-ui), var(--font-body), ui-sans-serif, system-ui, sans-serif;
   }
 }
 
-/* Spektif custom styles */
 .spektif-gradient {
   background: linear-gradient(
     135deg,
-    rgb(var(--brand-primary-rgb)) 0%,
-    rgb(var(--brand-accent-rgb)) 100%
+    hsl(var(--brand-primary)) 0%,
+    hsl(var(--brand-accent)) 100%
   );
 }
 
 .spektif-logo {
-  color: rgb(var(--brand-primary-rgb));
+  color: hsl(var(--brand-primary));
 }
 
-/* Theme-aware board styles */
 .board-background {
   background-color: hsl(var(--board-background));
 }
@@ -120,7 +187,6 @@
   color: hsl(var(--header-foreground));
 }
 
-/* Enhanced card styles */
 .card-shadow {
   box-shadow: var(--card-shadow);
 }
@@ -129,91 +195,71 @@
   box-shadow: var(--card-hover-shadow);
 }
 
-/* Custom scrollbar with theme support */
+.glass-surface {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-ring);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    var(--brand-shadow);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: hsl(var(--muted));
+  background: hsl(var(--surface-sunk));
 }
 
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--muted-foreground) / 0.3);
+  background: hsl(var(--foreground-3) / 0.4);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.5);
+  background: hsl(var(--foreground-3) / 0.6);
 }
 
-.dark ::-webkit-scrollbar-track {
-  background: hsl(var(--muted));
-}
-
-.dark ::-webkit-scrollbar-thumb {
-  background: hsl(var(--muted-foreground) / 0.3);
-}
-
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.5);
-}
-
-/* Brand color utilities */
 .text-brand-primary {
-  color: rgb(var(--brand-primary-rgb));
+  color: hsl(var(--brand-primary));
 }
 
 .bg-brand-primary {
-  background-color: rgb(var(--brand-primary-rgb));
+  background-color: hsl(var(--brand-primary));
 }
 
 .border-brand-primary {
-  border-color: rgb(var(--brand-primary-rgb));
+  border-color: hsl(var(--brand-primary));
 }
 
 .text-brand-accent {
-  color: rgb(var(--brand-accent-rgb));
+  color: hsl(var(--brand-accent));
 }
 
 .bg-brand-accent {
-  background-color: rgb(var(--brand-accent-rgb));
+  background-color: hsl(var(--brand-accent));
 }
 
-/* Theme transition */
-* {
-  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  transition-duration: 200ms;
-}
-
-/* Dark mode enhancements */
-.dark {
-  color-scheme: dark;
-}
-
-.dark .spektif-gradient {
-  /* Slightly muted gradient for dark mode */
-  background: linear-gradient(
-    135deg,
-    rgb(var(--brand-primary-rgb) / 0.9) 0%,
-    rgb(var(--brand-accent-rgb) / 0.9) 100%
-  );
-}
-
-/* Focus styles */
 .focus-visible\:ring-brand-primary:focus-visible {
-  --tw-ring-color: rgb(var(--brand-primary-rgb));
+  --tw-ring-color: hsl(var(--brand-primary));
 }
 
-/* High contrast mode support */
+@media (prefers-reduced-motion: reduce) {
+  .animate-grid-drift,
+  .animate-hero-enter {
+    animation: none !important;
+  }
+}
+
 @media (prefers-contrast: high) {
   :root {
-    --border: 0 0% 20%;
+    --border: 216 33% 6% / 0.4;
   }
 
   .dark {
-    --border: 0 0% 80%;
+    --border: 214 41% 97% / 0.4;
   }
 }

@@ -22,7 +22,10 @@
     "contact": "Kontakt",
     "chat": "Chat",
     "accounting": "Księgowość",
-    "calendar": "Kalendarz"
+    "calendar": "Kalendarz",
+    "features": "Funkcje",
+    "menu": "Menu",
+    "primary": "Menu główne"
   },
   "auth": {
     "login": "Zaloguj się",
@@ -30,7 +33,7 @@
     "password": "Hasło",
     "welcome": "Witamy",
     "invalidCredentials": "Nieprawidłowy email lub hasło",
-    "loginDescription": "Zaloguj się do swojego konta Spektif Agency",
+    "loginDescription": "Zaloguj się na konto {productName}",
     "demoTitle": "Wypróbuj demo",
     "demoAdmin": "Administrator",
     "demoEmployee": "Pracownik",
@@ -39,7 +42,13 @@
     "registrationClosedTitle": "Rejestracja jest zamknięta w wersji demo",
     "registrationClosedDescription": "Ta wersja demo nie ma publicznej rejestracji. Konta tworzy administrator.",
     "backToLogin": "Wróć do logowania",
-    "loginFailed": "Nie udało się zalogować. Spróbuj ponownie."
+    "loginFailed": "Nie udało się zalogować. Spróbuj ponownie.",
+    "eyebrow": "Logowanie",
+    "demoEyebrow": "Demo",
+    "demoAdminHint": "Panel administratora, tablice i zespół.",
+    "demoEmployeeHint": "Przypisane tablice i zadania.",
+    "demoAccountantHint": "Widok księgowości i wynagrodzeń.",
+    "demoClientHint": "Portal klienta i śledzenie projektów."
   },
   "dashboard": {
     "recentActivity": "Ostatnia aktywność",
@@ -424,21 +433,21 @@
     }
   },
   "hero": {
-    "title": "Spektif Sprawia, Że Dotrzesz Do Świata.",
-    "subtitle": "Przestrzeń robocza, kalendarz i system czatu specjalnie zaprojektowany dla Twojej agencji mediów społecznościowych",
-    "cta": "O nas",
+    "title": "Cała praca agencji w jednym panelu.",
+    "subtitle": "Tablice, portal klienta, księgowość, czat i kalendarze.",
+    "cta": "Zaloguj się",
     "features": {
       "workspace": {
-        "title": "Przestrzeń robocza",
-        "description": "Zarządzanie projektami w stylu Trello"
+        "title": "Tablice",
+        "description": "Karty na żywo"
       },
       "calendar": {
         "title": "Kalendarz",
-        "description": "Zintegrowany kalendarz projektu"
+        "description": "Kalendarze org. i tablic"
       },
       "chat": {
-        "title": "Chat",
-        "description": "Komunikacja w czasie rzeczywistym"
+        "title": "Czat",
+        "description": "Kanały i wiadomości"
       },
       "accounting": {
         "title": "Księgowość",
@@ -447,7 +456,7 @@
     }
   },
   "footer": {
-    "copyright": "© 2024 Spektif Agency. Wszelkie prawa zastrzeżone."
+    "copyright": "© {productName}. Wszelkie prawa zastrzeżone."
   },
   "scopes": {
     "label": "Zakres",
@@ -673,17 +682,62 @@
     "phonePlaceholder": "+48 600 123 456"
   },
   "landing": {
-    "featuresTitle": "Ze Spektif Agency",
-    "featuresSubtitle": "Wynieś swoją agencję social media na szczyt cyfrowego świata",
-    "collaborationTitle": "Współpraca zespołowa",
-    "collaborationDescription": "Współpracuj z zespołem w czasie rzeczywistym i śledź każde zadanie",
-    "calendarTitle": "Kalendarz projektów",
-    "calendarDescription": "Śledź wszystkie terminy projektów w jednym miejscu",
-    "accountingTitle": "Księgowość",
-    "accountingDescription": "Przychody, koszty i płace w jednym miejscu",
-    "ctaTitle": "Gotowy, by wypróbować Spektif Agency?",
-    "ctaSubtitle": "Zaloguj się kontem demo i poznaj tablice, czat oraz księgowość",
-    "ctaButton": "Zacznij"
+    "eyebrow": "Przestrzeń agencji",
+    "headline": "Cała praca agencji w jednym panelu.",
+    "subline": "Tablice, portal klienta, księgowość, czat, kalendarze i powiadomienia — przestrzeń zaprojektowana dla Spektif Group.",
+    "tryDemo": {
+      "eyebrow": "Odkryj",
+      "title": "Wypróbuj demo",
+      "description": "Od razu otwórz tablice, czat i księgowość na gotowych rolach."
+    },
+    "signIn": {
+      "eyebrow": "Kontynuuj",
+      "title": "Zaloguj się",
+      "description": "Wróć do panelu; praca czeka dokładnie tam, gdzie ją zostawiłeś."
+    },
+    "features": {
+      "eyebrow": "Funkcje",
+      "title": "To, co produkt robi dziś",
+      "subtitle": "Prawdziwe funkcje tej aplikacji — bez sztucznych liczb i opinii.",
+      "items": {
+        "boards": {
+          "title": "Tablice i karty",
+          "description": "Listy, karty, załączniki i checklisty aktualizują się na żywo; układaj je przeciąganiem."
+        },
+        "portal": {
+          "title": "Portal klienta",
+          "description": "Klienci widzą swoje tablice, dziennik pracy i kalendarze bez edycji kart."
+        },
+        "accounting": {
+          "title": "Księgowość i płace",
+          "description": "Przychody, koszty i wynagrodzenia z panelu oraz z kart."
+        },
+        "chat": {
+          "title": "Czat zespołu",
+          "description": "Kanały, wiadomości prywatne i liczniki nieprzeczytanych w jednym miejscu."
+        },
+        "calendars": {
+          "title": "Kalendarze",
+          "description": "Kalendarze organizacji i tablic z wydarzeniami oraz terminami kart."
+        },
+        "notifications": {
+          "title": "Powiadomienia i wzmianki",
+          "description": "Wzmianki, przypomnienia o terminach i dzwonek powiadomień w aplikacji."
+        },
+        "languages": {
+          "title": "Trzy języki",
+          "description": "Interfejs po turecku, angielsku i polsku — wybór jest zapamiętywany."
+        }
+      }
+    },
+    "credit": {
+      "eyebrow": "Dla Spektif",
+      "body": "Ten system powstał dla <agency>Spektif Group</agency> — agencji komunikacyjnej w Ankarze. {productName} łączy tablice, zespół i klientów w jednym miejscu."
+    },
+    "footer": {
+      "tagline": "Przestrzeń robocza agencji",
+      "privacy": "Prywatność"
+    }
   },
   "employeeDashboard": {
     "greeting": "Cześć, {name}",
@@ -731,9 +785,9 @@
     "removeItem": "Usuń element"
   },
   "metadata": {
-    "title": "Spektif Agency – Strategie cyfrowe",
-    "titleTemplate": "%s | Spektif Agency",
-    "description": "Tablice, kalendarz, czat i księgowość dla agencji social media."
+    "title": "{productName} – Przestrzeń agencji",
+    "titleTemplate": "%s | {productName}",
+    "description": "Tablice, kalendarz, czat, księgowość i portal klienta — jeden panel dla agencji."
   },
   "errors": {
     "AUTH_REQUIRED": "Musisz się zalogować, aby to zrobić.",
@@ -786,5 +840,11 @@
     "ACCOUNTING_AMOUNT_REQUIRED": "Wpisu bez kwoty nie można oznaczyć jako opłaconego.",
     "COMMENT_NOT_FOUND": "Nie znaleziono komentarza.",
     "COMMENT_DELETE_FORBIDDEN": "Ten komentarz może usunąć tylko autor, administrator lub dyrektor."
+  },
+  "privacy": {
+    "eyebrow": "Prawne",
+    "title": "Prywatność",
+    "comingSoon": "Polityka prywatności zostanie dodana wkrótce.",
+    "backHome": "Wróć do {productName}"
   }
 }

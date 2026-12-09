@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Inter } from 'next/font/google'
+import { IBM_Plex_Sans, Instrument_Sans, Unbounded } from 'next/font/google'
 import { NextIntlClientProvider } from 'next-intl'
 import { getMessages, getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
@@ -7,15 +7,38 @@ import '../globals.css'
 import { ThemeProvider } from '@/components/providers/theme-provider'
 import { NextAuthProvider } from '@/components/providers/session-provider'
 import { isLocale, locales } from '@/lib/locales'
+import { config } from '@/lib/config'
 import { Toaster } from 'sonner'
 
-const inter = Inter({ subsets: ['latin'] })
+const ibmPlexSans = IBM_Plex_Sans({
+  subsets: ['latin', 'latin-ext'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-body',
+  display: 'swap',
+})
+
+const instrumentSans = Instrument_Sans({
+  subsets: ['latin', 'latin-ext'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-ui',
+  display: 'swap',
+})
+
+const unbounded = Unbounded({
+  subsets: ['latin', 'latin-ext'],
+  weight: ['500', '600', '700'],
+  variable: '--font-display',
+  display: 'swap',
+})
 
 export async function generateMetadata({ params: { locale } }: { params: { locale: string } }): Promise<Metadata> {
   const t = await getTranslations({ locale, namespace: 'metadata' })
   return {
-    title: { default: t('title'), template: t('titleTemplate') },
-    description: t('description'),
+    title: {
+      default: t('title', { productName: config.productName }),
+      template: t('titleTemplate', { productName: config.productName }),
+    },
+    description: t('description', { productName: config.productName }),
   }
 }
 
@@ -30,17 +53,17 @@ export default async function LocaleLayout({
   children: React.ReactNode
   params: { locale: string }
 }) {
-  // Validate that the incoming `locale` parameter is valid
   if (!isLocale(locale)) {
     notFound()
   }
 
-  // Providing all messages to the client side is the easiest way to get started
   const messages = await getMessages()
 
   return (
     <html lang={locale} suppressHydrationWarning>
-      <body className={inter.className}>
+      <body
+        className={`${ibmPlexSans.variable} ${instrumentSans.variable} ${unbounded.variable} font-body`}
+      >
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"

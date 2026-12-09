@@ -22,7 +22,10 @@
     "contact": "Bize Ulaşın",
     "chat": "Chat",
     "accounting": "Muhasebe",
-    "calendar": "Takvim"
+    "calendar": "Takvim",
+    "features": "Özellikler",
+    "menu": "Menü",
+    "primary": "Ana menü"
   },
   "auth": {
     "login": "Giriş Yap",
@@ -30,7 +33,7 @@
     "password": "Şifre",
     "welcome": "Hoş geldiniz",
     "invalidCredentials": "Geçersiz email veya şifre",
-    "loginDescription": "Spektif Agency hesabınıza giriş yapın",
+    "loginDescription": "{productName} hesabınıza giriş yapın",
     "demoTitle": "Demoyu deneyin",
     "demoAdmin": "Yönetici",
     "demoEmployee": "Çalışan",
@@ -39,7 +42,13 @@
     "registrationClosedTitle": "Kayıt demoda kapalı",
     "registrationClosedDescription": "Bu demo sürümünde herkese açık kayıt yoktur. Hesaplar yönetici tarafından oluşturulur.",
     "backToLogin": "Giriş sayfasına dön",
-    "loginFailed": "Giriş yapılamadı. Lütfen tekrar deneyin."
+    "loginFailed": "Giriş yapılamadı. Lütfen tekrar deneyin.",
+    "eyebrow": "Giriş",
+    "demoEyebrow": "Demo",
+    "demoAdminHint": "Yönetici paneli, panolar ve ekip yönetimi.",
+    "demoEmployeeHint": "Atanmış panolar ve görevler.",
+    "demoAccountantHint": "Muhasebe ve bordro görünümü.",
+    "demoClientHint": "Müşteri portalı ve proje takibi."
   },
   "dashboard": {
     "recentActivity": "Son Aktiviteler",
@@ -424,21 +433,21 @@
     }
   },
   "hero": {
-    "title": "Spektif Sizi El Aleme Reklam Eder.",
-    "subtitle": "Sosyal medya ajansınız için özel olarak tasarlanmış workspace, takvim ve chat sistemi",
-    "cta": "Hakkımızda",
+    "title": "Ajansın tüm işi, tek panelde.",
+    "subtitle": "Panolar, müşteri portalı, muhasebe, sohbet ve takvim.",
+    "cta": "Giriş Yap",
     "features": {
       "workspace": {
-        "title": "Workspace",
-        "description": "Trello-tarzı proje yönetimi"
+        "title": "Panolar",
+        "description": "Gerçek zamanlı kartlar"
       },
       "calendar": {
         "title": "Takvim",
-        "description": "Entegre proje takviminiz"
+        "description": "Organizasyon ve pano takvimleri"
       },
       "chat": {
-        "title": "Chat",
-        "description": "Gerçek zamanlı iletişim"
+        "title": "Sohbet",
+        "description": "Kanallar ve özel mesajlar"
       },
       "accounting": {
         "title": "Muhasebe",
@@ -447,7 +456,7 @@
     }
   },
   "footer": {
-    "copyright": "© 2024 Spektif Agency. Tüm hakları saklıdır."
+    "copyright": "© {productName}. Tüm hakları saklıdır."
   },
   "scopes": {
     "label": "Kapsam",
@@ -673,17 +682,62 @@
     "phonePlaceholder": "+90 555 123 45 67"
   },
   "landing": {
-    "featuresTitle": "Spektif Agency ile",
-    "featuresSubtitle": "Sosyal medya ajansınızı dijital dünyanın zirvesine taşıyın",
-    "collaborationTitle": "Ekip işbirliği",
-    "collaborationDescription": "Ekibinizle gerçek zamanlı işbirliği yapın, görevleri takip edin",
-    "calendarTitle": "Proje takviminiz",
-    "calendarDescription": "Tüm proje son tarihlerinizi tek yerden takip edin",
-    "accountingTitle": "Muhasebe",
-    "accountingDescription": "Gelir, gider ve bordro tek yerde",
-    "ctaTitle": "Spektif Agency'yi denemeye hazır mısınız?",
-    "ctaSubtitle": "Demo hesabıyla giriş yapın; panoları, sohbeti ve muhasebeyi keşfedin",
-    "ctaButton": "Başlayın"
+    "eyebrow": "Ajans paneli",
+    "headline": "Ajansın tüm işi, tek panelde.",
+    "subline": "Panolar, müşteri portalı, muhasebe, sohbet, takvim ve bildirimler — Spektif Group için tasarlanmış bir çalışma alanı.",
+    "tryDemo": {
+      "eyebrow": "Keşfet",
+      "title": "Demoyu dene",
+      "description": "Hazır rollerle panoları, sohbeti ve muhasebeyi hemen aç."
+    },
+    "signIn": {
+      "eyebrow": "Devam et",
+      "title": "Giriş yap",
+      "description": "Hesabınla paneline dön; iş kaldığın yerden sürer."
+    },
+    "features": {
+      "eyebrow": "Özellikler",
+      "title": "Ajansın günlük işi için gerekenler",
+      "subtitle": "Bu üründe bugün çalışan özellikler — abartısız, eksiksiz.",
+      "items": {
+        "boards": {
+          "title": "Panolar ve kartlar",
+          "description": "Listeler, kartlar, ekler ve checklist’ler gerçek zamanlı güncellenir; sürükle-bırak ile düzenle."
+        },
+        "portal": {
+          "title": "Müşteri portalı",
+          "description": "Müşteriler kendi panolarını, iş günlüğünü ve takvimlerini görür; kartları değiştiremez."
+        },
+        "accounting": {
+          "title": "Muhasebe ve bordro",
+          "description": "Gelir, gider ve maaş kayıtlarını panellerde ve kartlardan yönet."
+        },
+        "chat": {
+          "title": "Ekip sohbeti",
+          "description": "Kanallar, özel mesajlar ve okunmamış sayaçları aynı yerde."
+        },
+        "calendars": {
+          "title": "Takvimler",
+          "description": "Organizasyon ve pano takvimleri; etkinlikler ve kart son tarihleri bir arada."
+        },
+        "notifications": {
+          "title": "Bildirimler ve bahsetmeler",
+          "description": "Mention’lar, son tarih hatırlatmaları ve uygulama içi bildirim zili."
+        },
+        "languages": {
+          "title": "Üç dil",
+          "description": "Arayüz Türkçe, İngilizce ve Lehçe — dil seçimi hatırlanır."
+        }
+      }
+    },
+    "credit": {
+      "eyebrow": "Spektif için",
+      "body": "Bu sistem <agency>Spektif Group</agency> için geliştirildi — Ankara’da bir iletişim ajansı. {productName}, ajansın panolarını, ekibini ve müşterilerini tek yerde tutar."
+    },
+    "footer": {
+      "tagline": "Ajans çalışma alanı",
+      "privacy": "Gizlilik"
+    }
   },
   "employeeDashboard": {
     "greeting": "Merhaba, {name}",
@@ -731,9 +785,9 @@
     "removeItem": "Öğeyi kaldır"
   },
   "metadata": {
-    "title": "Spektif Agency – Dijital Stratejiler",
-    "titleTemplate": "%s | Spektif Agency",
-    "description": "Sosyal medya ajansları için panolar, takvim, sohbet ve muhasebe."
+    "title": "{productName} – Ajans çalışma alanı",
+    "titleTemplate": "%s | {productName}",
+    "description": "Panolar, takvim, sohbet, muhasebe ve müşteri portalı — ajansınız için tek panel."
   },
   "errors": {
     "AUTH_REQUIRED": "Bunun için giriş yapmanız gerekiyor.",
@@ -786,5 +840,11 @@
     "ACCOUNTING_AMOUNT_REQUIRED": "Tutarı olmayan bir kayıt ödendi olarak işaretlenemez.",
     "COMMENT_NOT_FOUND": "Yorum bulunamadı.",
     "COMMENT_DELETE_FORBIDDEN": "Bu yorumu yalnızca yazarı, bir yönetici veya bir direktör silebilir."
+  },
+  "privacy": {
+    "eyebrow": "Yasal",
+    "title": "Gizlilik",
+    "comingSoon": "Gizlilik metni yakında eklenecek.",
+    "backHome": "{productName} ana sayfasına dön"
   }
 }

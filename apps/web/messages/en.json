@@ -22,7 +22,10 @@
     "contact": "Contact",
     "chat": "Chat",
     "accounting": "Accounting",
-    "calendar": "Calendar"
+    "calendar": "Calendar",
+    "features": "Features",
+    "menu": "Menu",
+    "primary": "Primary"
   },
   "auth": {
     "login": "Sign In",
@@ -30,7 +33,7 @@
     "password": "Password",
     "welcome": "Welcome",
     "invalidCredentials": "Invalid email or password",
-    "loginDescription": "Sign in to your Spektif Agency account",
+    "loginDescription": "Sign in to your {productName} account",
     "demoTitle": "Try the demo",
     "demoAdmin": "Admin",
     "demoEmployee": "Employee",
@@ -39,7 +42,13 @@
     "registrationClosedTitle": "Registration is closed in the demo",
     "registrationClosedDescription": "This demo has no public sign-up. Accounts are created by an administrator.",
     "backToLogin": "Back to login",
-    "loginFailed": "Could not sign in. Please try again."
+    "loginFailed": "Could not sign in. Please try again.",
+    "eyebrow": "Sign in",
+    "demoEyebrow": "Demo",
+    "demoAdminHint": "Admin panel, boards and team management.",
+    "demoEmployeeHint": "Assigned boards and tasks.",
+    "demoAccountantHint": "Accounting and payroll view.",
+    "demoClientHint": "Client portal and project tracking."
   },
   "dashboard": {
     "recentActivity": "Recent Activity",
@@ -424,21 +433,21 @@
     }
   },
   "hero": {
-    "title": "Spektif Makes You Reach The World.",
-    "subtitle": "Workspace, calendar, and chat system specially designed for your social media agency",
-    "cta": "About Us",
+    "title": "Your agency’s whole job, one panel.",
+    "subtitle": "Boards, client portal, accounting, chat and calendars.",
+    "cta": "Sign in",
     "features": {
       "workspace": {
-        "title": "Workspace",
-        "description": "Trello-style project management"
+        "title": "Boards",
+        "description": "Realtime cards"
       },
       "calendar": {
         "title": "Calendar",
-        "description": "Integrated project calendar"
+        "description": "Org and board calendars"
       },
       "chat": {
         "title": "Chat",
-        "description": "Real-time communication"
+        "description": "Channels and DMs"
       },
       "accounting": {
         "title": "Accounting",
@@ -447,7 +456,7 @@
     }
   },
   "footer": {
-    "copyright": "© 2024 Spektif Agency. All rights reserved."
+    "copyright": "© {productName}. All rights reserved."
   },
   "scopes": {
     "label": "Scope",
@@ -673,17 +682,62 @@
     "phonePlaceholder": "+1 555 123 4567"
   },
   "landing": {
-    "featuresTitle": "With Spektif Agency",
-    "featuresSubtitle": "Take your social media agency to the top of the digital world",
-    "collaborationTitle": "Team collaboration",
-    "collaborationDescription": "Collaborate with your team in real time and track every task",
-    "calendarTitle": "Your project calendar",
-    "calendarDescription": "Follow all your project deadlines in one place",
-    "accountingTitle": "Accounting",
-    "accountingDescription": "Income, expenses and payroll in one place",
-    "ctaTitle": "Ready to try Spektif Agency?",
-    "ctaSubtitle": "Sign in with a demo account and explore the boards, chat and accounting",
-    "ctaButton": "Get started"
+    "eyebrow": "Agency workspace",
+    "headline": "Your agency’s whole job, one panel.",
+    "subline": "Boards, client portal, accounting, chat, calendars and notifications — a workspace built for Spektif Group.",
+    "tryDemo": {
+      "eyebrow": "Explore",
+      "title": "Try the demo",
+      "description": "Open boards, chat and accounting instantly with ready-made roles."
+    },
+    "signIn": {
+      "eyebrow": "Continue",
+      "title": "Sign in",
+      "description": "Return to your panel; work picks up where you left it."
+    },
+    "features": {
+      "eyebrow": "Features",
+      "title": "What the product does today",
+      "subtitle": "Real features that ship in this app — no fake metrics or testimonials.",
+      "items": {
+        "boards": {
+          "title": "Boards & cards",
+          "description": "Lists, cards, attachments and checklists update in realtime; rearrange with drag and drop."
+        },
+        "portal": {
+          "title": "Client portal",
+          "description": "Clients see their boards, work log and calendars without editing cards."
+        },
+        "accounting": {
+          "title": "Accounting & payroll",
+          "description": "Track income, expenses and salaries from the panel and from cards."
+        },
+        "chat": {
+          "title": "Team chat",
+          "description": "Channels, direct messages and unread counts in one place."
+        },
+        "calendars": {
+          "title": "Calendars",
+          "description": "Organization and board calendars with events and card due dates together."
+        },
+        "notifications": {
+          "title": "Notifications & mentions",
+          "description": "Mentions, deadline reminders and an in-app notification bell."
+        },
+        "languages": {
+          "title": "Three languages",
+          "description": "Turkish, English and Polish UI — the choice is remembered."
+        }
+      }
+    },
+    "credit": {
+      "eyebrow": "Made for Spektif",
+      "body": "This system was built for <agency>Spektif Group</agency>, a communication agency in Ankara. {productName} keeps boards, team and clients in one place."
+    },
+    "footer": {
+      "tagline": "Agency workspace",
+      "privacy": "Privacy"
+    }
   },
   "employeeDashboard": {
     "greeting": "Hello, {name}",
@@ -731,9 +785,9 @@
     "removeItem": "Remove item"
   },
   "metadata": {
-    "title": "Spektif Agency – Digital Strategies",
-    "titleTemplate": "%s | Spektif Agency",
-    "description": "Boards, calendar, chat and accounting for social media agencies."
+    "title": "{productName} – Agency workspace",
+    "titleTemplate": "%s | {productName}",
+    "description": "Boards, calendar, chat, accounting and a client portal — one panel for your agency."
   },
   "errors": {
     "AUTH_REQUIRED": "You need to sign in to do this.",
@@ -786,5 +840,11 @@
     "ACCOUNTING_AMOUNT_REQUIRED": "An entry without an amount cannot be marked as paid.",
     "COMMENT_NOT_FOUND": "Comment not found.",
     "COMMENT_DELETE_FORBIDDEN": "Only the author, an administrator or a director can delete this comment."
+  },
+  "privacy": {
+    "eyebrow": "Legal",
+    "title": "Privacy",
+    "comingSoon": "The privacy policy will be added soon.",
+    "backHome": "Back to {productName}"
   }
 }

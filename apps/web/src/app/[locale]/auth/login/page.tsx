@@ -1,15 +1,18 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getSession } from 'next-auth/react'
-import { Link, useRouter } from '@/lib/navigation'
 import { useTranslations } from 'next-intl'
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Link, useRouter } from '@/lib/navigation'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { ActionCard } from '@/components/brand/action-card'
+import { Eyebrow } from '@/components/brand/eyebrow'
+import { GridBackdrop } from '@/components/brand/grid-backdrop'
+import { LogoMark } from '@/components/brand/logo-mark'
 import { InvalidCredentialsError, signInWithCredentials } from '@/lib/auth-client'
 import { config } from '@/lib/config'
 import { DEMO_ACCOUNTS } from '@/lib/demo-accounts'
@@ -22,6 +25,15 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const router = useRouter()
   const t = useTranslations()
+
+  useEffect(() => {
+    if (window.location.hash !== '#demo') return
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    document.getElementById('demo')?.scrollIntoView({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      block: 'start',
+    })
+  }, [])
 
   const login = async (loginEmail: string, loginPassword: string) => {
     setIsLoading(true)
@@ -58,101 +70,103 @@ export default function LoginPage() {
     client: t('auth.demoClient'),
   }
 
+  const demoDescriptions = {
+    admin: t('auth.demoAdminHint'),
+    employee: t('auth.demoEmployeeHint'),
+    accountant: t('auth.demoAccountantHint'),
+    client: t('auth.demoClientHint'),
+  }
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted/50 p-4">
-      <div className="w-full max-w-md">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center space-x-2">
-            <div className="w-10 h-10 bg-brand-primary rounded-lg flex items-center justify-center">
-              <span className="text-black font-bold text-xl">S</span>
-            </div>
-            <div className="text-left">
-              <div className="text-2xl font-bold text-brand-primary">{t('common.brandName')}</div>
-              <div className="text-sm text-muted-foreground">{t('common.tagline')}</div>
-            </div>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-4 py-16">
+      <GridBackdrop />
+
+      <div className="relative z-10 w-full max-w-md">
+        <div className="mb-8 flex flex-col items-center text-center">
+          <Link href="/" className="inline-flex flex-col items-center">
+            <LogoMark size={80} variant="badge" showWordmark />
           </Link>
         </div>
 
-        {/* Language and Theme Switchers */}
-        <div className="flex justify-center space-x-2 mb-6">
+        <div className="mb-6 flex justify-center gap-2">
           <LanguageSwitcher />
           <ThemeSwitcher />
         </div>
 
-        <Card className="border-brand-primary/20 card-shadow">
-          <CardHeader className="space-y-1">
-            <CardTitle className="text-2xl font-bold text-center">
+        <div className="rounded-card border border-glass-ring bg-glass-fill p-6 shadow-brand backdrop-blur-xl md:p-8">
+          <div className="mb-6 space-y-2 text-center">
+            <Eyebrow>{t('auth.eyebrow')}</Eyebrow>
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
               {t('auth.welcome')}
-            </CardTitle>
-            <CardDescription className="text-center">
-              {t('auth.loginDescription')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="email">{t('auth.email')}</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder={t('common.emailPlaceholder')}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
+            </h1>
+            <p className="text-sm text-foreground-2">
+              {t('auth.loginDescription', { productName: config.productName })}
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="email">{t('auth.email')}</Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder={t('common.emailPlaceholder')}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className="bg-surface-sunk/60"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">{t('auth.password')}</Label>
+              <Input
+                id="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="bg-surface-sunk/60"
+              />
+            </div>
+
+            {error ? (
+              <div className="text-center text-sm text-destructive" role="alert">
+                {error}
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">{t('auth.password')}</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
+            ) : null}
 
-              {error && (
-                <div className="text-sm text-destructive text-center">
-                  {error}
-                </div>
-              )}
+            <Button
+              type="submit"
+              className="w-full bg-primary text-primary-foreground hover:bg-primary-hover"
+              disabled={isLoading}
+            >
+              {isLoading ? t('common.loading') : t('auth.login')}
+            </Button>
+          </form>
+        </div>
 
-              <Button
-                type="submit"
-                className="w-full bg-brand-primary text-black hover:bg-brand-accent"
-                disabled={isLoading}
-              >
-                {isLoading ? t('common.loading') : t('auth.login')}
-              </Button>
-            </form>
-
-          </CardContent>
-        </Card>
-
-        {config.demoMode && (
-          <div className="mt-4 p-4 bg-muted/50 rounded-lg space-y-3">
-            <p className="text-sm text-muted-foreground text-center font-medium">{t('auth.demoTitle')}</p>
-            <div className="grid grid-cols-2 gap-2">
-              {DEMO_ACCOUNTS.map(account => (
-                <Button
+        {config.demoMode ? (
+          <div id="demo" className="mt-6 scroll-mt-24 space-y-3">
+            <p className="text-center text-sm font-medium text-foreground-2">{t('auth.demoTitle')}</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {DEMO_ACCOUNTS.map((account) => (
+                <ActionCard
                   key={account.role}
-                  type="button"
-                  variant="outline"
+                  eyebrow={t('auth.demoEyebrow')}
+                  title={demoLabels[account.role]}
+                  description={demoDescriptions[account.role]}
                   disabled={isLoading}
                   onClick={() => {
                     setEmail(account.email)
                     setPassword(account.password)
                     void login(account.email, account.password)
                   }}
-                >
-                  {demoLabels[account.role]}
-                </Button>
+                  className="p-4"
+                />
               ))}
             </div>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   )
