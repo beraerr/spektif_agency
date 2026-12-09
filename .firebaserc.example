@@ -1,0 +1,5 @@
+{
+  "projects": {
+    "prod": "your-firebase-project-id"
+  }
+}

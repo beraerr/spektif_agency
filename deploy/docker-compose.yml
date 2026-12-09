@@ -1,0 +1,59 @@
+# Spektif web app on the VPS. Only the Next.js container lives here; Caddy runs in another compose project
+# and reaches this container over the shared external network (see deploy/Caddyfile.snippet).
+#
+#   cp deploy/.env.build.example   deploy/.env.build     # NEXT_PUBLIC_* values (baked into the image) + network name
+#   cp deploy/.env.runtime.example deploy/.env.runtime   # server-only secrets
+#   docker compose --env-file deploy/.env.build -f deploy/docker-compose.yml up -d --build
+#
+# `--env-file` feeds the ${...} substitutions below (build args, network name); `.env.runtime` is passed to the
+# running container only.
+
+services:
+  web:
+    container_name: spektif-web
+    image: spektif-web:latest
+    build:
+      context: ..
+      dockerfile: Dockerfile.web
+      # Build args come from deploy/.env.build (--env-file). Required ones fail loudly when they are missing.
+      args:
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID:?set it in deploy/.env.build}
+        NEXT_PUBLIC_FIREBASE_FUNCTIONS_URL: ${NEXT_PUBLIC_FIREBASE_FUNCTIONS_URL:?set it in deploy/.env.build}
+        NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY:?set it in deploy/.env.build}
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:?set it in deploy/.env.build}
+        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET:-}
+        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:-}
+        NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:?set it in deploy/.env.build}
+        NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID: ${NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID:-}
+        NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-false}
+        NEXT_PUBLIC_PRODUCT_NAME: ${NEXT_PUBLIC_PRODUCT_NAME:-Spektif}
+        NEXT_PUBLIC_SHOW_CLIENT_CREDIT: ${NEXT_PUBLIC_SHOW_CLIENT_CREDIT:-true}
+    env_file:
+      # Runtime secrets only: NEXTAUTH_SECRET, NEXTAUTH_URL, FIREBASE_SERVICE_ACCOUNT_BASE64.
+      - .env.runtime
+    restart: unless-stopped
+    # No published port: Caddy reaches the container as spektif-web:3000 over the shared network.
+    # Alternative without a shared network: remove `networks` below, uncomment `ports` and let Caddy
+    # (or the host) proxy to 127.0.0.1:3100.
+    # ports:
+    #   - "127.0.0.1:3100:3000"
+    networks:
+      - caddy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  caddy:
+    # The existing network the Caddy container is attached to (create it once with `docker network create`
+    # if it does not exist). Its name is configurable because it differs between setups.
+    external: true
+    name: ${CADDY_NETWORK:-caddy}

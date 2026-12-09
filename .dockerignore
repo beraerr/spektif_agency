@@ -1,0 +1,37 @@
+# Build context of Dockerfile.web. Keep secrets and local state out of the image.
+.git
+.cursor
+.turbo
+.vscode
+.idea
+
+# Dependencies and build output (installed / built inside the image)
+**/node_modules
+**/.next
+**/.next-check
+**/.next*
+**/*.tsbuildinfo
+**/dist
+**/out
+
+# Environment files: nothing but the placeholders ever enters the image
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local emulator data and logs
+emulator-data
+firebase-export-*
+*.log
+.firebase
+
+# Not part of the web image
+functions
+deploy
+scripts
+.docs.zip
+.docs
+continue.config.json
+Dockerfile*
+docker-compose*.yml
+*.md

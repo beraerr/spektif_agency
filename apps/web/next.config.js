@@ -1,3 +1,5 @@
+const path = require('node:path')
+
 /** @type {import('next').NextConfig} */
 const withNextIntl = require('next-intl/plugin')('./src/i18n.ts')
 
@@ -6,8 +8,15 @@ const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   // Workspace package ships TypeScript sources; Next compiles them with the app.
   transpilePackages: ['@spektif/shared'],
+  // Self-contained server build (`.next/standalone`) for the Docker image.
+  output: 'standalone',
   experimental: {
+    // Trace from the monorepo root so the workspace package and hoisted node_modules end up in the standalone output.
+    outputFileTracingRoot: path.join(__dirname, '../..'),
+    // Reads the service account at runtime; loaded by Node instead of being bundled.
     serverComponentsExternalPackages: ['firebase-admin'],
+    // Startup checks of the production configuration (src/instrumentation.ts).
+    instrumentationHook: true,
   },
   images: {
     domains: [
@@ -21,8 +30,6 @@ const nextConfig = {
     // Disable Next.js built-in telemetry
     NEXT_TELEMETRY_DISABLED: '1',
   },
-  // Enable standalone output for better Vercel deployment (only in production)
-  ...(process.env.NODE_ENV === 'production' && { output: 'standalone' }),
 }
 
 module.exports = withNextIntl(nextConfig)

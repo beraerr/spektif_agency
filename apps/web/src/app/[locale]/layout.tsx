@@ -9,6 +9,7 @@ import { NextAuthProvider } from '@/components/providers/session-provider'
 import { isLocale, locales } from '@/lib/locales'
 import { config } from '@/lib/config'
 import { Toaster } from 'sonner'
+import { DemoBanner } from '@/components/demo-banner'
 
 const ibmPlexSans = IBM_Plex_Sans({
   subsets: ['latin', 'latin-ext'],
@@ -73,6 +74,7 @@ export default async function LocaleLayout({
           <NextAuthProvider>
             <NextIntlClientProvider messages={messages}>
               <div className="min-h-screen bg-background text-foreground">
+                <DemoBanner />
                 {children}
                 <Toaster richColors />
               </div>

@@ -80,3 +80,14 @@ continue.config.json
 functions/lib/
 # Copied from packages/shared on functions build (source of truth stays in packages/shared)
 functions/src/shared/
+
+# Deployment: real values live only on the machines that deploy
+.firebaserc
+deploy/.env.build
+deploy/.env.runtime
+functions/.env.*
+!functions/.env.example
+# Service account keys must never be committed
+*service-account*.json
+*serviceAccount*.json
+*-firebase-adminsdk-*.json

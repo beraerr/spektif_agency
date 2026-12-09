@@ -789,6 +789,10 @@
     "titleTemplate": "%s | {productName}",
     "description": "Tablice, kalendarz, czat, księgowość i portal klienta — jeden panel dla agencji."
   },
+  "demoBanner": {
+    "message": "Demo — dane są resetowane co noc",
+    "dismiss": "Zamknij"
+  },
   "errors": {
     "AUTH_REQUIRED": "Musisz się zalogować, aby to zrobić.",
     "AUTH_TOKEN_INVALID": "Twoja sesja wygasła. Zaloguj się ponownie.",
@@ -828,6 +832,10 @@
     "CLIENT_CHANNEL_STAFF_ONLY": "Kanały klientów mogą tworzyć tylko pracownicy agencji.",
     "SEED_EMULATOR_ONLY": "Dane demonstracyjne można tworzyć tylko w lokalnym emulatorze.",
     "REMINDERS_EMULATOR_ONLY": "Przypomnienia o terminach można uruchomić tylko w lokalnym emulatorze.",
+    "DEMO_ACCOUNT_CREDENTIALS_LOCKED": "E-maila i hasła kont demo nie można zmieniać.",
+    "DEMO_ACCOUNT_PROTECTED": "Kont demo nie można usunąć ani wyłączyć.",
+    "DEMO_ADMIN_ROLE_LOCKED": "Roli administratora demo nie można zmienić.",
+    "DEMO_STORAGE_LIMIT_REACHED": "Magazyn plików wersji demo jest pełny (limit: {maxMb} MB). Pliki są czyszczone co noc.",
     "MENTION_DUPLICATE": "Każdą osobę można oznaczyć tylko raz.",
     "MENTION_NOT_ALLOWED": "Możesz oznaczać tylko pracowników, którzy mają dostęp do tej tablicy.",
     "VALIDATION_REQUIRED_FIELD": "Brakuje wymaganego pola.",
