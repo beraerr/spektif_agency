@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import { useTranslations } from 'next-intl'
-import { initialsOf } from '@/lib/people'
+import { PersonAvatar } from '@/components/brand/person-avatar'
 import type { PeopleById } from '@/hooks/use-staff-names'
 
 const MAX_AVATARS = 4
@@ -14,11 +14,10 @@ interface BoardMemberAvatarsProps {
   people: PeopleById
   /** False while the names are still being loaded: nothing is reported as unknown yet. */
   loaded: boolean
-  className?: string
 }
 
-/** Initials of the first board members (the name as tooltip), and "+n" for the rest. */
-export function BoardMemberAvatars({ memberIds, people, loaded, className = 'border-gray-300 bg-blue-500 text-white' }: BoardMemberAvatarsProps) {
+/** Gradient-ringed initials of the first board members (the name as tooltip), and "+n" for the rest. */
+export function BoardMemberAvatars({ memberIds, people, loaded }: BoardMemberAvatarsProps) {
   const t = useTranslations('boards')
 
   useEffect(() => {
@@ -34,22 +33,23 @@ export function BoardMemberAvatars({ memberIds, people, loaded, className = 'bor
     <div className="flex -space-x-2">
       {memberIds.slice(0, MAX_AVATARS).map(id => {
         const person = people.get(id)
+        if (!person && !loaded) {
+          return <span key={id} className="size-7 rounded-full bg-glass-hover" aria-hidden />
+        }
         return (
-          <div
+          <PersonAvatar
             key={id}
-            title={person?.name ?? (loaded ? t('unknownMember') : undefined)}
-            className={`w-8 h-8 rounded-full border-2 flex items-center justify-center font-medium text-xs shadow-sm ${
-              person || !loaded ? className : 'border-gray-300 bg-gray-200 text-gray-500'
-            }`}
-          >
-            {person ? initialsOf(person.name) : loaded ? '?' : ''}
-          </div>
+            id={id}
+            name={person?.name ?? '?'}
+            title={person?.name ?? t('unknownMember')}
+            size="sm"
+          />
         )
       })}
       {memberIds.length > MAX_AVATARS && (
-        <div className="w-8 h-8 rounded-full border-2 border-white bg-white/30 backdrop-blur-sm flex items-center justify-center text-gray-600 font-medium text-xs">
+        <span className="inline-flex size-7 items-center justify-center rounded-full border border-hairline bg-glass-fill font-ui text-[0.6875rem] font-semibold text-foreground-2 backdrop-blur-sm">
           +{memberIds.length - MAX_AVATARS}
-        </div>
+        </span>
       )}
     </div>
   )

@@ -98,7 +98,7 @@ export function LogoMark({
             width={size}
             height={size}
             priority
-            className={`h-full w-full ${rounded} object-cover`}
+            className={`h-full w-full ${rounded} object-contain`}
           />
         </div>
       </div>

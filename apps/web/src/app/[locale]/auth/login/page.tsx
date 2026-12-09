@@ -7,10 +7,9 @@ import { Link, useRouter } from '@/lib/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { ThemeSwitcher } from '@/components/theme-switcher'
-import { LanguageSwitcher } from '@/components/language-switcher'
 import { ActionCard } from '@/components/brand/action-card'
 import { Eyebrow } from '@/components/brand/eyebrow'
+import { GlassNav } from '@/components/brand/glass-nav'
 import { GridBackdrop } from '@/components/brand/grid-backdrop'
 import { LogoMark } from '@/components/brand/logo-mark'
 import { InvalidCredentialsError, signInWithCredentials } from '@/lib/auth-client'
@@ -78,19 +77,21 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-4 py-16">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-4 pb-16 pt-28">
       <GridBackdrop />
+      <GlassNav
+        items={[
+          { id: 'features', label: t('nav.features'), href: '/#features' },
+          { id: 'login', label: t('auth.login'), href: '/auth/login' },
+        ]}
+        activeId="login"
+      />
 
       <div className="relative z-10 w-full max-w-md">
         <div className="mb-8 flex flex-col items-center text-center">
           <Link href="/" className="inline-flex flex-col items-center">
             <LogoMark size={80} variant="badge" showWordmark />
           </Link>
-        </div>
-
-        <div className="mb-6 flex justify-center gap-2">
-          <LanguageSwitcher />
-          <ThemeSwitcher />
         </div>
 
         <div className="rounded-card border border-glass-ring bg-glass-fill p-6 shadow-brand backdrop-blur-xl md:p-8">

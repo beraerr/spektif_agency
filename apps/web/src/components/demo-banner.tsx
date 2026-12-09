@@ -25,12 +25,15 @@ export function DemoBanner() {
   if (!config.demoMode || status !== 'authenticated' || dismissed) return null
 
   return (
-    <div role="status" className="flex items-center justify-center gap-3 bg-primary/10 px-4 py-1.5 text-xs text-foreground">
+    <div
+      role="status"
+      className="relative z-20 flex min-h-8 items-center justify-center gap-3 bg-gradient-brand px-4 py-1 font-ui text-xs font-medium text-primary-foreground shadow-[inset_0_-1px_0_#ffffff33]"
+    >
       <span>{t('message')}</span>
       <button
         type="button"
         aria-label={t('dismiss')}
-        className="rounded p-0.5 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2"
+        className="rounded-full p-0.5 opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2"
         onClick={() => {
           window.sessionStorage.setItem(DISMISSED_KEY, 'true')
           setDismissed(true)

@@ -99,7 +99,77 @@
     "activityNoAccess": "Etkinlik akışına erişim izniniz yok",
     "activityLoadFailed": "Etkinlikler yüklenemedi",
     "deadlinesNoAccess": "Son tarihlere erişim izniniz yok",
-    "retry": "Tekrar dene"
+    "retry": "Tekrar dene",
+    "greetings": {
+      "morning": "Günaydın, <strong>{name}</strong>",
+      "afternoon": "Tünaydın, <strong>{name}</strong>",
+      "evening": "İyi akşamlar, <strong>{name}</strong>",
+      "night": "Geç saatlere kaldın, <strong>{name}</strong>?"
+    },
+    "subtitleAdmin": "Çalışma alanında şu an neler olduğuna bir bak.",
+    "subtitleEmployee": "Panoların, görevlerin ve son tarihlerin burada.",
+    "kpi": {
+      "unavailable": "Şu an kullanılamıyor",
+      "boards": {
+        "label": "Panolar",
+        "hint": "Çalışma alanında"
+      },
+      "dueSoon": {
+        "label": "Yaklaşanlar",
+        "hint": "Önümüzdeki {days} günde süresi dolan kartlar"
+      },
+      "open": {
+        "label": "Açık kartlar",
+        "hint": "Grafik: önümüzdeki {weeks} haftanın son tarihleri"
+      },
+      "overdue": {
+        "label": "Geciken",
+        "hint": "Son tarihi geçmiş açık kartlar",
+        "mineHint": "Son tarihi geçmiş açık kartların"
+      },
+      "mine": {
+        "hint": "Kartların, grafik: önümüzdeki {days} günün son tarihleri"
+      },
+      "inProgress": {
+        "hint": "Üzerinde çalıştığın kartlar"
+      },
+      "completed": {
+        "hint": "Tamamlandı listesinde"
+      }
+    },
+    "money": {
+      "label": "Bu ay",
+      "loading": "Muhasebe özeti yükleniyor…",
+      "loadFailed": "Muhasebe özeti yüklenemedi",
+      "retry": "Tekrar dene",
+      "net": "Net (ödenen gelir eksi giderler)",
+      "income": "Gelir (ödenen)",
+      "expenses": "Gider",
+      "splitLabel": "Gelir, gelir ile giderin toplamının %{percent}'i"
+    },
+    "boardsTitle": "Panoların",
+    "allBoards": "Tüm panolar",
+    "board": {
+      "progress": "{total} karttan {done} tanesi tamam",
+      "noCards": "Henüz kart yok",
+      "progressLabel": "{title} ilerlemesi",
+      "nextDue": "Sıradaki son tarih {date}",
+      "noDue": "Son tarih yok"
+    },
+    "deadlineGroups": {
+      "overdue": "Geciken",
+      "today": "Bugün",
+      "tomorrow": "Yarın",
+      "week": "Bu hafta"
+    },
+    "deadlinesLoading": "Son tarihler yükleniyor…",
+    "activityLoading": "Etkinlik yükleniyor…",
+    "empty": {
+      "boardsAdmin": "İlk panonu Panolar sayfasından oluştur.",
+      "deadlines": "Önümüzdeki hafta son tarihi olan kartlar burada görünür.",
+      "activity": "Yeni panolar, kişiler ve ödemeler burada görünür.",
+      "tasks": "Üyesi olduğun kartlar burada görünür."
+    }
   },
   "boards": {
     "newBoard": "Yeni Board",
@@ -645,7 +715,8 @@
       "deleted": "Çalışan silindi",
       "fillAll": "Lütfen tüm alanları doldurun",
       "invalidEmail": "Geçerli bir e-posta adresi girin"
-    }
+    },
+    "forbidden": "Çalışanları yalnızca yöneticiler yönetebilir."
   },
   "clients": {
     "title": "Müşteriler",
@@ -679,7 +750,8 @@
       "deleted": "Müşteri silindi",
       "nameAndEmailRequired": "İsim ve e-posta zorunludur"
     },
-    "phonePlaceholder": "+90 555 123 45 67"
+    "phonePlaceholder": "+90 555 123 45 67",
+    "forbidden": "Müşterileri yalnızca yöneticiler yönetebilir."
   },
   "landing": {
     "eyebrow": "Ajans paneli",
@@ -723,10 +795,6 @@
         "notifications": {
           "title": "Bildirimler ve bahsetmeler",
           "description": "Mention’lar, son tarih hatırlatmaları ve uygulama içi bildirim zili."
-        },
-        "languages": {
-          "title": "Üç dil",
-          "description": "Arayüz Türkçe, İngilizce ve Lehçe — dil seçimi hatırlanır."
         }
       }
     },
@@ -854,5 +922,66 @@
     "title": "Gizlilik",
     "comingSoon": "Gizlilik metni yakında eklenecek.",
     "backHome": "{productName} ana sayfasına dön"
+  },
+  "shell": {
+    "nav": {
+      "dashboard": "Panel",
+      "boards": "Panolar",
+      "calendar": "Takvim",
+      "chat": "Sohbet",
+      "accounting": "Muhasebe",
+      "employees": "Çalışanlar",
+      "clients": "Müşteriler"
+    },
+    "primaryNav": "Ana gezinme",
+    "pinnedBoards": "Sabitlenen panolar",
+    "collapseSidebar": "Kenar çubuğunu daralt",
+    "expandSidebar": "Kenar çubuğunu genişlet",
+    "openMenu": "Gezinmeyi aç",
+    "closeMenu": "Gezinmeyi kapat",
+    "menuDescription": "Sayfalar, sabitlenen panolar ve hesabınız",
+    "userMenu": "Hesap menüsü",
+    "breadcrumbs": "Sayfa yolu",
+    "palette": {
+      "trigger": "Ara",
+      "open": "Komut paletini aç",
+      "title": "Komut paleti",
+      "description": "Bir sayfaya, panoya ya da karta git",
+      "placeholder": "Sayfa, pano ya da kart yazın…",
+      "empty": "Sonuç bulunamadı",
+      "pages": "Sayfalar",
+      "boards": "Panolar",
+      "cards": "Kartlar"
+    }
+  },
+  "dev": {
+    "design": {
+      "title": "Tasarım sistemi",
+      "intro": "Geliştirme referansı. Bu sayfa üretim derlemelerinde bulunmaz.",
+      "light": "Açık tema",
+      "dark": "Koyu tema",
+      "gradients": "Gradyanlar",
+      "typography": "Tipografi",
+      "typeSample": "{name}: hızlı kahverengi tilki",
+      "cards": "Cam kartlar",
+      "buttons": "Düğmeler",
+      "primary": "Birincil",
+      "danger": "Tehlike",
+      "outline": "Çerçeveli",
+      "secondary": "İkincil",
+      "ghost": "Hayalet",
+      "disabled": "Devre dışı",
+      "chips": "Etiketler ve palet",
+      "success": "Başarılı",
+      "info": "Bilgi",
+      "warning": "Uyarı",
+      "brand": "Marka",
+      "neutral": "Nötr",
+      "motion": "Hareket",
+      "replay": "Girişi yeniden oynat",
+      "kpi": "Örnek",
+      "kpiHint": "Örnek seri, yalnızca tasarım sayfası",
+      "hover": "Işık için üzerine gel"
+    }
   }
 }

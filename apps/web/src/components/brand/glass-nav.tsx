@@ -15,12 +15,12 @@ export type GlassNavItem = {
   id: string
   label: string
   href: string
-  primary?: boolean
 }
 
 type GlassNavProps = {
   items: GlassNavItem[]
-  activeId?: string
+  /** The item for where the user is (route or in-view section); the others stay plain. */
+  activeId?: string | null
   className?: string
 }
 
@@ -28,73 +28,77 @@ function isHashHref(href: string): boolean {
   return href.startsWith('#')
 }
 
+const focusRing =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+
+function NavLink({
+  item,
+  active,
+  onNavigate,
+  className,
+}: {
+  item: GlassNavItem
+  active: boolean
+  onNavigate?: () => void
+  className?: string
+}) {
+  const classes = cn(
+    'rounded-full px-4 py-2 font-ui text-sm font-semibold transition-colors duration-200',
+    focusRing,
+    active
+      ? 'btn-gradient'
+      : 'text-foreground-2 hover:bg-glass-hover hover:text-foreground',
+    className
+  )
+  const current = active ? (isHashHref(item.href) ? 'location' : 'page') : undefined
+  return isHashHref(item.href) ? (
+    <a href={item.href} onClick={onNavigate} aria-current={current} className={classes}>
+      {item.label}
+    </a>
+  ) : (
+    <Link href={item.href} onClick={onNavigate} aria-current={current} className={classes}>
+      {item.label}
+    </Link>
+  )
+}
+
 /**
- * Floating glass pill navigation. Collapses into a menu on small screens.
+ * Floating glass pill navigation. Collapses into a menu on small screens. The same `NavLink` renders the
+ * desktop and the phone menu, so the active state is always identical.
  */
-export function GlassNav({ items, activeId, className }: GlassNavProps) {
+export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
   const t = useTranslations('nav')
   const [open, setOpen] = useState(false)
-  const primary = items.find((item) => item.primary)
-  const links = items.filter((item) => !item.primary)
 
   return (
     <header className={cn('pointer-events-none fixed inset-x-0 top-0 z-40 px-4 pt-4', className)}>
       <div className="pointer-events-auto mx-auto flex max-w-5xl items-center justify-between gap-3">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 rounded-full border border-glass-ring bg-glass-fill px-3 py-2 shadow-brand backdrop-blur-xl"
+          className={cn(
+            'inline-flex h-12 shrink-0 items-center gap-2.5 rounded-full border border-glass-ring bg-glass-fill px-4 shadow-brand backdrop-blur-xl',
+            focusRing
+          )}
         >
           <Image
             src={BRAND_ICON}
             alt=""
-            width={28}
-            height={28}
-            className="rounded-[22%]"
+            width={32}
+            height={32}
+            className="size-8 shrink-0 rounded-[22%] object-contain"
           />
-          <span className="font-display text-sm font-semibold tracking-tight text-foreground">
+          <span className="whitespace-nowrap font-display text-sm font-semibold tracking-tight text-foreground">
             {config.productName}
           </span>
         </Link>
 
         <nav
           aria-label={t('primary')}
-          className="hidden items-center gap-1 rounded-full border border-glass-ring bg-glass-fill p-1.5 shadow-brand backdrop-blur-xl md:flex"
+          className="hidden h-12 items-center gap-1 rounded-full border border-glass-ring bg-glass-fill px-1.5 shadow-brand backdrop-blur-xl md:flex"
         >
-          {links.map((item) => {
-            const active = item.id === activeId
-            const className = cn(
-              'rounded-full px-4 py-2 text-sm font-medium transition-colors',
-              active
-                ? 'bg-foreground text-background'
-                : 'text-foreground-2 hover:bg-glass-hover hover:text-foreground'
-            )
-            return isHashHref(item.href) ? (
-              <a key={item.id} href={item.href} className={className}>
-                {item.label}
-              </a>
-            ) : (
-              <Link key={item.id} href={item.href} className={className}>
-                {item.label}
-              </Link>
-            )
-          })}
-          {primary ? (
-            isHashHref(primary.href) ? (
-              <a
-                href={primary.href}
-                className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
-              >
-                {primary.label}
-              </a>
-            ) : (
-              <Link
-                href={primary.href}
-                className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
-              >
-                {primary.label}
-              </Link>
-            )
-          ) : null}
+          {items.map((item) => (
+            <NavLink key={item.id} item={item} active={item.id === activeId} />
+          ))}
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
@@ -104,7 +108,10 @@ export function GlassNav({ items, activeId, className }: GlassNavProps) {
 
         <button
           type="button"
-          className="inline-flex size-11 items-center justify-center rounded-full border border-glass-ring bg-glass-fill text-foreground shadow-brand backdrop-blur-xl md:hidden"
+          className={cn(
+            'inline-flex size-12 shrink-0 items-center justify-center rounded-full border border-glass-ring bg-glass-fill text-foreground shadow-brand backdrop-blur-xl md:hidden',
+            focusRing
+          )}
           aria-expanded={open}
           aria-controls="mobile-nav"
           onClick={() => setOpen((value) => !value)}
@@ -120,35 +127,15 @@ export function GlassNav({ items, activeId, className }: GlassNavProps) {
           className="pointer-events-auto mx-auto mt-3 max-w-5xl rounded-card border border-glass-ring bg-glass-fill p-4 shadow-brand backdrop-blur-xl md:hidden"
         >
           <nav className="flex flex-col gap-1" aria-label={t('menu')}>
-            {items.map((item) => {
-              const className = cn(
-                'rounded-full px-4 py-3 text-sm font-medium',
-                item.primary
-                  ? 'bg-primary text-center text-primary-foreground'
-                  : item.id === activeId
-                    ? 'bg-foreground text-background'
-                    : 'text-foreground-2 hover:bg-glass-hover hover:text-foreground'
-              )
-              return isHashHref(item.href) ? (
-                <a
-                  key={item.id}
-                  href={item.href}
-                  onClick={() => setOpen(false)}
-                  className={className}
-                >
-                  {item.label}
-                </a>
-              ) : (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  onClick={() => setOpen(false)}
-                  className={className}
-                >
-                  {item.label}
-                </Link>
-              )
-            })}
+            {items.map((item) => (
+              <NavLink
+                key={item.id}
+                item={item}
+                active={item.id === activeId}
+                onNavigate={() => setOpen(false)}
+                className="py-3"
+              />
+            ))}
           </nav>
           <div className="mt-4 flex items-center gap-2 border-t border-border pt-4">
             <LanguageSwitcher />

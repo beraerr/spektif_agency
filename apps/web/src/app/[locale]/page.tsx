@@ -3,7 +3,6 @@
 import {
   Bell,
   CalendarDays,
-  Languages,
   LayoutDashboard,
   MessageSquare,
   Receipt,
@@ -20,6 +19,7 @@ import { Link } from '@/lib/navigation'
 import { config } from '@/lib/config'
 import { cn } from '@/lib/utils'
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion'
+import { useScrollSpy } from '@/hooks/use-scroll-spy'
 
 const FEATURE_ICONS = {
   boards: LayoutDashboard,
@@ -28,7 +28,6 @@ const FEATURE_ICONS = {
   chat: MessageSquare,
   calendars: CalendarDays,
   notifications: Bell,
-  languages: Languages,
 } as const
 
 type FeatureKey = keyof typeof FEATURE_ICONS
@@ -40,7 +39,6 @@ const FEATURE_KEYS: FeatureKey[] = [
   'chat',
   'calendars',
   'notifications',
-  'languages',
 ]
 
 export default function HomePage() {
@@ -53,13 +51,15 @@ export default function HomePage() {
 
   const navItems = [
     { id: 'features', label: tNav('features'), href: '#features' },
-    { id: 'login', label: tAuth('login'), href: '/auth/login', primary: true },
+    { id: 'login', label: tAuth('login'), href: '/auth/login' },
   ]
+  // "Features" is the active item while that section is in view; on the hero nothing is highlighted.
+  const activeSection = useScrollSpy(['features'])
 
   return (
     <div className="relative min-h-screen overflow-x-hidden">
       <GridBackdrop />
-      <GlassNav items={navItems} />
+      <GlassNav items={navItems} activeId={activeSection} />
 
       <main className="relative z-10">
         <section

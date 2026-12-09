@@ -19,17 +19,20 @@ function queryOf(searchParams: URLSearchParams): Record<string, string | string[
   return query
 }
 
-export function LanguageSwitcher() {
-  const locale = useLocale()
+/** Switches the UI language; the page and its query stay, the middleware stores the choice in the NEXT_LOCALE cookie. */
+export function useLocaleSwitch(): (next: Locale) => void {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const t = useTranslations('settings')
-
-  // The page and its query stay; the middleware stores the choice in the NEXT_LOCALE cookie.
-  const switchTo = (next: Locale) => {
+  return (next) => {
     router.replace({ pathname, query: queryOf(searchParams) }, { locale: next })
   }
+}
+
+export function LanguageSwitcher() {
+  const locale = useLocale()
+  const switchTo = useLocaleSwitch()
+  const t = useTranslations('settings')
 
   return (
     <DropdownMenu>

@@ -99,7 +99,77 @@
     "activityNoAccess": "Nie masz dostępu do dziennika aktywności",
     "activityLoadFailed": "Nie udało się wczytać aktywności",
     "deadlinesNoAccess": "Nie masz dostępu do terminów",
-    "retry": "Spróbuj ponownie"
+    "retry": "Spróbuj ponownie",
+    "greetings": {
+      "morning": "Dzień dobry, <strong>{name}</strong>",
+      "afternoon": "Miłego popołudnia, <strong>{name}</strong>",
+      "evening": "Dobry wieczór, <strong>{name}</strong>",
+      "night": "Pracujesz do późna, <strong>{name}</strong>?"
+    },
+    "subtitleAdmin": "Oto, co dzieje się w Twojej przestrzeni roboczej.",
+    "subtitleEmployee": "Oto Twoje tablice, zadania i terminy.",
+    "kpi": {
+      "unavailable": "Chwilowo niedostępne",
+      "boards": {
+        "label": "Tablice",
+        "hint": "W Twojej przestrzeni roboczej"
+      },
+      "dueSoon": {
+        "label": "Wkrótce",
+        "hint": "Karty z terminem w ciągu {days} dni"
+      },
+      "open": {
+        "label": "Otwarte karty",
+        "hint": "Wykres: terminy w ciągu {weeks} tygodni"
+      },
+      "overdue": {
+        "label": "Zaległe",
+        "hint": "Otwarte karty po terminie",
+        "mineHint": "Twoje otwarte karty po terminie"
+      },
+      "mine": {
+        "hint": "Twoje karty, wykres: terminy w ciągu {days} dni"
+      },
+      "inProgress": {
+        "hint": "Karty, nad którymi pracujesz"
+      },
+      "completed": {
+        "hint": "Na liście zakończonych"
+      }
+    },
+    "money": {
+      "label": "Ten miesiąc",
+      "loading": "Ładowanie podsumowania księgowości…",
+      "loadFailed": "Nie udało się wczytać podsumowania księgowości",
+      "retry": "Spróbuj ponownie",
+      "net": "Netto (opłacone przychody minus wydatki)",
+      "income": "Przychody (opłacone)",
+      "expenses": "Wydatki",
+      "splitLabel": "Przychody stanowią {percent}% sumy przychodów i wydatków"
+    },
+    "boardsTitle": "Twoje tablice",
+    "allBoards": "Wszystkie tablice",
+    "board": {
+      "progress": "{done} z {total} kart gotowych",
+      "noCards": "Brak kart",
+      "progressLabel": "Postęp tablicy {title}",
+      "nextDue": "Najbliższy termin {date}",
+      "noDue": "Brak terminów"
+    },
+    "deadlineGroups": {
+      "overdue": "Zaległe",
+      "today": "Dzisiaj",
+      "tomorrow": "Jutro",
+      "week": "W tym tygodniu"
+    },
+    "deadlinesLoading": "Ładowanie terminów…",
+    "activityLoading": "Ładowanie aktywności…",
+    "empty": {
+      "boardsAdmin": "Utwórz pierwszą tablicę na stronie Tablice.",
+      "deadlines": "Karty z terminem w przyszłym tygodniu pojawią się tutaj.",
+      "activity": "Nowe tablice, osoby i płatności pojawią się tutaj.",
+      "tasks": "Karty, których jesteś członkiem, pojawią się tutaj."
+    }
   },
   "boards": {
     "newBoard": "Nowa tablica",
@@ -645,7 +715,8 @@
       "deleted": "Pracownik został usunięty",
       "fillAll": "Wypełnij wszystkie pola",
       "invalidEmail": "Podaj prawidłowy adres e-mail"
-    }
+    },
+    "forbidden": "Pracownikami mogą zarządzać tylko administratorzy."
   },
   "clients": {
     "title": "Klienci",
@@ -679,7 +750,8 @@
       "deleted": "Klient został usunięty",
       "nameAndEmailRequired": "Nazwa i e-mail są wymagane"
     },
-    "phonePlaceholder": "+48 600 123 456"
+    "phonePlaceholder": "+48 600 123 456",
+    "forbidden": "Klientami mogą zarządzać tylko administratorzy."
   },
   "landing": {
     "eyebrow": "Przestrzeń agencji",
@@ -723,10 +795,6 @@
         "notifications": {
           "title": "Powiadomienia i wzmianki",
           "description": "Wzmianki, przypomnienia o terminach i dzwonek powiadomień w aplikacji."
-        },
-        "languages": {
-          "title": "Trzy języki",
-          "description": "Interfejs po turecku, angielsku i polsku — wybór jest zapamiętywany."
         }
       }
     },
@@ -854,5 +922,66 @@
     "title": "Prywatność",
     "comingSoon": "Polityka prywatności zostanie dodana wkrótce.",
     "backHome": "Wróć do {productName}"
+  },
+  "shell": {
+    "nav": {
+      "dashboard": "Pulpit",
+      "boards": "Tablice",
+      "calendar": "Kalendarz",
+      "chat": "Czat",
+      "accounting": "Księgowość",
+      "employees": "Pracownicy",
+      "clients": "Klienci"
+    },
+    "primaryNav": "Główna nawigacja",
+    "pinnedBoards": "Przypięte tablice",
+    "collapseSidebar": "Zwiń panel boczny",
+    "expandSidebar": "Rozwiń panel boczny",
+    "openMenu": "Otwórz nawigację",
+    "closeMenu": "Zamknij nawigację",
+    "menuDescription": "Strony, przypięte tablice i Twoje konto",
+    "userMenu": "Menu konta",
+    "breadcrumbs": "Ścieżka strony",
+    "palette": {
+      "trigger": "Szukaj",
+      "open": "Otwórz paletę poleceń",
+      "title": "Paleta poleceń",
+      "description": "Przejdź do strony, tablicy lub karty",
+      "placeholder": "Wpisz stronę, tablicę lub kartę…",
+      "empty": "Nic nie znaleziono",
+      "pages": "Strony",
+      "boards": "Tablice",
+      "cards": "Karty"
+    }
+  },
+  "dev": {
+    "design": {
+      "title": "System projektowy",
+      "intro": "Materiał dla programistów. Ta strona nie istnieje w kompilacjach produkcyjnych.",
+      "light": "Motyw jasny",
+      "dark": "Motyw ciemny",
+      "gradients": "Gradienty",
+      "typography": "Typografia",
+      "typeSample": "{name}: szybki brązowy lis",
+      "cards": "Szklane karty",
+      "buttons": "Przyciski",
+      "primary": "Główny",
+      "danger": "Niebezpieczny",
+      "outline": "Obrysowany",
+      "secondary": "Drugorzędny",
+      "ghost": "Przezroczysty",
+      "disabled": "Wyłączony",
+      "chips": "Znaczniki i paleta",
+      "success": "Sukces",
+      "info": "Informacja",
+      "warning": "Ostrzeżenie",
+      "brand": "Marka",
+      "neutral": "Neutralny",
+      "motion": "Ruch",
+      "replay": "Odtwórz wejście ponownie",
+      "kpi": "Próbka",
+      "kpiHint": "Przykładowa seria, tylko strona projektowa",
+      "hover": "Najedź, by zobaczyć światło"
+    }
   }
 }

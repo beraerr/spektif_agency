@@ -99,7 +99,77 @@
     "activityNoAccess": "You do not have access to the activity feed",
     "activityLoadFailed": "Could not load the activity",
     "deadlinesNoAccess": "You do not have access to the deadlines",
-    "retry": "Try again"
+    "retry": "Try again",
+    "greetings": {
+      "morning": "Good morning, <strong>{name}</strong>",
+      "afternoon": "Good afternoon, <strong>{name}</strong>",
+      "evening": "Good evening, <strong>{name}</strong>",
+      "night": "Working late, <strong>{name}</strong>?"
+    },
+    "subtitleAdmin": "Here is what is happening across your workspace.",
+    "subtitleEmployee": "Here are your boards, tasks and deadlines.",
+    "kpi": {
+      "unavailable": "Not available right now",
+      "boards": {
+        "label": "Boards",
+        "hint": "In your workspace"
+      },
+      "dueSoon": {
+        "label": "Due soon",
+        "hint": "Cards due in the next {days} days"
+      },
+      "open": {
+        "label": "Open cards",
+        "hint": "Sparkline: due dates over the next {weeks} weeks"
+      },
+      "overdue": {
+        "label": "Overdue",
+        "hint": "Open cards past their due date",
+        "mineHint": "Your open cards past their due date"
+      },
+      "mine": {
+        "hint": "Your cards, sparkline: due in the next {days} days"
+      },
+      "inProgress": {
+        "hint": "Cards you are working on"
+      },
+      "completed": {
+        "hint": "In a done list"
+      }
+    },
+    "money": {
+      "label": "This month",
+      "loading": "Loading the accounting summary…",
+      "loadFailed": "Could not load the accounting summary",
+      "retry": "Try again",
+      "net": "Net (paid income minus expenses)",
+      "income": "Income (paid)",
+      "expenses": "Expenses",
+      "splitLabel": "Income is {percent}% of income plus expenses"
+    },
+    "boardsTitle": "Your boards",
+    "allBoards": "All boards",
+    "board": {
+      "progress": "{done} of {total} cards done",
+      "noCards": "No cards yet",
+      "progressLabel": "Progress of {title}",
+      "nextDue": "Next due {date}",
+      "noDue": "No due dates"
+    },
+    "deadlineGroups": {
+      "overdue": "Overdue",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "week": "This week"
+    },
+    "deadlinesLoading": "Loading deadlines…",
+    "activityLoading": "Loading activity…",
+    "empty": {
+      "boardsAdmin": "Create your first board on the Boards page.",
+      "deadlines": "Cards with a due date in the next week show up here.",
+      "activity": "New boards, people and payments will appear here.",
+      "tasks": "Cards you are a member of will appear here."
+    }
   },
   "boards": {
     "newBoard": "New Board",
@@ -645,7 +715,8 @@
       "deleted": "Employee deleted",
       "fillAll": "Please fill in all fields",
       "invalidEmail": "Enter a valid email address"
-    }
+    },
+    "forbidden": "Only administrators can manage employees."
   },
   "clients": {
     "title": "Clients",
@@ -679,7 +750,8 @@
       "deleted": "Client deleted",
       "nameAndEmailRequired": "Name and email are required"
     },
-    "phonePlaceholder": "+1 555 123 4567"
+    "phonePlaceholder": "+1 555 123 4567",
+    "forbidden": "Only administrators can manage clients."
   },
   "landing": {
     "eyebrow": "Agency workspace",
@@ -723,10 +795,6 @@
         "notifications": {
           "title": "Notifications & mentions",
           "description": "Mentions, deadline reminders and an in-app notification bell."
-        },
-        "languages": {
-          "title": "Three languages",
-          "description": "Turkish, English and Polish UI — the choice is remembered."
         }
       }
     },
@@ -854,5 +922,66 @@
     "title": "Privacy",
     "comingSoon": "The privacy policy will be added soon.",
     "backHome": "Back to {productName}"
+  },
+  "shell": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "boards": "Boards",
+      "calendar": "Calendar",
+      "chat": "Chat",
+      "accounting": "Accounting",
+      "employees": "Employees",
+      "clients": "Clients"
+    },
+    "primaryNav": "Main navigation",
+    "pinnedBoards": "Pinned boards",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "openMenu": "Open navigation",
+    "closeMenu": "Close navigation",
+    "menuDescription": "Pages, pinned boards and your account",
+    "userMenu": "Account menu",
+    "breadcrumbs": "Breadcrumbs",
+    "palette": {
+      "trigger": "Search",
+      "open": "Open the command palette",
+      "title": "Command palette",
+      "description": "Jump to a page, a board or a card",
+      "placeholder": "Type a page, board or card…",
+      "empty": "Nothing found",
+      "pages": "Pages",
+      "boards": "Boards",
+      "cards": "Cards"
+    }
+  },
+  "dev": {
+    "design": {
+      "title": "Design system",
+      "intro": "Development reference. This page does not exist in production builds.",
+      "light": "Light theme",
+      "dark": "Dark theme",
+      "gradients": "Gradients",
+      "typography": "Typography",
+      "typeSample": "{name}: the quick brown fox",
+      "cards": "Glass cards",
+      "buttons": "Buttons",
+      "primary": "Primary",
+      "danger": "Danger",
+      "outline": "Outline",
+      "secondary": "Secondary",
+      "ghost": "Ghost",
+      "disabled": "Disabled",
+      "chips": "Chips and palette",
+      "success": "Success",
+      "info": "Info",
+      "warning": "Warning",
+      "brand": "Brand",
+      "neutral": "Neutral",
+      "motion": "Motion",
+      "replay": "Replay entrance",
+      "kpi": "Specimen",
+      "kpiHint": "Sample series, design page only",
+      "hover": "Hover for the spotlight"
+    }
   }
 }

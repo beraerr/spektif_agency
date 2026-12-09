@@ -1,0 +1,127 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useSession } from 'next-auth/react'
+import { Command as CommandIcon, Menu, Search } from 'lucide-react'
+import { useTranslations } from 'next-intl'
+import { AppBackdrop } from '@/components/brand/app-backdrop'
+import { DemoBanner } from '@/components/demo-banner'
+import { NotificationBell } from '@/components/notifications/notification-bell'
+import { CommandPalette } from '@/components/shell/command-palette'
+import { ShellContext } from '@/components/shell/shell-context'
+import { Sidebar, SidebarContent, type SidebarUser } from '@/components/shell/sidebar'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { useSidebarCollapsed } from '@/hooks/use-sidebar-state'
+
+function useIsApplePlatform(): boolean {
+  const [apple, setApple] = useState(false)
+  useEffect(() => {
+    setApple(/mac|iphone|ipad|ipod/i.test(window.navigator.userAgent))
+  }, [])
+  return apple
+}
+
+/**
+ * The frame of every signed-in staff page: backdrop, demo notice, glass sidebar (a sheet on phones), a top bar with
+ * the page's title and actions, the bell and the command palette (Ctrl/Cmd+K).
+ */
+/** Physical key names shown in the shortcut hint; they are the same in every language. */
+const CONTROL_KEY_LABEL = 'Ctrl'
+const PALETTE_KEY_LABEL = 'K'
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const t = useTranslations('shell')
+  const tRole = useTranslations('organization.roles')
+  const { data: session } = useSession()
+  const user = session?.user
+  const [collapsed, setCollapsed] = useSidebarCollapsed(user?.id)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
+  const apple = useIsApplePlatform()
+
+  const openPalette = useCallback(() => setPaletteOpen(true), [])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault()
+        setPaletteOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const context = useMemo(() => ({ titleSlot, actionsSlot, openPalette }), [titleSlot, actionsSlot, openPalette])
+
+  if (!user?.organizationId) return null
+
+  const roleLabels = {
+    admin: tRole('admin'),
+    employee: tRole('employee'),
+    accountant: tRole('accountant'),
+  } as const
+  const roleKey = user.role.toLowerCase().trim()
+  const sidebarUser: SidebarUser = {
+    id: user.id,
+    name: user.name ?? '',
+    role: user.role,
+    roleLabel: roleKey === 'admin' || roleKey === 'employee' || roleKey === 'accountant' ? roleLabels[roleKey] : user.role,
+    organizationId: user.organizationId,
+  }
+
+  return (
+    <ShellContext.Provider value={context}>
+      <AppBackdrop />
+      <div className="relative z-10 flex h-screen flex-col">
+        <DemoBanner />
+        <div className="flex min-h-0 flex-1">
+          <Sidebar user={sidebarUser} collapsed={collapsed} onToggleCollapsed={() => setCollapsed(!collapsed)} />
+
+          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+            <SheetContent closeLabel={t('closeMenu')}>
+              <SheetTitle className="sr-only">{t('primaryNav')}</SheetTitle>
+              <SheetDescription className="sr-only">{t('menuDescription')}</SheetDescription>
+              <SidebarContent user={sidebarUser} collapsed={false} onNavigate={() => setMenuOpen(false)} />
+            </SheetContent>
+          </Sheet>
+
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="flex h-16 shrink-0 items-center gap-3 px-4 sm:px-6">
+              <button
+                type="button"
+                onClick={() => setMenuOpen(true)}
+                aria-label={t('openMenu')}
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-inner border border-hairline bg-glass-fill text-foreground backdrop-blur-md transition-colors hover:bg-glass-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+              >
+                <Menu className="size-5" aria-hidden />
+              </button>
+              <div ref={setTitleSlot} className="min-w-0 flex-1" />
+              <div ref={setActionsSlot} className="flex shrink-0 items-center gap-2" />
+              <button
+                type="button"
+                onClick={openPalette}
+                aria-label={t('palette.open')}
+                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-inner border border-hairline bg-glass-fill px-3 font-ui text-sm text-foreground-3 backdrop-blur-md transition-colors hover:bg-glass-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Search className="size-4" aria-hidden />
+                <span className="hidden md:inline">{t('palette.trigger')}</span>
+                <kbd className="hidden items-center gap-0.5 rounded-md border border-hairline px-1.5 py-0.5 font-ui text-[0.6875rem] text-foreground-3 md:inline-flex">
+                  {apple ? <CommandIcon className="size-3" aria-hidden /> : <span>{CONTROL_KEY_LABEL}</span>}
+                  <span>{PALETTE_KEY_LABEL}</span>
+                </kbd>
+              </button>
+              <NotificationBell />
+            </header>
+            <main id="main" className="min-h-0 flex-1 overflow-y-auto">
+              {children}
+            </main>
+          </div>
+        </div>
+      </div>
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} role={user.role} organizationId={user.organizationId} />
+    </ShellContext.Provider>
+  )
+}
