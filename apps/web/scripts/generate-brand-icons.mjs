@@ -32,15 +32,43 @@ icons = Path(${JSON.stringify(iconsDir)})
 app = Path(${JSON.stringify(appDir)})
 img = Image.open(src).convert("RGBA")
 w, h = img.size
-top = int(h * 0.02)
-bottom = int(h * 0.58)
-side_margin = int(w * 0.18)
-crop = img.crop((side_margin, top, w - side_margin, bottom))
-cw, ch = crop.size
-side = min(cw, ch)
-left = (cw - side) // 2
-top2 = (ch - side) // 2
-icon = crop.crop((left, top2, left + side, top2 + side))
+
+# Find the dark rounded square (the app mark) by its pixels instead of guessing
+# proportions: dark pixels in the upper part of the image (the wordmark below is
+# also dark, so stop at the first fully light row under the square).
+gray = img.convert("L")
+px = gray.load()
+NON_BACKGROUND = 200  # "not background": the square is dark with a green mark, the page is white
+dark_rows = [sum(1 for x in range(w) if px[x, y] < NON_BACKGROUND) > w * 0.25 for y in range(h)]
+# The square is the longest run of consecutive "mostly dark" rows (the wordmark
+# below it and any thin border lines are much shorter runs).
+best, run_start = (0, -1, -1), None
+for y, dark in enumerate(dark_rows + [False]):
+    if dark and run_start is None:
+        run_start = y
+    elif not dark and run_start is not None:
+        if y - run_start > best[0]:
+            best = (y - run_start, run_start, y - 1)
+        run_start = None
+if best[0] == 0:
+    raise SystemExit("Could not find the dark logo square in the source image")
+_, top, bottom = best
+height = bottom - top + 1
+cols = [x for x in range(w) if sum(1 for y in range(top, bottom + 1) if px[x, y] < NON_BACKGROUND) > height * 0.5]
+left, right = cols[0], cols[-1]
+side = max(right - left + 1, bottom - top + 1)
+cx, cy = (left + right + 1) // 2, (top + bottom + 1) // 2
+box = (cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side)
+icon = img.crop(box)
+
+# Make everything outside the rounded square transparent.
+from PIL import ImageDraw
+SCALE = 4
+mask = Image.new("L", (side * SCALE, side * SCALE), 0)
+ImageDraw.Draw(mask).rounded_rectangle(
+    (0, 0, side * SCALE - 1, side * SCALE - 1), radius=int(side * SCALE * 0.2), fill=255
+)
+icon.putalpha(mask.resize((side, side), Image.Resampling.LANCZOS))
 
 icon.resize((512, 512), Image.Resampling.LANCZOS).save(icons / "icon-source.png")
 for name, size in {
