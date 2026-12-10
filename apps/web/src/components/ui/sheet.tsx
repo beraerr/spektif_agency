@@ -30,12 +30,13 @@ interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof SheetP
   /** Accessible label of the close button. */
   closeLabel: string
   /** The edge the panel slides in from. */
-  side?: 'left' | 'right'
+  side?: 'left' | 'right' | 'bottom'
 }
 
 const SIDE_CLASSES = {
   left: 'left-0 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left',
   right: 'right-0 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
+  bottom: 'inset-x-0 bottom-0 top-auto h-auto max-h-[85vh] w-full max-w-none rounded-t-card border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
 } as const
 
 /** A panel that slides in from the left (the mobile sidebar) or the right (side sheets such as the calendar day). */

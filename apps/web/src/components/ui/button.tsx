@@ -12,7 +12,7 @@ const buttonVariants = cva(
         default: "btn-gradient",
         destructive: "btn-gradient-danger",
         outline:
-          "border border-hairline bg-glass-fill text-foreground backdrop-blur-md hover:border-foreground/25 hover:bg-glass-hover",
+          "gradient-border border bg-glass-fill text-foreground hover:bg-glass-hover",
         secondary:
           "bg-glass-hover text-foreground hover:bg-foreground/10",
         ghost: "text-foreground-2 hover:bg-glass-hover hover:text-foreground",

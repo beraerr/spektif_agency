@@ -1,13 +1,11 @@
 'use client'
 
-import {
-  Building2, CalendarDays, ChevronsLeft, ChevronsRight, LayoutDashboard, MessageSquare, Pin, Receipt, UserCheck,
-  Kanban, type LucideIcon
-} from 'lucide-react'
+import { ChevronsLeft, ChevronsRight, Pin } from 'lucide-react'
 import Image from 'next/image'
 import { LayoutGroup, motion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 import { ChatUnreadBadge } from '@/components/chat/chat-unread-badge'
+import { NAV_ICONS as ICONS } from '@/components/shell/nav-icons'
 import { UserMenu } from '@/components/shell/user-menu'
 import { useLiveBoards } from '@/contexts/live-boards-context'
 import { BRAND_ICON } from '@/lib/brand-assets'
@@ -17,16 +15,6 @@ import { activeNavId, navItemsFor, type NavId, type NavItem } from '@/lib/nav'
 import { gradientOf, paletteFor } from '@/lib/palette'
 import { boardPath } from '@/lib/routes'
 import { cn } from '@/lib/utils'
-
-const ICONS: Record<NavId, LucideIcon> = {
-  dashboard: LayoutDashboard,
-  boards: Kanban,
-  calendar: CalendarDays,
-  chat: MessageSquare,
-  accounting: Receipt,
-  employees: UserCheck,
-  clients: Building2,
-}
 
 const MAX_PINNED = 6
 
@@ -186,7 +174,7 @@ export function Sidebar({ className, ...props }: SidebarProps) {
     <aside
       data-collapsed={props.collapsed ? 'true' : 'false'}
       className={cn(
-        'glass-card my-3 ml-3 hidden shrink-0 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block',
+        'glass-card glass-blur my-3 ml-3 hidden shrink-0 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block',
         props.collapsed ? 'w-[4.5rem]' : 'w-64',
         className
       )}

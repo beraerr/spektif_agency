@@ -68,7 +68,7 @@ export function BoardTile({
             onClick={() => onTogglePin(board)}
             aria-pressed={pinned}
             aria-label={pinned ? tBoards('settings.unpin') : tBoards('settings.pin')}
-            className="inline-flex size-8 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white backdrop-blur-md transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+            className="inline-flex size-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
           >
             {pinBusy ? (
               <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -88,7 +88,7 @@ export function BoardTile({
             )}
           </motion.button>
         ) : pinned ? (
-          <span className="inline-flex size-8 items-center justify-center rounded-full border border-white/20 bg-black/35 text-[#f5b83d] backdrop-blur-md">
+          <span className="inline-flex size-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-[#f5b83d]">
             <Pin className="size-4 fill-current" aria-label={tBoards('settings.unpin')} />
           </span>
         ) : null}

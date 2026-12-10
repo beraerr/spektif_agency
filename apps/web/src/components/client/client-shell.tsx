@@ -6,6 +6,9 @@ import { useSession } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
 import { AppBackdrop } from '@/components/brand/app-backdrop'
 import { PersonAvatar } from '@/components/brand/person-avatar'
+import { ClientDock } from '@/components/client/client-dock'
+import { DOCK_CLEARANCE } from '@/components/shell/mobile-dock'
+import { cn } from '@/lib/utils'
 import { UserMenuItems } from '@/components/shell/user-menu'
 import { DemoBanner } from '@/components/demo-banner'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -25,17 +28,17 @@ export function ClientShell({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <AppBackdrop />
+      <div className="print:hidden"><AppBackdrop /></div>
       <div className="relative z-10 flex min-h-screen flex-col">
-        <DemoBanner />
-        <header className="sticky top-0 z-30 px-3 pt-3 sm:px-6">
-          <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 rounded-full border border-glass-ring bg-glass-fill px-3 shadow-brand backdrop-blur-xl sm:px-4">
+        <div className="print:hidden"><DemoBanner /></div>
+        <header className="sticky top-0 z-30 px-3 pt-3 sm:px-6 print:hidden">
+          <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 rounded-full border border-glass-ring bg-glass-fill px-3 shadow-brand glass-blur sm:px-4">
             <Link
               href="/client/dashboard"
               className="inline-flex min-w-0 items-center gap-2.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Image src={BRAND_ICON} alt="" width={32} height={32} className="size-8 shrink-0 object-contain" />
-              <span className="truncate font-display text-sm font-semibold leading-none tracking-tight text-foreground">
+              <span className="truncate py-1 font-display text-sm font-semibold leading-normal tracking-tight text-foreground">
                 {config.productName}
               </span>
             </Link>
@@ -62,10 +65,11 @@ export function ClientShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        <main id="main" className="flex-1">
+        <main id="main" className={cn('flex-1', DOCK_CLEARANCE)}>
           {children}
         </main>
       </div>
+      <ClientDock />
     </>
   )
 }

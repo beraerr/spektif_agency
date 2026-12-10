@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import { CalendarDays, CheckCircle2, Clock, Folder, ListChecks, MessageSquare, TrendingUp } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Clock, CreditCard, Folder, ListChecks, MessageSquare, TrendingUp } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import { Eyebrow } from '@/components/brand/eyebrow'
@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/brand/empty-state'
 import { MonthCalendar } from '@/components/calendar/month-calendar'
 import { ChatWorkspace } from '@/components/chat/chat-workspace'
 import { ProjectCard } from '@/components/client/project-card'
+import { PaymentsSection } from '@/components/client/payments-section'
 import { WorkLogTimeline } from '@/components/client/work-log-timeline'
 import { KpiTile } from '@/components/dashboard/kpi-tile'
 import { GlassCard } from '@/components/ui/glass-card'
@@ -21,7 +22,7 @@ import { clientCardEntries } from '@/lib/calendar'
 import { isProjectDone, nextDueProject } from '@/lib/client-portal'
 import { loginPath } from '@/lib/routes'
 import { useRouter } from '@/lib/navigation'
-import type { ClientCard, ClientWorkLogEntry } from '@/types/api'
+import type { ClientCard, ClientInvoice, ClientWorkLogEntry } from '@/types/api'
 
 /** How often the portal refreshes its data (the same polling the portal always had). */
 const REFRESH_MS = 10_000
@@ -69,6 +70,7 @@ export default function ClientDashboardPage() {
   const format = useFormat()
   const [projects, setProjects] = useState<ClientCard[]>([])
   const [workLog, setWorkLog] = useState<ClientWorkLogEntry[]>([])
+  const [invoices, setInvoices] = useState<ClientInvoice[]>([])
   const [loading, setLoading] = useState(true)
   const now = useNow()
 
@@ -95,12 +97,14 @@ export default function ClientDashboardPage() {
           return
         }
 
-        const [cards, log] = await Promise.all([
+        const [cards, log, clientInvoices] = await Promise.all([
           apiClient.getClientCards(),
-          apiClient.getClientWorkLog()
+          apiClient.getClientWorkLog(),
+          apiClient.getClientInvoices()
         ])
         setProjects(cards)
         setWorkLog(log)
+        setInvoices(clientInvoices)
       } catch (error) {
         console.error('Error loading data:', error)
         toast.error(t('loadFailed'))
@@ -215,7 +219,14 @@ export default function ClientDashboardPage() {
         )}
       </section>
 
-      <section aria-labelledby="client-calendar-title">
+      <section id="payments" aria-labelledby="client-payments-title" className="scroll-mt-24">
+        <SectionTitle id="client-payments-title" icon={CreditCard} count={invoices.length}>
+          {tPortal('payments.title')}
+        </SectionTitle>
+        <PaymentsSection invoices={invoices} />
+      </section>
+
+      <section id="calendar" aria-labelledby="client-calendar-title" className="scroll-mt-24">
         <SectionTitle id="client-calendar-title" icon={CalendarDays}>
           {tPortal('calendar')}
         </SectionTitle>
@@ -229,7 +240,7 @@ export default function ClientDashboardPage() {
           {tChat('portalTitle')}
         </SectionTitle>
         <p className="type-small -mt-2 mb-3 text-foreground-3">{tChat('portalDescription')}</p>
-        <div className="h-[32rem] max-h-[75vh] overflow-hidden rounded-card border border-glass-ring bg-glass-fill text-foreground shadow-brand backdrop-blur-xl">
+        <div className="h-[32rem] max-h-[75vh] overflow-hidden rounded-card border border-glass-ring bg-glass-fill text-foreground shadow-brand">
           <Suspense fallback={null}>
             <ChatWorkspace variant="client" />
           </Suspense>

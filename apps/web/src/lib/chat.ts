@@ -24,8 +24,25 @@ const channelsPath = (organizationId: string) => `organizations/${organizationId
 
 export const channelRef = (organizationId: string, channelId: string) =>
   doc(db, channelsPath(organizationId), channelId)
-export const channelsQuery = (organizationId: string, userId: string) =>
-  query(collection(db, channelsPath(organizationId)), where('memberIds', 'array-contains', userId))
+
+export type ChannelFilter = readonly [field: string, op: '==' | 'array-contains', value: string]
+
+/**
+ * The filters of the channel list query. firestore.rules only lets a client read channels of type 'client', and
+ * Firestore rejects a list query unless the query itself proves that every possible result is allowed, so a
+ * client must ask for type == 'client' explicitly; asking only for its memberships is denied (permission-denied).
+ */
+export function channelFilters(userId: string, role: string): ChannelFilter[] {
+  const filters: ChannelFilter[] = [['memberIds', 'array-contains', userId]]
+  if (role === 'client') filters.push(['type', '==', 'client'])
+  return filters
+}
+
+export const channelsQuery = (organizationId: string, userId: string, role: string) =>
+  query(
+    collection(db, channelsPath(organizationId)),
+    ...channelFilters(userId, role).map(([field, op, value]) => where(field, op, value))
+  )
 export const messagesCollection = (organizationId: string, channelId: string) =>
   collection(db, channelsPath(organizationId), channelId, 'messages')
 /** Newest messages first, one page. */
@@ -110,6 +127,8 @@ export interface ChatIdentity {
   userId: string
   /** The display name stored in users/{uid}; firestore.rules compares it with senderName. */
   name: string
+  /** The role claim of the user; decides which channels the list query may ask for. */
+  role: string
 }
 
 /** A new document id for a message, so a failed send can be retried with the same id. */

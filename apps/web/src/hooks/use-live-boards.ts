@@ -29,6 +29,18 @@ export interface LiveBoards {
   retry: () => void
 }
 
+/** What the provider holds: the boards plus the ref-counted switch for the (expensive) lists and cards listeners. */
+export interface LiveBoardsSource {
+  boards: LiveBoard[]
+  /** Failure of the boards listener, or `loading` until the board documents are in. Says nothing about lists and cards. */
+  status: LiveBoardsStatus
+  /** True once every board's lists and cards have arrived; only meaningful while some consumer retains the content. */
+  contentSettled: boolean
+  retry: () => void
+  /** Starts the lists and cards listeners (if they are not running) and returns the function that releases this claim. */
+  retainContent: () => () => void
+}
+
 /** What the listeners of one board have delivered so far. */
 interface BoardContent {
   lists?: ListDetails[]
@@ -39,14 +51,15 @@ interface BoardContent {
 const failureOf = (error: FirestoreError): LiveBoardsFailure => (error.code === 'permission-denied' ? 'no-access' : 'error')
 
 /**
- * The boards the signed-in staff user may see, live: one listener for the list of boards, and
- * (per visible board, at most `MAX_BOARDS`) one for its lists and one for its non-archived cards.
- * Boards that appear or disappear get their listeners started or stopped; everything is released on
- * unmount. A failing board listener only marks that board `unavailable`. Writes stay on the API.
+ * The boards the signed-in staff user may see, live: one listener for the list of boards. While at least one
+ * consumer retains the content (`retainContent`: the dashboards, the organization calendar, the open command
+ * palette) there is also, per visible board, one listener for its lists and one for its non-archived cards.
+ * Those are stopped as soon as the last consumer leaves, so pages that only need board titles (sidebar, boards
+ * page) cost one listener. A failing board listener only marks that board `unavailable`. Writes stay on the API.
  *
- * Use it through `LiveBoardsProvider`, so a dashboard holds one set of listeners however many widgets read it.
+ * Use it through `LiveBoardsProvider`, so a session holds one set of listeners however many widgets read it.
  */
-export function useLiveBoardsSource(): LiveBoards {
+export function useLiveBoardsSource(): LiveBoardsSource {
   const { data: session } = useSession()
   const userId = session?.user?.id
   const organizationId = session?.user?.organizationId
@@ -56,8 +69,10 @@ export function useLiveBoardsSource(): LiveBoards {
   const [details, setDetails] = useState<BoardDetails[] | null>(null)
   const [failure, setFailure] = useState<LiveBoardsFailure | null>(null)
   const [contents, setContents] = useState<Record<string, BoardContent>>({})
-  // True once every board has settled for the first time; later changes (a new board) do not bring back the spinner.
-  const [loaded, setLoaded] = useState(false)
+  const [contentClaims, setContentClaims] = useState(0)
+  const wantsContent = contentClaims > 0
+  // True once every board has settled for the first time while content is wanted; a board added later does not bring back the spinner.
+  const [contentLoaded, setContentLoaded] = useState(false)
   const subscriptions = useRef(new Map<string, () => void>())
 
   // Listener 1: the boards the user may read.
@@ -68,7 +83,6 @@ export function useLiveBoardsSource(): LiveBoards {
 
     setDetails(null)
     setFailure(null)
-    setLoaded(false)
 
     waitForFirebaseUser()
       .then(user => {
@@ -111,7 +125,7 @@ export function useLiveBoardsSource(): LiveBoards {
   // Listeners 2 and 3: lists and cards of every visible board, started and stopped as the set changes.
   useEffect(() => {
     if (!userId) return
-    const wanted = new Set(visibleIdsKey ? visibleIdsKey.split(',') : [])
+    const wanted = new Set(wantsContent && visibleIdsKey ? visibleIdsKey.split(',') : [])
 
     for (const [boardId, stop] of subscriptions.current) {
       if (wanted.has(boardId)) continue
@@ -126,7 +140,7 @@ export function useLiveBoardsSource(): LiveBoards {
     for (const boardId of wanted) {
       if (!subscriptions.current.has(boardId)) subscriptions.current.set(boardId, subscribeToBoard(boardId, setContents))
     }
-  }, [userId, visibleIdsKey, attempt])
+  }, [userId, visibleIdsKey, attempt, wantsContent])
 
   // Declared after the effect above on purpose: on a retry or a user change its cleanup runs first and stops everything.
   useEffect(() => () => {
@@ -143,13 +157,27 @@ export function useLiveBoardsSource(): LiveBoards {
 
   const settled = details !== null && boards.every(board => board.contentStatus !== 'loading')
   useEffect(() => {
-    if (settled) setLoaded(true)
-  }, [settled])
+    if (!wantsContent) setContentLoaded(false)
+    else if (settled) setContentLoaded(true)
+  }, [wantsContent, settled])
+  const contentSettled = wantsContent && contentLoaded
 
   const retry = useCallback(() => setAttempt(current => current + 1), [])
+  const retainContent = useCallback(() => {
+    setContentClaims(current => current + 1)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      setContentClaims(current => current - 1)
+    }
+  }, [])
 
-  const status: LiveBoardsStatus = failure ?? (loaded ? 'ready' : 'loading')
-  return { boards, status, retry }
+  const status: LiveBoardsStatus = failure ?? (details === null ? 'loading' : 'ready')
+  return useMemo(
+    () => ({ boards, status, contentSettled, retry, retainContent }),
+    [boards, status, contentSettled, retry, retainContent]
+  )
 }
 
 /**

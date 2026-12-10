@@ -74,13 +74,11 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
     <header className={cn('pointer-events-none fixed inset-x-0 top-0 z-40 px-4 pt-4', className)}>
       {/* Every item of this row is exactly h-12 and centred on the row, so the pills line up at every breakpoint. */}
       <div className="pointer-events-auto mx-auto flex h-12 max-w-5xl items-center justify-between gap-3">
-        <a
-          href={config.clientSiteUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={t('agencySite')}
+        <Link
+          href="/"
+          aria-label={t('homeLink')}
           className={cn(
-            'inline-flex h-12 shrink-0 items-center gap-2.5 self-center rounded-full border border-glass-ring bg-glass-fill px-4 shadow-brand backdrop-blur-xl',
+            'inline-flex h-12 shrink-0 items-center gap-2.5 self-center rounded-full border border-glass-ring bg-glass-fill px-4 shadow-brand glass-blur',
             focusRing
           )}
         >
@@ -91,14 +89,14 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
             height={32}
             className="size-8 shrink-0 object-contain"
           />
-          <span className="whitespace-nowrap font-display text-sm font-semibold leading-none tracking-tight text-foreground">
+          <span className="whitespace-nowrap py-1 font-display text-sm font-semibold leading-normal tracking-tight text-foreground">
             {config.productName}
           </span>
-        </a>
+        </Link>
 
         <nav
           aria-label={t('primary')}
-          className="hidden h-12 items-center gap-1 rounded-full border border-glass-ring bg-glass-fill px-1.5 shadow-brand backdrop-blur-xl md:flex"
+          className="hidden h-12 items-center gap-1 rounded-full border border-glass-ring bg-glass-fill px-1.5 shadow-brand glass-blur md:flex"
         >
           {items.map((item) => (
             <NavLink key={item.id} item={item} active={item.id === activeId} />
@@ -113,7 +111,7 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
         <button
           type="button"
           className={cn(
-            'inline-flex size-12 shrink-0 items-center justify-center rounded-full border border-glass-ring bg-glass-fill text-foreground shadow-brand backdrop-blur-xl md:hidden',
+            'inline-flex size-12 shrink-0 items-center justify-center rounded-full border border-glass-ring bg-glass-fill text-foreground shadow-brand glass-blur md:hidden',
             focusRing
           )}
           aria-expanded={open}
@@ -128,7 +126,7 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
       {open ? (
         <div
           id="mobile-nav"
-          className="pointer-events-auto mx-auto mt-3 max-w-5xl rounded-card border border-glass-ring bg-glass-fill p-4 shadow-brand backdrop-blur-xl md:hidden"
+          className="pointer-events-auto mx-auto mt-3 max-w-5xl rounded-card border border-glass-ring bg-glass-fill p-4 shadow-brand glass-blur md:hidden"
         >
           <nav className="flex flex-col gap-1" aria-label={t('menu')}>
             {items.map((item) => (

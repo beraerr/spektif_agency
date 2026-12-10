@@ -41,6 +41,8 @@ interface AccountingSectionProps {
 type LoadError = 'forbidden' | 'failed'
 type PeriodKind = Period['kind']
 const ALL = 'all'
+/** Rows rendered per table before "show more": a long year would otherwise put thousands of rows in the DOM. */
+const ROW_LIMIT = 100
 
 const monthInputValue = (period: Period): string =>
   period.kind === 'month' ? `${period.year}-${String(period.month).padStart(2, '0')}` : ''
@@ -65,6 +67,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
   const [boardFilter, setBoardFilter] = useState<string>(ALL)
   const [search, setSearch] = useState('')
   const [showRemoved, setShowRemoved] = useState(false)
+  const [rowLimit, setRowLimit] = useState(ROW_LIMIT)
 
   const [dialog, setDialog] = useState<{ type: AccountingType; entry: AccountingEntry | null } | null>(null)
   const [entryToDelete, setEntryToDelete] = useState<AccountingEntry | null>(null)
@@ -246,6 +249,9 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
         <span className={entry.removed ? 'line-through' : ''}>{entry.title}</span>
         {entry.removed && <Chip className="ml-2">{t('tables.removed')}</Chip>}
         {entry.note && <p className="text-xs text-foreground-3">{entry.note}</p>}
+        {entry.paymentMethod === 'card_demo' && entry.last4 && entry.paidAt && (
+          <p className="text-xs text-foreground-3">{t('tables.paidByCard', { last4: entry.last4, date: format.date(entry.paidAt) })}</p>
+        )}
       </td>
       <td className="py-2 pr-4">
         {entry.source === 'card' && entry.boardId && entry.cardId ? (
@@ -343,14 +349,22 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
   const tableHead = (
     <thead>
       <tr className="border-b border-hairline text-left">
-        <th className="type-eyebrow sticky top-0 z-10 bg-background/90 py-2 pr-4 text-foreground-3 backdrop-blur">{t('date')}</th>
-        <th className="type-eyebrow sticky top-0 z-10 bg-background/90 py-2 pr-4 text-foreground-3 backdrop-blur">{t('titleLabel')}</th>
-        <th className="type-eyebrow sticky top-0 z-10 bg-background/90 py-2 pr-4 text-foreground-3 backdrop-blur">{t('tables.source')}</th>
-        <th className="type-eyebrow sticky top-0 z-10 bg-background/90 py-2 pr-4 text-right text-foreground-3 backdrop-blur">{t('amount')}</th>
-        <th className="type-eyebrow sticky top-0 z-10 bg-background/90 py-2 pr-4 text-center text-foreground-3 backdrop-blur">{t('paid')}</th>
-        <th className="sticky top-0 z-10 bg-background/90 py-2 backdrop-blur" />
+        <th className="type-eyebrow sticky top-0 z-10 bg-background py-2 pr-4 text-foreground-3">{t('date')}</th>
+        <th className="type-eyebrow sticky top-0 z-10 bg-background py-2 pr-4 text-foreground-3">{t('titleLabel')}</th>
+        <th className="type-eyebrow sticky top-0 z-10 bg-background py-2 pr-4 text-foreground-3">{t('tables.source')}</th>
+        <th className="type-eyebrow sticky top-0 z-10 bg-background py-2 pr-4 text-right text-foreground-3">{t('amount')}</th>
+        <th className="type-eyebrow sticky top-0 z-10 bg-background py-2 pr-4 text-center text-foreground-3">{t('paid')}</th>
+        <th className="sticky top-0 z-10 bg-background py-2" />
       </tr>
     </thead>
+  )
+
+  const showMore = (total: number) => total > rowLimit && (
+    <div className="pt-3 text-center">
+      <Button variant="outline" size="sm" onClick={() => setRowLimit(current => current + ROW_LIMIT)}>
+        {t('tables.showMore', { shown: rowLimit, total })}
+      </Button>
+    </div>
   )
 
   const incomeVisible = typeFilter !== 'expense'
@@ -480,8 +494,9 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
               <div className="max-h-[32rem] overflow-auto">
                 <table className="w-full text-sm">
                   {tableHead}
-                  <tbody>{renderEntryRows(incomeEntries)}</tbody>
+                  <tbody>{renderEntryRows(incomeEntries.slice(0, rowLimit))}</tbody>
                 </table>
+                {showMore(incomeEntries.length)}
               </div>
             )}
           </div>
@@ -500,9 +515,10 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
                   {tableHead}
                   <tbody>
                     {showPayrollRows && renderPayrollRows()}
-                    {renderEntryRows(expenseEntries)}
+                    {renderEntryRows(expenseEntries.slice(0, rowLimit))}
                   </tbody>
                 </table>
+                {showMore(expenseEntries.length)}
               </div>
             )}
           </div>

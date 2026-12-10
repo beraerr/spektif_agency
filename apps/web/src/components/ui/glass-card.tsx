@@ -25,9 +25,12 @@ export interface GlassCardProps
  * `interactive` lifts on hover and, on fine pointers without reduced motion, lights up around the cursor.
  */
 const GlassCard = React.forwardRef<HTMLDivElement, GlassCardProps>(
-  ({ className, variant, onPointerMove, ...props }, ref) => {
+  ({ className, variant, onPointerEnter, onPointerLeave, onPointerMove, ...props }, ref) => {
     const interactive = variant === 'interactive'
     const spotlight = useSpotlight<HTMLDivElement>(interactive)
+    // The move handler (and its work) exists only while the pointer is over the card.
+    const [hovering, setHovering] = React.useState(false)
+    const tracking = spotlight.active && hovering
 
     return (
       <div
@@ -35,10 +38,18 @@ const GlassCard = React.forwardRef<HTMLDivElement, GlassCardProps>(
         data-variant={variant ?? 'default'}
         data-spotlight={interactive ? (spotlight.active ? 'on' : 'off') : undefined}
         className={cn(glassCardVariants({ variant }), className)}
-        onPointerMove={(event) => {
+        onPointerEnter={spotlight.active ? (event) => {
+          onPointerEnter?.(event)
+          if (event.pointerType !== 'touch') setHovering(true)
+        } : onPointerEnter}
+        onPointerLeave={spotlight.active ? (event) => {
+          onPointerLeave?.(event)
+          setHovering(false)
+        } : onPointerLeave}
+        onPointerMove={tracking ? (event) => {
           onPointerMove?.(event)
           spotlight.onPointerMove(event)
-        }}
+        } : onPointerMove}
         {...props}
       />
     )

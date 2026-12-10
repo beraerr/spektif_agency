@@ -2,7 +2,9 @@ import { cache, cacheKeys, cacheTTL } from './cache'
 import type {
   UpcomingDeadline,
   ClientCard,
+  ClientInvoice,
   ClientWorkLogEntry,
+  PayInvoiceRequest,
   AccountingEntriesResponse,
   AccountingEntry,
   AccountingEntryInput,
@@ -481,6 +483,18 @@ class ApiClient {
 
   async getClientWorkLog(): Promise<ClientWorkLogEntry[]> {
     return this.request<ClientWorkLogEntry[]>('/getClientWorkLog')
+  }
+
+  async getClientInvoices(): Promise<ClientInvoice[]> {
+    return this.request<ClientInvoice[]>('/getClientInvoices')
+  }
+
+  /** Demo payment: only the invoice id, the last four digits and the brand are sent. */
+  async payClientInvoiceDemo(payment: PayInvoiceRequest): Promise<ClientInvoice> {
+    return this.request<ClientInvoice>('/payClientInvoiceDemo', {
+      method: 'POST',
+      body: JSON.stringify(payment),
+    })
   }
 
   // Accounting (ADMIN and ACCOUNTANT only; everyone else gets 403)

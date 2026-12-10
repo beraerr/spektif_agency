@@ -66,6 +66,7 @@ type ErrorCode =
   | 'EMAIL_ALREADY_EXISTS' | 'EMAIL_OR_PASSWORD_INVALID' | 'PASSWORD_TOO_SHORT' | 'USERNAME_TAKEN' | 'USERNAME_INVALID'
   | 'OWN_ADMIN_ROLE_REMOVAL' | 'OWN_ACCOUNT_DELETION'
   | 'ACCOUNTING_AMOUNT_REQUIRED' | 'ACCOUNTING_ENTRY_REMOVED' | 'ACCOUNTING_CARD_ENTRY_NOT_DELETABLE'
+  | 'INVOICE_NOT_FOUND' | 'INVOICE_AMOUNT_MISSING'
   | 'DIRECT_MESSAGE_SELF' | 'DIRECT_MESSAGE_STAFF_ONLY' | 'CLIENT_CHANNEL_STAFF_ONLY'
   | 'SEED_EMULATOR_ONLY' | 'REMINDERS_EMULATOR_ONLY'
   | 'DEMO_ACCOUNT_CREDENTIALS_LOCKED' | 'DEMO_ACCOUNT_PROTECTED' | 'DEMO_ADMIN_ROLE_LOCKED' | 'DEMO_STORAGE_LIMIT_REACHED'
@@ -1978,7 +1979,7 @@ type ActivityType = 'project_created' | 'employee_added' | 'client_added' | 'car
  * Adds one entry of the organization's activity feed (Admin SDK; the browser only reads the feed) to
  * `batch`, so it is committed atomically with the change it describes.
  */
-function addActivityToBatch(batch: FirebaseFirestore.WriteBatch, actor: Actor, type: ActivityType, metadata: Record<string, string>): void {
+function addActivityToBatch(batch: FirebaseFirestore.WriteBatch | FirebaseFirestore.Transaction, actor: Actor, type: ActivityType, metadata: Record<string, string>): void {
   batch.create(db.collection('organizations').doc(actor.organizationId).collection('activities').doc(), {
     type,
     userName: metadata.userName ?? null,
@@ -2547,6 +2548,161 @@ export const getClientWorkLog = onRequest(
 });
 
 // ============================================================================
+// CLIENT INVOICES AND DEMO PAYMENTS (client role only, own invoices only)
+// ============================================================================
+
+/** The only payment method there is: a demo card payment. No money moves and no card data reaches the backend. */
+const PAYMENT_METHODS = ['card_demo'] as const;
+type PaymentMethod = typeof PAYMENT_METHODS[number];
+const CARD_BRANDS = ['visa', 'mastercard', 'amex'] as const;
+type CardBrand = typeof CARD_BRANDS[number];
+const CLIENT_INVOICE_LOOKUP_CHUNK = 30;
+
+function assertClient(actor: Actor): void {
+  if (actor.role !== 'client') {
+    throw new HttpError(403, 'CLIENT_ONLY', 'Only clients can use this endpoint');
+  }
+}
+
+/**
+ * Ids of the cards that belong to a client, derived like the rest of the client portal does it: the client is a
+ * member of the card, or the card sits in a list assigned to the client. Archived and administrative cards never count.
+ */
+async function loadClientCardIds(clientId: string, organizationId: string): Promise<Set<string>> {
+  const [memberCards, boards] = await Promise.all([
+    db.collectionGroup('cards')
+      .where('organizationId', '==', organizationId)
+      .where('memberIds', 'array-contains', clientId)
+      .get(),
+    db.collection('boards').where('organizationId', '==', organizationId).get()
+  ]);
+  const cardIds = new Set<string>();
+  memberCards.docs.filter(doc => isCardVisible(doc.data(), false)).forEach(doc => cardIds.add(doc.id));
+
+  await Promise.all(boards.docs.map(async board => {
+    const lists = await board.ref.collection('lists').where('clientId', '==', clientId).get();
+    await Promise.all(lists.docs.map(async list => {
+      const cards = await board.ref.collection('cards').where('listId', '==', list.id).get();
+      cards.docs.filter(doc => isCardVisible(doc.data(), false)).forEach(doc => cardIds.add(doc.id));
+    }));
+  }));
+  return cardIds;
+}
+
+/** An income entry of a card that belongs to the client; manual entries and removed entries are never invoices. */
+function isClientInvoice(data: FirebaseFirestore.DocumentData | undefined, clientCardIds: Set<string>): data is FirebaseFirestore.DocumentData {
+  return data !== undefined
+    && data.source === 'card'
+    && data.type === 'income'
+    && data.removed !== true
+    && typeof data.cardId === 'string'
+    && clientCardIds.has(data.cardId);
+}
+
+/** What a client may see of an invoice: no board, card, creator or internal ids. */
+function serializeClientInvoice(id: string, data: FirebaseFirestore.DocumentData) {
+  if (!isOneOf(ACCOUNTING_STATUSES, data.status) || !isOneOf(CURRENCIES, data.currency)) {
+    logger.error(`Invoice ${id} has an invalid status or currency`, { status: data.status, currency: data.currency });
+    throw new Error(`Invoice ${id} is invalid`);
+  }
+  return {
+    id,
+    title: String(data.title ?? ''),
+    date: toIsoString(data.date),
+    amount: typeof data.amount === 'number' ? data.amount : null,
+    currency: data.currency as Currency,
+    status: data.status as AccountingStatus,
+    paidAt: toIsoString(data.paidAt),
+    paymentMethod: isOneOf(PAYMENT_METHODS, data.paymentMethod) ? data.paymentMethod as PaymentMethod : null,
+    last4: typeof data.last4 === 'string' ? data.last4 : null,
+    brand: isOneOf(CARD_BRANDS, data.brand) ? data.brand as CardBrand : null
+  };
+}
+
+/** The invoices of the calling client, newest first. */
+export const getClientInvoices = endpoint('Get client invoices', async (req, res, actor) => {
+  assertClient(actor);
+  const cardIds = Array.from(await loadClientCardIds(actor.id, actor.organizationId));
+  const chunks: string[][] = [];
+  for (let start = 0; start < cardIds.length; start += CLIENT_INVOICE_LOOKUP_CHUNK) {
+    chunks.push(cardIds.slice(start, start + CLIENT_INVOICE_LOOKUP_CHUNK));
+  }
+  const snapshots = await Promise.all(chunks.map(chunk =>
+    accountingEntries(actor.organizationId).where('cardId', 'in', chunk).get()));
+  const clientCardIds = new Set(cardIds);
+
+  const invoices = snapshots
+    .flatMap(snapshot => snapshot.docs)
+    .filter(doc => isClientInvoice(doc.data(), clientCardIds))
+    .map(doc => serializeClientInvoice(doc.id, doc.data()))
+    .sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
+  res.status(200).json(invoices);
+});
+
+const PAY_INVOICE_FIELDS = ['invoiceId', 'last4', 'brand'];
+
+/**
+ * Demo payment of an invoice. Only the last four digits and the card brand are accepted: the request is
+ * rejected if it carries anything else, so a card number, expiry or CVC can never be stored or logged here.
+ */
+export const payClientInvoiceDemo = endpoint('Pay client invoice (demo)', async (req, res, actor) => {
+  assertClient(actor);
+  const body: unknown = req.body;
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'A JSON body is required');
+  }
+  const unknownFields = Object.keys(body).filter(key => !PAY_INVOICE_FIELDS.includes(key));
+  if (unknownFields.length > 0) {
+    throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported field(s): ${unknownFields.join(', ')}`);
+  }
+  const { invoiceId, last4, brand } = body as Record<string, unknown>;
+  if (typeof invoiceId !== 'string' || invoiceId === '') {
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'invoiceId is required');
+  }
+  if (typeof last4 !== 'string' || !/^\d{4}$/.test(last4)) {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'last4 must be exactly four digits');
+  }
+  if (!isOneOf(CARD_BRANDS, brand)) {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `brand must be one of: ${CARD_BRANDS.join(', ')}`);
+  }
+
+  const clientCardIds = await loadClientCardIds(actor.id, actor.organizationId);
+  const ref = accountingEntries(actor.organizationId).doc(invoiceId);
+
+  const paid = await db.runTransaction(async transaction => {
+    const snapshot = await transaction.get(ref);
+    const data = snapshot.data();
+    // Another client's invoice looks exactly like one that does not exist.
+    if (!isClientInvoice(data, clientCardIds)) {
+      throw new HttpError(404, 'INVOICE_NOT_FOUND', 'Invoice not found');
+    }
+    // Paying twice changes nothing.
+    if (data.status === 'paid') return data;
+    if (typeof data.amount !== 'number') {
+      throw new HttpError(409, 'INVOICE_AMOUNT_MISSING', 'This invoice has no amount yet and cannot be paid');
+    }
+    const changes = {
+      status: 'paid' satisfies AccountingStatus,
+      paidAt: Timestamp.now(),
+      paymentMethod: 'card_demo' satisfies PaymentMethod,
+      last4,
+      brand,
+      updatedAt: FieldValue.serverTimestamp()
+    };
+    transaction.update(ref, changes);
+    addActivityToBatch(transaction, actor, 'payment_received', {
+      userName: actor.name,
+      projectName: String(data.title ?? ''),
+      invoiceId
+    });
+    return { ...data, ...changes };
+  });
+
+  logger.info(`Client ${actor.id} paid invoice ${invoiceId} (demo payment)`);
+  res.status(200).json(serializeClientInvoice(invoiceId, paid));
+});
+
+// ============================================================================
 // ACCOUNTING ENDPOINTS (administrators and accountants only)
 // ============================================================================
 
@@ -2573,7 +2729,11 @@ function serializeAccountingEntry(id: string, data: FirebaseFirestore.DocumentDa
     createdAt: toIsoString(data.createdAt),
     createdBy: String(data.createdBy ?? ''),
     updatedAt: toIsoString(data.updatedAt),
-    removed: data.removed === true
+    removed: data.removed === true,
+    paidAt: toIsoString(data.paidAt),
+    paymentMethod: isOneOf(PAYMENT_METHODS, data.paymentMethod) ? data.paymentMethod : null,
+    last4: typeof data.last4 === 'string' ? data.last4 : null,
+    brand: isOneOf(CARD_BRANDS, data.brand) ? data.brand : null
   };
 }
 
@@ -2774,7 +2934,11 @@ export const updateAccountingEntry = accountingEndpoint('Update accounting entry
   const source = entry.data.source === 'card' ? 'card' : 'manual';
   const changes = parseEntryChanges(entryFieldsOf(req.body), source, 'update');
   assertPaidEntryHasAmount(entry.data, changes);
-  await entry.ref.update({ ...changes, updatedAt: FieldValue.serverTimestamp() });
+  // An entry that is no longer paid has no payment details either.
+  const clearedPayment = changes.status === 'pending'
+    ? { paidAt: FieldValue.delete(), paymentMethod: FieldValue.delete(), last4: FieldValue.delete(), brand: FieldValue.delete() }
+    : {};
+  await entry.ref.update({ ...changes, ...clearedPayment, updatedAt: FieldValue.serverTimestamp() });
   res.json(serializeAccountingEntry(entry.ref.id, (await entry.ref.get()).data() as FirebaseFirestore.DocumentData));
 });
 

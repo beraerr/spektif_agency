@@ -31,7 +31,7 @@ export default function OrganizationCalendarPage() {
   const tBoard = useTranslations('board')
   const router = useRouter()
   const { data: session, status: sessionStatus } = useSession()
-  const { boards, status, retry } = useLiveBoards()
+  const { boards, status, retry } = useLiveBoards({ withContent: true })
   const now = useNow()
 
   // Empty = every board.

@@ -14,7 +14,7 @@
     "menu": "Menu",
     "primary": "Primary",
     "demo": "Demo",
-    "agencySite": "Spektif Group website"
+    "homeLink": "Spektif Studio home"
   },
   "auth": {
     "login": "Sign In",
@@ -459,7 +459,9 @@
       "payroll": "Payroll",
       "payrollSource": "Salaries",
       "employees": "{count, plural, one {# employee} other {# employees}}",
-      "paidNeedsAmount": "Enter an amount first"
+      "paidNeedsAmount": "Enter an amount first",
+      "showMore": "Showing {shown} of {total} · show more",
+      "paidByCard": "Paid by card •••• {last4} on {date}"
     },
     "filters": {
       "search": "Search by title",
@@ -688,7 +690,86 @@
     "projectsEmptyHint": "Projects the agency adds you to will appear here.",
     "workLogEmptyHint": "Completed work and files will show up here as the team logs them.",
     "progressLabel": "Progress of {title}",
-    "attachments": "{count, plural, one {# file} other {# files}}"
+    "attachments": "{count, plural, one {# file} other {# files}}",
+    "nav": {
+      "overview": "Overview",
+      "payments": "Payments",
+      "calendar": "Calendar",
+      "messages": "Messages"
+    },
+    "payments": {
+      "title": "Payments",
+      "paid": "Paid",
+      "outstanding": "Outstanding",
+      "chartLabel": "Paid {paid}, outstanding {outstanding}: {percent}% paid",
+      "nextDue": "Next due",
+      "nothingDue": "Nothing to pay",
+      "invoices": "Invoices",
+      "noDate": "No date",
+      "paidWithCard": "paid by card •••• {last4}",
+      "amountMissing": "Amount to be confirmed",
+      "statusPaid": "Paid",
+      "statusPending": "Pending",
+      "statusDraft": "Not priced yet",
+      "pay": "Pay",
+      "receipt": "Receipt",
+      "empty": "No invoices yet",
+      "emptyHint": "Invoices for your projects will appear here."
+    },
+    "pay": {
+      "eyebrow": "Demo payment",
+      "title": "Pay invoice",
+      "back": "Back to payments",
+      "banner": "Demo payment — no real charge is made and card details are not sent or stored.",
+      "name": "Name on card",
+      "number": "Card number",
+      "expiry": "Expiry",
+      "expiryPlaceholder": "MM/YY",
+      "cvc": "CVC",
+      "testCards": "Demo test cards: {numbers}",
+      "submit": "Pay {amount}",
+      "paying": "Paying…",
+      "success": "Payment recorded. Thank you!",
+      "retry": "Try again",
+      "notFound": "Invoice not found",
+      "notFoundHint": "It may belong to another account or no longer exist.",
+      "alreadyPaid": "This invoice is already paid.",
+      "viewReceipt": "View receipt",
+      "noAmount": "This invoice has no amount yet",
+      "noAmountHint": "You can pay it once the agency has confirmed the amount.",
+      "brand": {
+        "visa": "Visa",
+        "mastercard": "Mastercard",
+        "amex": "Amex"
+      },
+      "errors": {
+        "nameRequired": "Enter the name on the card.",
+        "numberInvalid": "This is not a valid card number.",
+        "numberNotTest": "Use a test card in the demo.",
+        "expiryInvalid": "Enter the expiry as MM/YY.",
+        "expiryPast": "This card has expired.",
+        "cvcInvalid": "Enter the 3 digit security code (4 for Amex)."
+      }
+    },
+    "receipt": {
+      "title": "Receipt",
+      "back": "Back to payments",
+      "print": "Print",
+      "retry": "Try again",
+      "demoNotice": "Demo receipt — no real payment was made",
+      "invoice": "Invoice",
+      "client": "Client",
+      "invoiceDate": "Invoice date",
+      "paidOn": "Paid on",
+      "method": "Payment method",
+      "methodCard": "Demo card •••• {last4}",
+      "methodRecorded": "Recorded by the agency",
+      "reference": "Reference",
+      "notFound": "Receipt not found",
+      "notFoundHint": "It may belong to another account or no longer exist.",
+      "notPaid": "This invoice has not been paid yet.",
+      "payNow": "Pay now"
+    }
   },
   "clientStatus": {
     "active": "Active",
@@ -777,7 +858,7 @@
   "landing": {
     "eyebrow": "Agency workspace",
     "headline": "Your agency’s whole job, one panel.",
-    "subline": "Boards, client portal, accounting, chat, calendars and notifications — a workspace built for Spektif Group.",
+    "subline": "Boards, client portal, accounting, chat, calendars and notifications — a workspace built by <agency>Spektif Group</agency>.",
     "tryDemo": {
       "eyebrow": "Explore",
       "title": "Try the demo",
@@ -937,7 +1018,9 @@
     "COMMENT_NOT_FOUND": "Comment not found.",
     "COMMENT_DELETE_FORBIDDEN": "Only the author, an administrator or a director can delete this comment.",
     "USERNAME_TAKEN": "This username is already taken.",
-    "USERNAME_INVALID": "The username must be {min}-{max} characters: letters a-z, digits, \".\", \"_\" or \"-\"."
+    "USERNAME_INVALID": "The username must be {min}-{max} characters: letters a-z, digits, \".\", \"_\" or \"-\".",
+    "INVOICE_NOT_FOUND": "This invoice could not be found.",
+    "INVOICE_AMOUNT_MISSING": "This invoice has no amount yet, so it cannot be paid."
   },
   "privacy": {
     "eyebrow": "Legal",
@@ -959,9 +1042,7 @@
     "pinnedBoards": "Pinned boards",
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
-    "openMenu": "Open navigation",
     "closeMenu": "Close navigation",
-    "menuDescription": "Pages, pinned boards and your account",
     "userMenu": "Account menu",
     "breadcrumbs": "Breadcrumbs",
     "palette": {
@@ -974,6 +1055,12 @@
       "pages": "Pages",
       "boards": "Boards",
       "cards": "Cards"
+    },
+    "dock": {
+      "label": "Quick navigation",
+      "more": "More",
+      "moreTitle": "More",
+      "moreDescription": "More pages, theme, language and sign out"
     }
   },
   "dev": {

@@ -72,3 +72,31 @@ export function activeNavId(items: readonly NavItem[], pathname: string): NavId 
   }
   return best?.id ?? null
 }
+
+/** The floating dock holds at most this many entries, "More" included. */
+export const DOCK_MAX = 5
+
+/**
+ * Splits the items between the phone dock and its "More" sheet: up to `DOCK_MAX` items are all shown and there is
+ * no "More"; with more items the dock keeps the first `DOCK_MAX - 1` and "More" takes the rest, in order.
+ */
+export function dockModel<T>(items: readonly T[]): { primary: T[]; more: T[] } {
+  if (items.length <= DOCK_MAX) return { primary: [...items], more: [] }
+  return { primary: items.slice(0, DOCK_MAX - 1), more: items.slice(DOCK_MAX - 1) }
+}
+
+/** The client portal is one page with sections; its nav jumps to them. `section` is the element id the scroll spy watches. */
+export type ClientNavId = 'overview' | 'payments' | 'calendar' | 'messages'
+
+export interface ClientNavItem {
+  id: ClientNavId
+  href: string
+  section: string | null
+}
+
+export const CLIENT_NAV_ITEMS: readonly ClientNavItem[] = [
+  { id: 'overview', href: '/client/dashboard', section: null },
+  { id: 'payments', href: '/client/dashboard#payments', section: 'payments' },
+  { id: 'calendar', href: '/client/dashboard#calendar', section: 'calendar' },
+  { id: 'messages', href: '/client/dashboard#messages', section: 'messages' },
+]

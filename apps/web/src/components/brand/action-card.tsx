@@ -51,7 +51,7 @@ export function ActionCard({
   )
 
   const classes = cn(
-    'group relative block rounded-card border border-glass-ring bg-glass-fill p-5 text-left shadow-brand backdrop-blur-xl transition-[background-color,border-color,transform] duration-300',
+    'gradient-border group relative block rounded-card border bg-glass-fill p-5 text-left shadow-brand transition-[background-color,box-shadow,transform] duration-300',
     'hover:bg-glass-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
     'motion-reduce:transition-none',
     disabled && 'pointer-events-none opacity-60',

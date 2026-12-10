@@ -8,7 +8,7 @@ type GridBackdropProps = {
 }
 
 /**
- * Full-bleed field with a fine perspective grid, intersection markers and soft green glows on the left and the
+ * Full-bleed field, fixed behind the whole page (so it never ends with the hero when the page scrolls), with a fine perspective grid, intersection markers and soft green glows on the left and the
  * right (large radius, no hard edge; a faint noise layer keeps the gradients free of banding). Pure CSS/SVG — no WebGL. Drift is disabled when the user prefers reduced motion.
  */
 export function GridBackdrop({ className }: GridBackdropProps) {
@@ -19,7 +19,7 @@ export function GridBackdrop({ className }: GridBackdropProps) {
       aria-hidden
       data-reduced-motion={reduceMotion ? 'true' : 'false'}
       className={cn(
-        'pointer-events-none absolute inset-0 overflow-hidden bg-background',
+        'pointer-events-none fixed inset-0 z-0 overflow-hidden bg-background',
         className
       )}
     >
@@ -51,8 +51,7 @@ export function GridBackdrop({ className }: GridBackdropProps) {
         style={{
           backgroundImage: 'var(--noise)',
           backgroundSize: '160px 160px',
-          opacity: 'var(--noise-opacity)',
-          mixBlendMode: 'overlay',
+          opacity: 'calc(var(--noise-opacity) * 0.6)',
         }}
       />
 
@@ -103,7 +102,7 @@ export function GridBackdrop({ className }: GridBackdropProps) {
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(to bottom, transparent 45%, hsl(var(--background)) 92%)',
+            'linear-gradient(to bottom, transparent 50%, hsl(var(--background) / 0.85) 100%)',
         }}
       />
     </div>

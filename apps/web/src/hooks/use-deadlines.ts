@@ -25,7 +25,7 @@ export function useDeadlines(days?: number): {
   const { data: session } = useSession()
   const userId = session?.user?.id
   const isAdmin = session?.user?.role?.toLowerCase() === 'admin'
-  const { boards, status, retry } = useLiveBoards()
+  const { boards, status, retry } = useLiveBoards({ withContent: true })
 
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {

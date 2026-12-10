@@ -211,7 +211,11 @@
     @apply border-border;
   }
 
+  /* The self-hosted fonts (src/fonts) come as a latin and a latin-ext face per family; the variables are set on <body>. */
   body {
+    --font-body: var(--font-body-latin), var(--font-body-latin-ext);
+    --font-ui: var(--font-ui-latin), var(--font-ui-latin-ext);
+    --font-display: var(--font-display-latin), var(--font-display-latin-ext);
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   }
@@ -340,7 +344,11 @@
   color: transparent;
 }
 
-/* App backdrop: soft radial lights that drift slowly. Only transform is animated. */
+/*
+ * App backdrop: one fixed layer. The three soft lights are background gradients of a single oversized element, and
+ * only that element's transform drifts (GPU compositing, no filter, no blend mode). The animation is paused while the
+ * tab is hidden (data-paused) and off for reduced motion (data-motion).
+ */
 .app-backdrop {
   position: fixed;
   inset: 0;
@@ -350,42 +358,22 @@
   background-color: var(--backdrop-base);
 }
 
-.app-backdrop__blob {
+.app-backdrop__lights {
   position: absolute;
-  width: 70vmax;
-  height: 70vmax;
-  border-radius: 9999px;
+  inset: -18%;
+  background:
+    radial-gradient(45% 45% at 14% 8%, var(--backdrop-indigo) 0%, transparent 100%),
+    radial-gradient(42% 42% at 88% 30%, var(--backdrop-teal) 0%, transparent 100%),
+    radial-gradient(48% 48% at 40% 96%, var(--backdrop-green) 0%, transparent 100%);
   will-change: transform;
 }
 
-.app-backdrop__blob--indigo {
-  top: -28vmax;
-  left: -18vmax;
-  background: radial-gradient(circle at center, var(--backdrop-indigo) 0%, transparent 65%);
+.app-backdrop[data-motion='on'] .app-backdrop__lights {
+  animation: backdrop-drift 80s ease-in-out infinite alternate;
 }
 
-.app-backdrop__blob--teal {
-  right: -24vmax;
-  top: 10vmax;
-  background: radial-gradient(circle at center, var(--backdrop-teal) 0%, transparent 65%);
-}
-
-.app-backdrop__blob--green {
-  bottom: -32vmax;
-  left: 18vmax;
-  background: radial-gradient(circle at center, var(--backdrop-green) 0%, transparent 65%);
-}
-
-.app-backdrop[data-motion='on'] .app-backdrop__blob--indigo {
-  animation: backdrop-drift-a 80s ease-in-out infinite alternate;
-}
-
-.app-backdrop[data-motion='on'] .app-backdrop__blob--teal {
-  animation: backdrop-drift-b 90s ease-in-out infinite alternate;
-}
-
-.app-backdrop[data-motion='on'] .app-backdrop__blob--green {
-  animation: backdrop-drift-c 60s ease-in-out infinite alternate;
+.app-backdrop[data-paused='true'] .app-backdrop__lights {
+  animation-play-state: paused;
 }
 
 .app-backdrop__noise {
@@ -393,17 +381,20 @@
   inset: 0;
   background-image: var(--noise);
   background-size: 160px 160px;
-  opacity: var(--noise-opacity);
-  mix-blend-mode: overlay;
+  opacity: calc(var(--noise-opacity) * 0.6);
 }
 
-/* Glass surfaces: translucent fill, blur, a 1px gradient border (mask technique) and layered shadow. */
+/* Glass surfaces: translucent fill, a 1px gradient border (mask technique) and layered shadow. */
 .glass-card {
   position: relative;
   isolation: isolate;
   border-radius: var(--radius);
   background: var(--glass-fill);
   box-shadow: inset 0 1px 0 var(--glass-inner), var(--card-shadow-layered);
+}
+
+/* Large surfaces (sidebar, top bar, dock) opt in to a real blur; cards never blur, there can be hundreds of them. */
+.glass-blur {
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
@@ -491,6 +482,40 @@
   background-position: 100% 50%;
 }
 
+/*
+ * Gradient border for secondary buttons and landing cards: a 1px brand-gradient ring (mask technique), brighter
+ * on hover together with a soft gradient glow. Text contrast is unaffected, the ring is decoration.
+ */
+.gradient-border {
+  position: relative;
+  border-color: transparent;
+  transition: box-shadow 300ms ease;
+}
+
+.gradient-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--gradient-brand);
+  opacity: 0.55;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  transition: opacity 300ms ease;
+}
+
+.gradient-border:hover::before,
+.gradient-border:focus-visible::before {
+  opacity: 1;
+}
+
+.gradient-border:hover {
+  box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--brand-to) 55%, transparent);
+}
+
 /* Gradient ring around avatars. */
 .avatar-ring {
   padding: 2px;
@@ -498,25 +523,15 @@
   background: var(--gradient-brand);
 }
 
-@keyframes backdrop-drift-a {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to { transform: translate3d(8vmax, 6vmax, 0) scale(1.12); }
-}
-
-@keyframes backdrop-drift-b {
-  from { transform: translate3d(0, 0, 0) scale(1.08); }
-  to { transform: translate3d(-9vmax, 4vmax, 0) scale(0.95); }
-}
-
-@keyframes backdrop-drift-c {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to { transform: translate3d(6vmax, -7vmax, 0) scale(1.1); }
+@keyframes backdrop-drift {
+  from { transform: translate3d(-2%, -1%, 0) scale(1); }
+  to { transform: translate3d(3%, 2%, 0) scale(1.08); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-grid-drift,
   .animate-hero-enter,
-  .app-backdrop__blob {
+  .app-backdrop__lights {
     animation: none !important;
   }
 

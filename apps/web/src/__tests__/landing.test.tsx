@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, screen } from '@testing-library/react'
 import { renderInLocale, TURKISH_ONLY_LETTERS, type TestLocale } from './test-utils'
 import HomePage from '@/app/[locale]/page'
+import { config } from '@/lib/config'
 
 vi.mock('next/image', () => ({
   default: (props: { alt: string; src: string }) => (
@@ -104,5 +105,26 @@ describe('landing headline (descender regression)', () => {
     for (let node: HTMLElement | null = heading; node; node = node.parentElement) {
       expect(node.className).not.toMatch(/\boverflow-(hidden|auto|scroll)\b|\boverflow-y-(hidden|auto|scroll)\b/)
     }
+  })
+})
+
+describe('landing links', () => {
+  it.each(LOCALES)('links "Spektif Group" to the agency site in a new tab, safely (%s)', (locale) => {
+    renderInLocale(locale, <HomePage />)
+    // The hero sub-line and the credit block each link to it.
+    const links = screen.getAllByRole('link', { name: 'Spektif Group' })
+    expect(links.length).toBeGreaterThanOrEqual(1)
+    for (const link of links) {
+      expect(link.getAttribute('href')).toBe(config.clientSiteUrl)
+      expect(link.getAttribute('target')).toBe('_blank')
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    }
+  })
+
+  it('points the logo at our own home page, not at the agency site', () => {
+    renderInLocale('en', <HomePage />)
+    const home = screen.getByRole('link', { name: /home/i })
+    expect(home.getAttribute('href')).toBe('/')
+    expect(home.getAttribute('href')).not.toBe(config.clientSiteUrl)
   })
 })

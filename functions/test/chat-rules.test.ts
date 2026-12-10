@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import path from 'path';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/firestore';
@@ -127,6 +127,25 @@ describe('chat rules: reading', () => {
   it('lets a client read its own client channel', async () => {
     await assertSucceeds(client().doc(channelPath(CHANNELS.client)).get());
     await assertSucceeds(messagesOf(client(), CHANNELS.client).get());
+  });
+
+  describe('a client listing its channels (the demo client sign-in via custom token)', () => {
+    const channels = () => client().collection(`organizations/${organizationId}/channels`);
+
+    it('is denied when the query only filters by membership: the rules cannot prove every result is a client channel', async () => {
+      await assertFails(channels().where('memberIds', 'array-contains', CLIENT.uid).get());
+    });
+
+    it('is allowed when the query also filters by type "client", and returns exactly the client channel', async () => {
+      const snapshot = await assertSucceeds(
+        channels().where('memberIds', 'array-contains', CLIENT.uid).where('type', '==', 'client').get()
+      );
+      expect(snapshot.docs.map(doc => doc.id)).toEqual([CHANNELS.client]);
+    });
+
+    it('does not let a client list channels of another type', async () => {
+      await assertFails(channels().where('memberIds', 'array-contains', CLIENT.uid).where('type', '==', 'board').get());
+    });
   });
 
   it('denies every channel write from the browser', async () => {

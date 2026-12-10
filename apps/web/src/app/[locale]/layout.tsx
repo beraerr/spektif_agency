@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import { IBM_Plex_Sans, Instrument_Sans, Unbounded } from 'next/font/google'
 import { NextIntlClientProvider } from 'next-intl'
 import { getMessages, getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
@@ -9,28 +8,8 @@ import { NextAuthProvider } from '@/components/providers/session-provider'
 import { isLocale, locales } from '@/lib/locales'
 import { config } from '@/lib/config'
 import { Toaster } from 'sonner'
+import { fontVariableClasses } from '@/fonts'
 import { MotionProvider } from '@/components/providers/motion-provider'
-
-const ibmPlexSans = IBM_Plex_Sans({
-  subsets: ['latin', 'latin-ext'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-body',
-  display: 'swap',
-})
-
-const instrumentSans = Instrument_Sans({
-  subsets: ['latin', 'latin-ext'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-ui',
-  display: 'swap',
-})
-
-const unbounded = Unbounded({
-  subsets: ['latin', 'latin-ext'],
-  weight: ['500', '600', '700'],
-  variable: '--font-display',
-  display: 'swap',
-})
 
 export async function generateMetadata({ params: { locale } }: { params: { locale: string } }): Promise<Metadata> {
   const t = await getTranslations({ locale, namespace: 'metadata' })
@@ -62,9 +41,7 @@ export default async function LocaleLayout({
 
   return (
     <html lang={locale} suppressHydrationWarning>
-      <body
-        className={`${ibmPlexSans.variable} ${instrumentSans.variable} ${unbounded.variable} font-body`}
-      >
+      <body className={`${fontVariableClasses} font-body`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"

@@ -96,7 +96,7 @@ export default function BoardCalendarPage() {
 
       <main className="space-y-3 p-4">
         {calendarItems.failedBoardIds.length > 0 && (
-          <div role="alert" className="flex items-center justify-between gap-3 rounded-inner border border-hairline bg-glass-fill px-4 py-3 text-sm backdrop-blur-md">
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-inner border border-hairline bg-glass-fill px-4 py-3 text-sm">
             <span className="text-brand-error">{t('itemsLoadFailed')}</span>
             <Button size="sm" variant="outline" onClick={calendarItems.retry}>{tBoard('retry')}</Button>
           </div>

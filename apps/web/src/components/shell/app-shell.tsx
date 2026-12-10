@@ -2,15 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSession } from 'next-auth/react'
-import { Command as CommandIcon, Menu, Search } from 'lucide-react'
+import { Command as CommandIcon, Search } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { AppBackdrop } from '@/components/brand/app-backdrop'
 import { DemoBanner } from '@/components/demo-banner'
 import { NotificationBell } from '@/components/notifications/notification-bell'
 import { CommandPalette } from '@/components/shell/command-palette'
 import { ShellContext } from '@/components/shell/shell-context'
-import { Sidebar, SidebarContent, type SidebarUser } from '@/components/shell/sidebar'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { DOCK_CLEARANCE } from '@/components/shell/mobile-dock'
+import { Sidebar, type SidebarUser } from '@/components/shell/sidebar'
+import { StaffDock } from '@/components/shell/staff-dock'
+import { UserMenuItems } from '@/components/shell/user-menu'
+import { PersonAvatar } from '@/components/brand/person-avatar'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
 import { useSidebarCollapsed } from '@/hooks/use-sidebar-state'
 
 function useIsApplePlatform(): boolean {
@@ -22,7 +27,7 @@ function useIsApplePlatform(): boolean {
 }
 
 /**
- * The frame of every signed-in staff page: backdrop, demo notice, glass sidebar (a sheet on phones), a top bar with
+ * The frame of every signed-in staff page: backdrop, demo notice, glass sidebar (a floating dock on phones), a top bar with
  * the page's title and actions, the bell and the command palette (Ctrl/Cmd+K).
  */
 /** Physical key names shown in the shortcut hint; they are the same in every language. */
@@ -36,7 +41,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const user = session?.user
   const [collapsed, setCollapsed] = useSidebarCollapsed(user?.id)
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
   const apple = useIsApplePlatform()
@@ -80,31 +84,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex min-h-0 flex-1">
           <Sidebar user={sidebarUser} collapsed={collapsed} onToggleCollapsed={() => setCollapsed(!collapsed)} />
 
-          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-            <SheetContent closeLabel={t('closeMenu')}>
-              <SheetTitle className="sr-only">{t('primaryNav')}</SheetTitle>
-              <SheetDescription className="sr-only">{t('menuDescription')}</SheetDescription>
-              <SidebarContent user={sidebarUser} collapsed={false} onNavigate={() => setMenuOpen(false)} />
-            </SheetContent>
-          </Sheet>
-
           <div className="flex min-w-0 flex-1 flex-col">
             <header className="flex h-16 shrink-0 items-center gap-3 px-4 sm:px-6">
-              <button
-                type="button"
-                onClick={() => setMenuOpen(true)}
-                aria-label={t('openMenu')}
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-inner border border-hairline bg-glass-fill text-foreground backdrop-blur-md transition-colors hover:bg-glass-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
-              >
-                <Menu className="size-5" aria-hidden />
-              </button>
               <div ref={setTitleSlot} className="min-w-0 flex-1" />
               <div ref={setActionsSlot} className="flex shrink-0 items-center gap-2" />
               <button
                 type="button"
                 onClick={openPalette}
                 aria-label={t('palette.open')}
-                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-inner border border-hairline bg-glass-fill px-3 font-ui text-sm text-foreground-3 backdrop-blur-md transition-colors hover:bg-glass-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-inner border border-hairline bg-glass-fill px-3 font-ui text-sm text-foreground-3 transition-colors hover:bg-glass-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Search className="size-4" aria-hidden />
                 <span className="hidden md:inline">{t('palette.trigger')}</span>
@@ -114,13 +102,26 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </kbd>
               </button>
               <NotificationBell />
+              {/* Below 1024 px there is no sidebar, so the account menu lives in the top bar. */}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={t('userMenu')}
+                  className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+                >
+                  <PersonAvatar id={sidebarUser.id} name={sidebarUser.name} size="md" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <UserMenuItems name={sidebarUser.name} />
+                </DropdownMenuContent>
+              </DropdownMenu>
             </header>
-            <main id="main" className="min-h-0 flex-1 overflow-y-auto">
+            <main id="main" className={cn('min-h-0 flex-1 overflow-y-auto', DOCK_CLEARANCE)}>
               {children}
             </main>
           </div>
         </div>
       </div>
+      <StaffDock role={user.role} organizationId={user.organizationId} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} role={user.role} organizationId={user.organizationId} />
     </ShellContext.Provider>
   )

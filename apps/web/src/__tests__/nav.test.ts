@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeNavId, navItemsFor } from '@/lib/nav'
+import { activeNavId, DOCK_MAX, dockModel, navItemsFor } from '@/lib/nav'
 
 const ORG = 'org-1'
 
@@ -53,5 +53,28 @@ describe('activeNavId', () => {
 
   it('returns null outside the navigation', () => {
     expect(activeNavId(items, '/auth/login')).toBeNull()
+  })
+})
+
+describe('dockModel', () => {
+  const items = (count: number) => Array.from({ length: count }, (_, index) => `item-${index}`)
+
+  it('shows up to five items and no More', () => {
+    for (const count of [0, 1, 4, DOCK_MAX]) {
+      expect(dockModel(items(count))).toEqual({ primary: items(count), more: [] })
+    }
+  })
+
+  it('keeps four items and moves the rest to More when there are more than five', () => {
+    expect(dockModel(items(6))).toEqual({ primary: items(4), more: ['item-4', 'item-5'] })
+    const admin = dockModel(navItemsFor({ role: 'admin', organizationId: ORG }))
+    expect(admin.primary.map((item) => item.id)).toEqual(['dashboard', 'boards', 'calendar', 'chat'])
+    expect(admin.more.map((item) => item.id)).toEqual(['accounting', 'employees', 'clients'])
+  })
+
+  it('shows every item of a role with five or fewer', () => {
+    const employee = dockModel(navItemsFor({ role: 'employee', organizationId: ORG }))
+    expect(employee.more).toEqual([])
+    expect(employee.primary).toHaveLength(4)
   })
 })

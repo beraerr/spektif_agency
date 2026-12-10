@@ -47,7 +47,7 @@ export function BoardMemberAvatars({ memberIds, people, loaded }: BoardMemberAva
         )
       })}
       {memberIds.length > MAX_AVATARS && (
-        <span className="inline-flex size-7 items-center justify-center rounded-full border border-hairline bg-glass-fill font-ui text-[0.6875rem] font-semibold text-foreground-2 backdrop-blur-sm">
+        <span className="inline-flex size-7 items-center justify-center rounded-full border border-hairline bg-glass-fill font-ui text-[0.6875rem] font-semibold text-foreground-2">
           +{memberIds.length - MAX_AVATARS}
         </span>
       )}

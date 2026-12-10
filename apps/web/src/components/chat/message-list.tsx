@@ -100,7 +100,7 @@ export function MessageList({ items, userId, readOnly, onEdit, onDelete, onRetry
             {newDay && (
               <div className="my-4 flex items-center gap-3" role="separator">
                 <span className="h-px flex-1 bg-hairline" />
-                <span className="rounded-full border border-hairline bg-glass-fill px-3 py-0.5 font-ui text-xs font-semibold text-foreground-2 backdrop-blur-sm">
+                <span className="rounded-full border border-hairline bg-glass-fill px-3 py-0.5 font-ui text-xs font-semibold text-foreground-2">
                   {format.dayLabel(row.at)}
                 </span>
                 <span className="h-px flex-1 bg-hairline" />
@@ -116,7 +116,7 @@ export function MessageList({ items, userId, readOnly, onEdit, onDelete, onRetry
                     'rounded-2xl px-3 py-2 text-sm',
                     own
                       ? 'rounded-br-md text-primary-foreground shadow-layered'
-                      : 'rounded-bl-md border border-hairline bg-glass-fill text-foreground backdrop-blur-md',
+                      : 'rounded-bl-md border border-hairline bg-glass-fill text-foreground',
                     outgoing?.status === 'failed' && 'outline outline-2 -outline-offset-2 outline-brand-error'
                   )}
                   style={own ? { background: 'var(--gradient-brand)' } : undefined}

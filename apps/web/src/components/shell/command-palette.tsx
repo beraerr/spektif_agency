@@ -29,7 +29,7 @@ interface CommandPaletteProps {
 export function CommandPalette({ open, onOpenChange, role, organizationId }: CommandPaletteProps) {
   const t = useTranslations('shell')
   const router = useRouter()
-  const { boards } = useLiveBoards()
+  const { boards } = useLiveBoards({ withContent: open })
   const [query, setQuery] = useState('')
 
   useEffect(() => {

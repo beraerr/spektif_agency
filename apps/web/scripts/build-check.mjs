@@ -29,4 +29,14 @@ const result = spawnSync('npx', ['next', 'build'], {
   shell: false,
 })
 
-process.exit(result.status ?? 1)
+if (result.status !== 0) process.exit(result.status ?? 1)
+
+// The fonts are self-hosted (src/fonts): a latin and a latin-ext file for each of the three families must be emitted.
+const EXPECTED_FONT_FILES = 6
+const mediaDir = path.join(webRoot, '.next-check', 'static', 'media')
+const fontFiles = fs.existsSync(mediaDir) ? fs.readdirSync(mediaDir).filter(file => file.endsWith('.woff2')) : []
+if (fontFiles.length < EXPECTED_FONT_FILES) {
+  console.error(`build:check: expected at least ${EXPECTED_FONT_FILES} emitted .woff2 font files, found ${fontFiles.length}`)
+  process.exit(1)
+}
+console.log(`build:check: ${fontFiles.length} font files emitted to .next-check/static/media`)

@@ -157,6 +157,33 @@ export type AccountingType = typeof ACCOUNTING_TYPES[number]
 export const ACCOUNTING_STATUSES = ['pending', 'paid'] as const
 export type AccountingStatus = typeof ACCOUNTING_STATUSES[number]
 
+export const PAYMENT_METHODS = ['card_demo'] as const
+export type PaymentMethod = typeof PAYMENT_METHODS[number]
+
+export const CARD_BRANDS = ['visa', 'mastercard', 'amex'] as const
+export type CardBrand = typeof CARD_BRANDS[number]
+
+/** An invoice as the client sees it (see functions: getClientInvoices). An invoice without an amount cannot be paid yet. */
+export interface ClientInvoice {
+  id: string
+  title: string
+  date: string | null
+  amount: number | null
+  currency: Currency
+  status: AccountingStatus
+  paidAt: string | null
+  paymentMethod: PaymentMethod | null
+  last4: string | null
+  brand: CardBrand | null
+}
+
+/** Everything a demo payment sends: never the card number, expiry or CVC. */
+export interface PayInvoiceRequest {
+  invoiceId: string
+  last4: string
+  brand: CardBrand
+}
+
 // Accounting entry (see functions: getAccountingEntries). A card entry without an amount is "Amount missing".
 export interface AccountingEntry {
   id: string
@@ -175,6 +202,11 @@ export interface AccountingEntry {
   createdBy: string
   updatedAt: string | null
   removed: boolean
+  /** Set when the client paid the invoice through the portal's demo card form. */
+  paidAt: string | null
+  paymentMethod: PaymentMethod | null
+  last4: string | null
+  brand: CardBrand | null
 }
 
 export interface AccountingEntriesResponse {

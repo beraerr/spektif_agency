@@ -54,6 +54,19 @@ export default function HomePage() {
   // "Features" is the active item while that section is in view; on the hero nothing is highlighted.
   const activeSection = useScrollSpy(['features'])
 
+  const subline = t.rich('subline', {
+    agency: (chunks) => (
+      <a
+        href={config.clientSiteUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-medium text-accent-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {chunks}
+      </a>
+    ),
+  })
+
   // overflow-x-clip, not -hidden: `hidden` turns the wrapper into a scroll container (overflow-y becomes auto).
   return (
     <div className="relative min-h-screen overflow-x-clip">
@@ -70,7 +83,7 @@ export default function HomePage() {
           <div className="flex flex-col items-start gap-8 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl">
               <LogoMark size={112} variant="badge" className="mb-8 items-start" />
-              <Eyebrow className="mb-4">{t('eyebrow')}</Eyebrow>
+              <Eyebrow className="mb-6">{t('eyebrow')}</Eyebrow>
               {/*
                 Regression note: descenders (j, g, p, y, ş, ğ, ç) must never be cut. The display font (Unbounded) has
                 tall metrics, so the line height stays at 1.15 or more, the headline has a little bottom padding, and
@@ -80,8 +93,8 @@ export default function HomePage() {
               <h1 className="pb-[0.12em] font-display text-4xl font-semibold leading-[1.15] tracking-tight text-foreground sm:text-5xl md:text-6xl lg:text-[4.25rem]">
                 {t('headline')}
               </h1>
-              <p className="mt-5 max-w-xl text-base leading-relaxed text-foreground-2 sm:text-lg">
-                {t('subline')}
+              <p className="mt-7 max-w-xl text-base leading-relaxed text-foreground-2 sm:text-lg">
+                {subline}
               </p>
             </div>
           </div>
@@ -117,7 +130,7 @@ export default function HomePage() {
               return (
                 <li
                   key={key}
-                  className="rounded-card border border-border bg-surface-raised/70 p-5 shadow-brand backdrop-blur-sm"
+                  className="rounded-card border border-border bg-surface-raised/70 p-5 shadow-brand"
                 >
                   <div className="mb-4 inline-flex size-10 items-center justify-center rounded-full border border-border bg-surface-sunk text-accent-text">
                     <Icon className="size-5" aria-hidden />
@@ -136,7 +149,7 @@ export default function HomePage() {
 
         {config.showClientCredit ? (
           <section className="mx-auto max-w-5xl px-6 pb-20 md:pb-28">
-            <div className="rounded-card border border-border bg-surface-raised/60 px-6 py-8 shadow-brand backdrop-blur-sm md:px-10">
+            <div className="rounded-card border border-border bg-surface-raised/60 px-6 py-8 shadow-brand md:px-10">
               <Eyebrow className="mb-3">{t('credit.eyebrow')}</Eyebrow>
               <p className="max-w-3xl text-base leading-relaxed text-foreground-2 md:text-lg">
                 {t.rich('credit.body', {
@@ -158,7 +171,7 @@ export default function HomePage() {
         ) : null}
       </main>
 
-      <footer className="relative z-10 border-t border-border bg-surface-sunk/80 backdrop-blur-md">
+      <footer className="relative z-10 border-t border-border bg-surface-sunk/80">
         <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="font-display text-lg font-semibold text-foreground">{config.productName}</p>

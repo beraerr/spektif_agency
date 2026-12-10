@@ -35,10 +35,11 @@ export function useChatChannels(): ChatChannels {
   const userId = session?.user.id
   const organizationId = session?.user.organizationId
   const name = session?.user.name
+  const role = session?.user.role
 
   const identity = useMemo<ChatIdentity | null>(
-    () => (userId && organizationId && name ? { userId, organizationId, name } : null),
-    [userId, organizationId, name]
+    () => (userId && organizationId && name && role ? { userId, organizationId, name, role } : null),
+    [userId, organizationId, name, role]
   )
 
   const [channels, setChannels] = useState<Channel[]>([])
@@ -55,7 +56,7 @@ export function useChatChannels(): ChatChannels {
     if (!identity) return
     setStatus('loading')
     return trackFirestoreListener('channels', onSnapshot(
-      channelsQuery(identity.organizationId, identity.userId),
+      channelsQuery(identity.organizationId, identity.userId, identity.role),
       snapshot => {
         try {
           const parsed = snapshot.docs.map(parseChannel)

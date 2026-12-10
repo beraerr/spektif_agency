@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, screen, waitFor } from '@testing-library/react'
 import { renderInLocale, TURKISH_ONLY_LETTERS, type TestLocale } from './test-utils'
 import { apiClient } from '@/lib/api'
-import type { ClientCard, ClientWorkLogEntry } from '@/types/api'
+import type { ClientCard, ClientInvoice, ClientWorkLogEntry } from '@/types/api'
 
 vi.mock('next-auth/react', () => ({
   useSession: () => ({
@@ -50,6 +50,16 @@ const project: ClientCard = {
   dueDate: dueThisMonth,
   attachmentCount: 1,
 }
+const invoiceBase = {
+  title: 'Website maintenance', date: new Date(today.getFullYear(), today.getMonth(), 5).toISOString(), currency: 'EUR' as const,
+  paidAt: null, paymentMethod: null, last4: null, brand: null,
+}
+const paidInvoice: ClientInvoice = {
+  ...invoiceBase, id: 'inv-paid', amount: 450, status: 'paid', paidAt: invoiceBase.date, paymentMethod: 'card_demo', last4: '4242', brand: 'visa',
+}
+const pendingInvoice: ClientInvoice = { ...invoiceBase, id: 'inv-pending', amount: 450, status: 'pending' }
+const unpricedInvoice: ClientInvoice = { ...invoiceBase, id: 'inv-unpriced', amount: null, status: 'pending' }
+
 const workLogEntry: ClientWorkLogEntry = {
   cardId: 'card-2',
   title: 'Logo draft',
@@ -81,6 +91,7 @@ beforeEach(() => {
   })
   vi.spyOn(apiClient, 'getClientCards').mockResolvedValue([project])
   vi.spyOn(apiClient, 'getClientWorkLog').mockResolvedValue([workLogEntry])
+  vi.spyOn(apiClient, 'getClientInvoices').mockResolvedValue([paidInvoice, pendingInvoice, unpricedInvoice])
 })
 afterEach(() => {
   cleanup()

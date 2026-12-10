@@ -72,11 +72,20 @@ export interface DemoMonthDay {
   day: number;
 }
 
+/** A paid entry that the client paid through the portal's demo card form (nothing but the last four digits and the brand is kept). */
+export interface DemoCardPayment {
+  last4: string;
+  brand: 'visa' | 'mastercard';
+}
+
 export interface DemoCardEntry extends DemoMonthDay {
   type: 'income' | 'expense';
-  amount: number;
+  /** Missing = "Amount missing": the entry exists but has no amount yet. */
+  amount?: number;
   currency?: DemoCurrency;
   status: 'pending' | 'paid';
+  /** Only for a paid income entry of a card the client is on: it was paid with the demo card. */
+  paidWith?: DemoCardPayment;
 }
 
 export interface DemoManualEntry extends DemoMonthDay {
@@ -656,6 +665,8 @@ const creativeStudio: DemoBoard = {
           title: 'Album cover artwork - Mira Lane',
           description: 'Cover artwork and booklet layout for the new album. Final files delivered for vinyl and streaming.',
           due: at(-1, 'Fri'),
+          scopes: ['accounting'],
+          accounting: [{ type: 'income', amount: 1800, status: 'pending', monthsAgo: 0, day: 12 }],
           memberIds: [S.lena, S.ayla, C.mira],
           images: ['Album cover artwork', 'Booklet spread'],
           brandClientId: C.mira,
@@ -686,10 +697,10 @@ const creativeStudio: DemoBoard = {
 // Board 2 - Software Development
 // ----------------------------------------------------------------------------
 
-/** Monthly maintenance retainer: paid for the past months, pending for the current one. */
-const MONTHLY_MAINTENANCE: DemoCardEntry[] = [
+/** Monthly maintenance retainer: paid for the past months, pending for the current one. Last month's was paid by card in the portal. */
+const monthlyMaintenance = (lastMonthPaidWith: DemoCardPayment): DemoCardEntry[] => [
   { type: 'income', amount: 450, status: 'pending', monthsAgo: 0, day: 5 },
-  { type: 'income', amount: 450, status: 'paid', monthsAgo: 1, day: 5 },
+  { type: 'income', amount: 450, status: 'paid', monthsAgo: 1, day: 5, paidWith: lastMonthPaidWith },
   { type: 'income', amount: 450, status: 'paid', monthsAgo: 2, day: 5 }
 ];
 
@@ -709,6 +720,11 @@ const softwareDevelopment: DemoBoard = {
           title: 'Website - Harbor Hotel (booking + rooms)',
           description: 'New website for Harbor Hotel with room pages, an online booking flow and a simple CMS so the hotel team can update offers.',
           due: at(2, 'Fri'),
+          scopes: ['accounting'],
+          accounting: [
+            { type: 'income', amount: 5000, status: 'paid', monthsAgo: 1, day: 15, paidWith: { last4: '4242', brand: 'visa' } },
+            { type: 'income', amount: 5000, status: 'pending', monthsAgo: 0, day: 27 }
+          ],
           memberIds: [S.emma, S.ryan, C.harbor],
           checklist: ['Sitemap', 'Design handoff', 'Booking integration', 'CMS', 'Launch'],
           comments: [
@@ -721,6 +737,14 @@ const softwareDevelopment: DemoBoard = {
           title: 'Table reservation app - Bella Vista Trattoria',
           description: 'Mobile app for table reservations at Bella Vista Trattoria: pick a date and party size, get a confirmation, and let the restaurant manage tables from a simple admin view.',
           due: at(3, 'Mon'),
+          scopes: ['accounting'],
+          accounting: [
+            { type: 'income', amount: 3200, status: 'paid', monthsAgo: 2, day: 10, paidWith: { last4: '4242', brand: 'visa' } },
+            { type: 'income', amount: 1800, status: 'paid', monthsAgo: 1, day: 10, paidWith: { last4: '4444', brand: 'mastercard' } },
+            { type: 'income', amount: 2400, status: 'pending', monthsAgo: 0, day: 25 },
+            // The final invoice is announced but not priced yet: it shows up without an amount and cannot be paid.
+            { type: 'income', status: 'pending', monthsAgo: 0, day: 28 }
+          ],
           memberIds: [S.mila, S.ryan, C.bella]
         },
         {
@@ -745,7 +769,7 @@ const softwareDevelopment: DemoBoard = {
           title: 'Monthly maintenance - glowbeauty.example',
           description: 'Monthly maintenance of the live Glow Beauty Studio website.',
           scopes: ['accounting'],
-          accounting: MONTHLY_MAINTENANCE,
+          accounting: monthlyMaintenance({ last4: '4242', brand: 'visa' }),
           memberIds: [S.emma, C.glow],
           checklist: ['Updates', 'Backups', 'Uptime report'],
           comments: [{ by: S.emma, text: 'Updates and backups done, uptime report goes out on Friday.' }]
@@ -755,7 +779,7 @@ const softwareDevelopment: DemoBoard = {
           title: 'Monthly maintenance - veloramotors.example',
           description: 'Monthly maintenance of the live Velora Motors website: dependency updates, backups and uptime report.',
           scopes: ['accounting'],
-          accounting: MONTHLY_MAINTENANCE,
+          accounting: monthlyMaintenance({ last4: '4444', brand: 'mastercard' }),
           memberIds: [S.ryan, C.velora]
         }
       ]

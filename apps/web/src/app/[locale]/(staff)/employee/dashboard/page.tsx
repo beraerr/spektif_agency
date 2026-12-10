@@ -43,7 +43,7 @@ export default function EmployeeDashboardPage() {
   const tEmployee = useTranslations('employeeDashboard')
   const format = useFormat()
   const now = useNow()
-  const { boards, status } = useLiveBoards()
+  const { boards, status } = useLiveBoards({ withContent: true })
   const user = session?.user
   const userId = user?.id
   const ready = status === 'ready'

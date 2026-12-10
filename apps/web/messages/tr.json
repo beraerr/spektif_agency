@@ -14,7 +14,7 @@
     "menu": "Menü",
     "primary": "Ana menü",
     "demo": "Demo",
-    "agencySite": "Spektif Group web sitesi"
+    "homeLink": "Spektif Studio ana sayfası"
   },
   "auth": {
     "login": "Giriş Yap",
@@ -459,7 +459,9 @@
       "payroll": "Maaş bordrosu",
       "payrollSource": "Maaşlar",
       "employees": "{count, plural, one {# çalışan} other {# çalışan}}",
-      "paidNeedsAmount": "Önce bir tutar girin"
+      "paidNeedsAmount": "Önce bir tutar girin",
+      "showMore": "{total} kaydın {shown} tanesi gösteriliyor · daha fazla göster",
+      "paidByCard": "{date} tarihinde •••• {last4} kartıyla ödendi"
     },
     "filters": {
       "search": "Başlığa göre ara",
@@ -688,7 +690,86 @@
     "projectsEmptyHint": "Ajansın sizi eklediği projeler burada görünür.",
     "workLogEmptyHint": "Ekip kaydettikçe tamamlanan işler ve dosyalar burada görünür.",
     "progressLabel": "{title} ilerlemesi",
-    "attachments": "{count, plural, one {# dosya} other {# dosya}}"
+    "attachments": "{count, plural, one {# dosya} other {# dosya}}",
+    "nav": {
+      "overview": "Genel",
+      "payments": "Ödemeler",
+      "calendar": "Takvim",
+      "messages": "Mesajlar"
+    },
+    "payments": {
+      "title": "Ödemeler",
+      "paid": "Ödenen",
+      "outstanding": "Bekleyen",
+      "chartLabel": "Ödenen {paid}, bekleyen {outstanding}: %{percent} ödendi",
+      "nextDue": "Sıradaki ödeme",
+      "nothingDue": "Ödenecek bir şey yok",
+      "invoices": "Faturalar",
+      "noDate": "Tarih yok",
+      "paidWithCard": "•••• {last4} kartıyla ödendi",
+      "amountMissing": "Tutar netleştirilecek",
+      "statusPaid": "Ödendi",
+      "statusPending": "Bekliyor",
+      "statusDraft": "Henüz fiyatlanmadı",
+      "pay": "Öde",
+      "receipt": "Makbuz",
+      "empty": "Henüz fatura yok",
+      "emptyHint": "Projelerinizin faturaları burada görünür."
+    },
+    "pay": {
+      "eyebrow": "Demo ödeme",
+      "title": "Faturayı öde",
+      "back": "Ödemelere dön",
+      "banner": "Demo ödeme — gerçek bir tahsilat yapılmaz, kart bilgileri gönderilmez ve saklanmaz.",
+      "name": "Kart üzerindeki ad",
+      "number": "Kart numarası",
+      "expiry": "Son kullanma",
+      "expiryPlaceholder": "AA/YY",
+      "cvc": "CVC",
+      "testCards": "Demo test kartları: {numbers}",
+      "submit": "{amount} öde",
+      "paying": "Ödeniyor…",
+      "success": "Ödeme kaydedildi. Teşekkürler!",
+      "retry": "Tekrar dene",
+      "notFound": "Fatura bulunamadı",
+      "notFoundHint": "Başka bir hesaba ait olabilir veya artık mevcut olmayabilir.",
+      "alreadyPaid": "Bu fatura zaten ödendi.",
+      "viewReceipt": "Makbuzu gör",
+      "noAmount": "Bu faturanın henüz tutarı yok",
+      "noAmountHint": "Ajans tutarı onayladıktan sonra ödeyebilirsiniz.",
+      "brand": {
+        "visa": "Visa",
+        "mastercard": "Mastercard",
+        "amex": "Amex"
+      },
+      "errors": {
+        "nameRequired": "Kart üzerindeki adı girin.",
+        "numberInvalid": "Geçerli bir kart numarası değil.",
+        "numberNotTest": "Demoda bir test kartı kullanın.",
+        "expiryInvalid": "Son kullanma tarihini AA/YY olarak girin.",
+        "expiryPast": "Bu kartın süresi dolmuş.",
+        "cvcInvalid": "3 haneli güvenlik kodunu girin (Amex için 4)."
+      }
+    },
+    "receipt": {
+      "title": "Makbuz",
+      "back": "Ödemelere dön",
+      "print": "Yazdır",
+      "retry": "Tekrar dene",
+      "demoNotice": "Demo makbuz — gerçek bir ödeme yapılmadı",
+      "invoice": "Fatura",
+      "client": "Müşteri",
+      "invoiceDate": "Fatura tarihi",
+      "paidOn": "Ödeme tarihi",
+      "method": "Ödeme yöntemi",
+      "methodCard": "Demo kart •••• {last4}",
+      "methodRecorded": "Ajans tarafından kaydedildi",
+      "reference": "Referans",
+      "notFound": "Makbuz bulunamadı",
+      "notFoundHint": "Başka bir hesaba ait olabilir veya artık mevcut olmayabilir.",
+      "notPaid": "Bu fatura henüz ödenmedi.",
+      "payNow": "Şimdi öde"
+    }
   },
   "clientStatus": {
     "active": "Aktif",
@@ -777,7 +858,7 @@
   "landing": {
     "eyebrow": "Ajans paneli",
     "headline": "Ajansın tüm işi, tek panelde.",
-    "subline": "Panolar, müşteri portalı, muhasebe, sohbet, takvim ve bildirimler — Spektif Group için tasarlanmış bir çalışma alanı.",
+    "subline": "Panolar, müşteri portalı, muhasebe, sohbet, takvim ve bildirimler — <agency>Spektif Group</agency> tarafından geliştirilen bir çalışma alanı.",
     "tryDemo": {
       "eyebrow": "Keşfet",
       "title": "Demoyu dene",
@@ -937,7 +1018,9 @@
     "COMMENT_NOT_FOUND": "Yorum bulunamadı.",
     "COMMENT_DELETE_FORBIDDEN": "Bu yorumu yalnızca yazarı, bir yönetici veya bir direktör silebilir.",
     "USERNAME_TAKEN": "Bu kullanıcı adı zaten alınmış.",
-    "USERNAME_INVALID": "Kullanıcı adı {min}-{max} karakter olmalı: a-z harfleri, rakamlar, \".\", \"_\" veya \"-\"."
+    "USERNAME_INVALID": "Kullanıcı adı {min}-{max} karakter olmalı: a-z harfleri, rakamlar, \".\", \"_\" veya \"-\".",
+    "INVOICE_NOT_FOUND": "Bu fatura bulunamadı.",
+    "INVOICE_AMOUNT_MISSING": "Bu faturanın henüz bir tutarı yok, bu yüzden ödenemez."
   },
   "privacy": {
     "eyebrow": "Yasal",
@@ -959,9 +1042,7 @@
     "pinnedBoards": "Sabitlenen panolar",
     "collapseSidebar": "Kenar çubuğunu daralt",
     "expandSidebar": "Kenar çubuğunu genişlet",
-    "openMenu": "Gezinmeyi aç",
     "closeMenu": "Gezinmeyi kapat",
-    "menuDescription": "Sayfalar, sabitlenen panolar ve hesabınız",
     "userMenu": "Hesap menüsü",
     "breadcrumbs": "Sayfa yolu",
     "palette": {
@@ -974,6 +1055,12 @@
       "pages": "Sayfalar",
       "boards": "Panolar",
       "cards": "Kartlar"
+    },
+    "dock": {
+      "label": "Hızlı gezinme",
+      "more": "Daha fazla",
+      "moreTitle": "Daha fazla",
+      "moreDescription": "Diğer sayfalar, tema, dil ve çıkış"
     }
   },
   "dev": {

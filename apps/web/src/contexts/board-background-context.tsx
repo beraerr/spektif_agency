@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react'
 import { apiClient } from '@/lib/api'
 
 interface BoardBackgroundContextType {
@@ -44,7 +44,7 @@ export function BoardBackgroundProvider({ children, boardId }: BoardBackgroundPr
     fetchBackground()
   }, [fetchBackground])
 
-  const updateBackground = async (backgroundUrl: string) => {
+  const updateBackground = useCallback(async (backgroundUrl: string) => {
     try {
       // Update UI immediately
       setBackground(backgroundUrl)
@@ -55,15 +55,15 @@ export function BoardBackgroundProvider({ children, boardId }: BoardBackgroundPr
       console.error('Error updating background:', error)
       throw error
     }
-  }
+  }, [boardId])
+
+  const value = useMemo(
+    () => ({ background, loading, updateBackground, refetch: fetchBackground }),
+    [background, loading, updateBackground, fetchBackground]
+  )
 
   return (
-    <BoardBackgroundContext.Provider value={{
-      background,
-      loading,
-      updateBackground,
-      refetch: fetchBackground
-    }}>
+    <BoardBackgroundContext.Provider value={value}>
       {children}
     </BoardBackgroundContext.Provider>
   )

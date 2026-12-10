@@ -14,7 +14,7 @@
     "menu": "Menu",
     "primary": "Menu główne",
     "demo": "Demo",
-    "agencySite": "Strona Spektif Group"
+    "homeLink": "Strona główna Spektif Studio"
   },
   "auth": {
     "login": "Zaloguj się",
@@ -459,7 +459,9 @@
       "payroll": "Lista płac",
       "payrollSource": "Wynagrodzenia",
       "employees": "{count, plural, one {# pracownik} few {# pracowników} many {# pracowników} other {# pracownika}}",
-      "paidNeedsAmount": "Najpierw wpisz kwotę"
+      "paidNeedsAmount": "Najpierw wpisz kwotę",
+      "showMore": "Pokazano {shown} z {total} · pokaż więcej",
+      "paidByCard": "Opłacono kartą •••• {last4} dnia {date}"
     },
     "filters": {
       "search": "Szukaj po tytule",
@@ -688,7 +690,86 @@
     "projectsEmptyHint": "Projekty, do których agencja Cię doda, pojawią się tutaj.",
     "workLogEmptyHint": "Ukończone prace i pliki pojawią się tutaj, gdy zespół je zapisze.",
     "progressLabel": "Postęp: {title}",
-    "attachments": "{count, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}"
+    "attachments": "{count, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}",
+    "nav": {
+      "overview": "Przegląd",
+      "payments": "Płatności",
+      "calendar": "Kalendarz",
+      "messages": "Wiadomości"
+    },
+    "payments": {
+      "title": "Płatności",
+      "paid": "Opłacone",
+      "outstanding": "Do zapłaty",
+      "chartLabel": "Opłacono {paid}, do zapłaty {outstanding}: {percent}% opłacone",
+      "nextDue": "Najbliższa płatność",
+      "nothingDue": "Nic do zapłaty",
+      "invoices": "Faktury",
+      "noDate": "Brak daty",
+      "paidWithCard": "opłacono kartą •••• {last4}",
+      "amountMissing": "Kwota do potwierdzenia",
+      "statusPaid": "Opłacona",
+      "statusPending": "Oczekuje",
+      "statusDraft": "Jeszcze bez ceny",
+      "pay": "Zapłać",
+      "receipt": "Potwierdzenie",
+      "empty": "Brak faktur",
+      "emptyHint": "Faktury za Twoje projekty pojawią się tutaj."
+    },
+    "pay": {
+      "eyebrow": "Płatność demo",
+      "title": "Zapłać fakturę",
+      "back": "Wróć do płatności",
+      "banner": "Płatność demo — nie jest pobierana żadna opłata, a dane karty nie są wysyłane ani zapisywane.",
+      "name": "Imię i nazwisko na karcie",
+      "number": "Numer karty",
+      "expiry": "Ważność",
+      "expiryPlaceholder": "MM/RR",
+      "cvc": "CVC",
+      "testCards": "Karty testowe demo: {numbers}",
+      "submit": "Zapłać {amount}",
+      "paying": "Płacę…",
+      "success": "Płatność zapisana. Dziękujemy!",
+      "retry": "Spróbuj ponownie",
+      "notFound": "Nie znaleziono faktury",
+      "notFoundHint": "Może należeć do innego konta albo już nie istnieje.",
+      "alreadyPaid": "Ta faktura jest już opłacona.",
+      "viewReceipt": "Zobacz potwierdzenie",
+      "noAmount": "Ta faktura nie ma jeszcze kwoty",
+      "noAmountHint": "Będzie można ją opłacić, gdy agencja potwierdzi kwotę.",
+      "brand": {
+        "visa": "Visa",
+        "mastercard": "Mastercard",
+        "amex": "Amex"
+      },
+      "errors": {
+        "nameRequired": "Podaj imię i nazwisko z karty.",
+        "numberInvalid": "To nie jest prawidłowy numer karty.",
+        "numberNotTest": "W wersji demo użyj karty testowej.",
+        "expiryInvalid": "Podaj ważność w formacie MM/RR.",
+        "expiryPast": "Ta karta jest przeterminowana.",
+        "cvcInvalid": "Podaj 3-cyfrowy kod bezpieczeństwa (4 dla Amex)."
+      }
+    },
+    "receipt": {
+      "title": "Potwierdzenie płatności",
+      "back": "Wróć do płatności",
+      "print": "Drukuj",
+      "retry": "Spróbuj ponownie",
+      "demoNotice": "Potwierdzenie demo — nie dokonano prawdziwej płatności",
+      "invoice": "Faktura",
+      "client": "Klient",
+      "invoiceDate": "Data faktury",
+      "paidOn": "Data płatności",
+      "method": "Metoda płatności",
+      "methodCard": "Karta demo •••• {last4}",
+      "methodRecorded": "Zapisana przez agencję",
+      "reference": "Numer referencyjny",
+      "notFound": "Nie znaleziono potwierdzenia",
+      "notFoundHint": "Może należeć do innego konta albo już nie istnieje.",
+      "notPaid": "Ta faktura nie została jeszcze opłacona.",
+      "payNow": "Zapłać teraz"
+    }
   },
   "clientStatus": {
     "active": "Aktywny",
@@ -777,7 +858,7 @@
   "landing": {
     "eyebrow": "Przestrzeń agencji",
     "headline": "Cała praca agencji w jednym panelu.",
-    "subline": "Tablice, portal klienta, księgowość, czat, kalendarze i powiadomienia — przestrzeń zaprojektowana dla Spektif Group.",
+    "subline": "Tablice, portal klienta, księgowość, czat, kalendarze i powiadomienia — przestrzeń stworzona przez <agency>Spektif Group</agency>.",
     "tryDemo": {
       "eyebrow": "Odkryj",
       "title": "Wypróbuj demo",
@@ -937,7 +1018,9 @@
     "COMMENT_NOT_FOUND": "Nie znaleziono komentarza.",
     "COMMENT_DELETE_FORBIDDEN": "Ten komentarz może usunąć tylko autor, administrator lub dyrektor.",
     "USERNAME_TAKEN": "Ta nazwa użytkownika jest już zajęta.",
-    "USERNAME_INVALID": "Nazwa użytkownika musi mieć {min}-{max} znaków: litery a-z, cyfry, \".\", \"_\" lub \"-\"."
+    "USERNAME_INVALID": "Nazwa użytkownika musi mieć {min}-{max} znaków: litery a-z, cyfry, \".\", \"_\" lub \"-\".",
+    "INVOICE_NOT_FOUND": "Nie znaleziono tej faktury.",
+    "INVOICE_AMOUNT_MISSING": "Ta faktura nie ma jeszcze kwoty, więc nie można jej opłacić."
   },
   "privacy": {
     "eyebrow": "Prawne",
@@ -959,9 +1042,7 @@
     "pinnedBoards": "Przypięte tablice",
     "collapseSidebar": "Zwiń panel boczny",
     "expandSidebar": "Rozwiń panel boczny",
-    "openMenu": "Otwórz nawigację",
     "closeMenu": "Zamknij nawigację",
-    "menuDescription": "Strony, przypięte tablice i Twoje konto",
     "userMenu": "Menu konta",
     "breadcrumbs": "Ścieżka strony",
     "palette": {
@@ -974,6 +1055,12 @@
       "pages": "Strony",
       "boards": "Tablice",
       "cards": "Karty"
+    },
+    "dock": {
+      "label": "Szybka nawigacja",
+      "more": "Więcej",
+      "moreTitle": "Więcej",
+      "moreDescription": "Więcej stron, motyw, język i wylogowanie"
     }
   },
   "dev": {

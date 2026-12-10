@@ -81,6 +81,64 @@ describe('seeded channels', () => {
   });
 });
 
+/**
+ * The browser of the demo client signs in with a custom token (the public demo page) and then lists its channels
+ * with the Firestore client SDK. This does the same against the emulator with that ID token, so the custom claims
+ * and firestore.rules are evaluated for real.
+ */
+describe('client chat after a custom-token sign-in', () => {
+  const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST;
+  const parent = `projects/${projectId}/databases/(default)/documents/organizations/${organizationId}`;
+
+  const fieldFilter = (field: string, value: string) => ({
+    fieldFilter: { field: { fieldPath: field }, op: field === 'memberIds' ? 'ARRAY_CONTAINS' : 'EQUAL', value: { stringValue: value } }
+  });
+
+  async function listChannels(token: string, filters: ReturnType<typeof fieldFilter>[]) {
+    const response = await fetch(`http://${firestoreHost}/v1/${parent}:runQuery`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'channels' }],
+          where: { compositeFilter: { op: 'AND', filters } }
+        }
+      })
+    });
+    const body: unknown = await response.json();
+    // A denied query answers with an error object, an allowed one with an array of rows.
+    const rows = Array.isArray(body) ? (body as { document?: { name: string } }[]) : [];
+    return { status: response.status, ids: rows.flatMap(row => row.document ? [row.document.name.split('/').pop() ?? ''] : []) };
+  }
+
+  it('lists its client channel when the query asks for type "client" (what the web app sends)', async () => {
+    expect(firestoreHost).toBeTruthy();
+    const result = await listChannels(tokens.client, [fieldFilter('memberIds', accounts.client.id), fieldFilter('type', 'client')]);
+    expect(result.status).toBe(200);
+    expect(result.ids).toEqual([`client-${accounts.client.id}`]);
+  });
+
+  it('is denied when the query only filters by membership (the cause of "Chat could not be loaded")', async () => {
+    const result = await listChannels(tokens.client, [fieldFilter('memberIds', accounts.client.id)]);
+    expect(result.status).toBe(403);
+  });
+
+  it('still lists every kind of channel for staff with the membership query', async () => {
+    const result = await listChannels(tokens.employee, [fieldFilter('memberIds', accounts.employee.id)]);
+    expect(result.status).toBe(200);
+    expect(result.ids).toContain('general');
+  });
+
+  it('reads the seeded history of its client channel', async () => {
+    const response = await fetch(`http://${firestoreHost}/v1/${parent}/channels/client-${accounts.client.id}/messages?pageSize=50`, {
+      headers: { Authorization: `Bearer ${tokens.client}` }
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { documents?: unknown[] };
+    expect(body.documents?.length ?? 0).toBeGreaterThanOrEqual(8);
+  });
+});
+
 describe('createDirectChannel', () => {
   it('creates the same channel whoever starts it', async () => {
     const first = await call('createDirectChannel', { token: tokens.employee, body: { userId: otherStaff?.id } });

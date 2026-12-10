@@ -266,7 +266,7 @@ export function BoardsManager({ session }: { session: Session }) {
                     aria-label={t('boards.settings.title')}
                     aria-expanded={showBoardSettings === board.id}
                     onClick={() => setShowBoardSettings(showBoardSettings === board.id ? null : board.id)}
-                    className="inline-flex size-8 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white backdrop-blur-md transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex size-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <MoreVertical className="size-4" aria-hidden />
                   </button>

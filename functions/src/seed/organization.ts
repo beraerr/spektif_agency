@@ -391,16 +391,20 @@ export async function seedOrganization(
           }
           for (const [entryIndex, entry] of cardEntries.entries()) {
             // The first entry carries the id of the card; further ones (e.g. months of a retainer) are linked copies.
+            const entryDate = Timestamp.fromDate(monthDayToDate(thisMonday, entry));
             const entryRef = entryIndex === 0
               ? accountingEntries(db, organizationId).doc(card.id)
               : accountingEntries(db, organizationId).doc(`${card.id}-${entryIndex + 1}`);
             await entryRef.set({
               ...baseEntry,
               type: entry.type,
-              amount: entry.amount,
+              ...(entry.amount !== undefined ? { amount: entry.amount } : {}),
               currency: entry.currency ?? DEMO_ORGANIZATION.baseCurrency,
               status: entry.status,
-              date: Timestamp.fromDate(monthDayToDate(thisMonday, entry))
+              date: entryDate,
+              ...(entry.paidWith
+                ? { paidAt: entryDate, paymentMethod: 'card_demo', last4: entry.paidWith.last4, brand: entry.paidWith.brand }
+                : {})
             });
           }
           counts.accountingEntries += Math.max(cardEntries.length, 1);

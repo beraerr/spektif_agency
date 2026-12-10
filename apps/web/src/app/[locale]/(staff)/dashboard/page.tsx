@@ -39,7 +39,7 @@ function AdminDashboard() {
   const format = useFormat()
   const now = useNow()
   const { data: session } = useSession()
-  const { boards, status } = useLiveBoards()
+  const { boards, status } = useLiveBoards({ withContent: true })
   const user = session?.user
   const ready = status === 'ready'
 

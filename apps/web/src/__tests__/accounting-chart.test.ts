@@ -22,6 +22,10 @@ function entry(id: string, overrides: Partial<AccountingEntry>): AccountingEntry
     createdBy: 'user',
     updatedAt: null,
     removed: false,
+    paidAt: null,
+    paymentMethod: null,
+    last4: null,
+    brand: null,
     ...overrides
   }
 }
