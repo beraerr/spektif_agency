@@ -5,24 +5,11 @@
     "cancel": "İptal",
     "add": "Ekle",
     "close": "Kapat",
-    "appName": "Spektif Agency",
-    "brandName": "spektif",
-    "tagline": "Dijital Stratejiler",
     "emailPlaceholder": "ad@ornek.com",
     "notSpecified": "Belirtilmemiş",
-    "signOut": "Çıkış yap",
-    "noDescription": "Açıklama yok"
+    "signOut": "Çıkış yap"
   },
   "nav": {
-    "home": "Ana Sayfa",
-    "about": "Hakkımızda",
-    "projects": "Projelerimiz",
-    "services": "Hizmetlerimiz",
-    "references": "Referanslarımız",
-    "contact": "Bize Ulaşın",
-    "chat": "Chat",
-    "accounting": "Muhasebe",
-    "calendar": "Takvim",
     "features": "Özellikler",
     "menu": "Menü",
     "primary": "Ana menü",
@@ -31,7 +18,6 @@
   },
   "auth": {
     "login": "Giriş Yap",
-    "email": "Email",
     "password": "Şifre",
     "welcome": "Hoş geldiniz",
     "invalidCredentials": "Geçersiz e-posta, kullanıcı adı veya şifre",
@@ -198,8 +184,6 @@
   "boards": {
     "newBoard": "Yeni Board",
     "createBoard": "Yeni Board Oluştur",
-    "cardCount": "{count} kart",
-    "listCount": "{count} liste",
     "defaultTitle": "Yeni board",
     "defaultDescription": "Board açıklaması...",
     "defaultLists": {
@@ -257,7 +241,8 @@
       "home": "Ana sayfa",
       "board": "Board",
       "calendar": "Takvim",
-      "chat": "Sohbet"
+      "chat": "Sohbet",
+      "label": "Pano gezintisi"
     },
     "loading": "Board yükleniyor...",
     "loadFailed": "Board yüklenemedi",
@@ -266,7 +251,6 @@
     "noAccess": "Bu board’a erişiminiz yok",
     "untitled": "Board",
     "allMembers": "Tüm üyeler ({count})",
-    "removeMemberHint": "{name} – kaldırmak için tıklayın",
     "removeMember": "Üyeyi kaldır",
     "noMembersToShow": "Gösterilecek üye yok",
     "allMembersAdded": "Tüm üyeler eklendi",
@@ -280,6 +264,23 @@
       "positionsSaveFailed": "Liste sırası kaydedilemedi",
       "cardRemovedWhileOpen": "Bu kart başka biri tarafından arşivlendi veya silindi",
       "cardNotFoundOrNoAccess": "Bu kart bulunamadı veya erişiminiz yok"
+    },
+    "members": {
+      "open": "Pano üyeleri ({count})",
+      "title": "Üyeler",
+      "add": "Üye ekle"
+    },
+    "card": {
+      "checklistProgress": "{total} kontrol maddesinden {done} tanesi tamamlandı",
+      "attachments": "{count} ek",
+      "comments": "{count} yorum",
+      "due": {
+        "overdue": "Gecikmiş",
+        "today": "Bugün teslim",
+        "soon": "Yakında teslim",
+        "done": "Tamamlandı",
+        "later": "Teslim tarihi"
+      }
     }
   },
   "calendar": {
@@ -319,7 +320,6 @@
     "itemsLoadFailed": "Takvim öğeleri yüklenemedi.",
     "organizationTitle": "Takvim",
     "organizationDescription": "Tüm panolarınızdaki kart teslim tarihleri ve takvim öğeleri",
-    "back": "Geri",
     "forbidden": "Bu takvime erişiminiz yok.",
     "boardsLoadFailed": "Panolarınız yüklenemedi.",
     "noBoards": "Henüz hiçbir panonun üyesi değilsiniz.",
@@ -328,7 +328,9 @@
     "onlyMyCards": "Yalnızca benim kartlarım",
     "boardsUnavailable": "Bazı panolar yüklenemedi: {boards}",
     "itemsUnavailable": "Bazı panoların takvim öğeleri yüklenemedi: {boards}",
-    "openCardFailed": "Bu kart açılamadı."
+    "openCardFailed": "Bu kart açılamadı.",
+    "closeDay": "Gün panelini kapat",
+    "entriesCount": "{count} kayıt"
   },
   "chat": {
     "title": "Chat",
@@ -388,7 +390,8 @@
     "unreadMessages": "{count} okunmamış mesaj",
     "portalTitle": "Mesajlar",
     "portalDescription": "Ajans ekibinizle buradan yazışın.",
-    "portalEmpty": "Ajansınız henüz sizinle bir konuşma açmadı."
+    "portalEmpty": "Ajansınız henüz sizinle bir konuşma açmadı.",
+    "backToChannels": "Kanallara dön"
   },
   "notifications": {
     "title": "Bildirimler",
@@ -502,6 +505,13 @@
       "currency": "Maaş para birimi",
       "placeholder": "Tutar",
       "invalid": "Geçerli bir aylık maaş girin"
+    },
+    "chart": {
+      "title": "Gelir ve gider",
+      "income": "Gelir (ödenen)",
+      "expenses": "Gider",
+      "empty": "Bu dönemde ödenmiş gelir veya gider yok",
+      "ariaLabel": "{currency} cinsinden ödenen gelir ve giderlerin grafiği"
     }
   },
   "organization": {
@@ -525,32 +535,6 @@
       "en": "English",
       "pl": "Polski"
     }
-  },
-  "hero": {
-    "title": "Ajansın tüm işi, tek panelde.",
-    "subtitle": "Panolar, müşteri portalı, muhasebe, sohbet ve takvim.",
-    "cta": "Giriş Yap",
-    "features": {
-      "workspace": {
-        "title": "Panolar",
-        "description": "Gerçek zamanlı kartlar"
-      },
-      "calendar": {
-        "title": "Takvim",
-        "description": "Organizasyon ve pano takvimleri"
-      },
-      "chat": {
-        "title": "Sohbet",
-        "description": "Kanallar ve özel mesajlar"
-      },
-      "accounting": {
-        "title": "Muhasebe",
-        "description": "Gelir, gider ve bordro"
-      }
-    }
-  },
-  "footer": {
-    "copyright": "© {productName}. Tüm hakları saklıdır."
   },
   "scopes": {
     "label": "Kapsam",
@@ -582,8 +566,6 @@
     "lockedNotice": "Bu kart idari kapsamdadır. Yalnızca yöneticiler ve direktörler düzenleyebilir.",
     "status": "Durum",
     "dueDate": "Son tarih",
-    "overdue": "Gecikmiş",
-    "dueSoon": "Yakında",
     "description": "Açıklama",
     "descriptionPlaceholder": "Açıklama ekleyin...",
     "attachments": "Ekler",
@@ -619,14 +601,12 @@
     "memberAddFailed": "Üye eklenemedi",
     "memberRemoved": "Üye karttan kaldırıldı",
     "memberRemoveFailed": "Üye kaldırılamadı",
-    "membersLoadFailed": "Üyeler yüklenemedi",
     "employee": "Çalışan",
     "client": "Müşteri",
     "checklist": "Kontrol listesi",
     "newChecklistItem": "Yeni madde ekle",
     "dates": "Tarihler",
     "attachment": "Ek",
-    "actions": "İşlemler",
     "archive": "Arşivle",
     "archived": "Kart arşivlendi",
     "archiveFailed": "Kart arşivlenemedi",
@@ -645,7 +625,8 @@
     "deleteComment": "Sil",
     "deleteCommentConfirm": "Bu yorum silinsin mi?",
     "commentDeleted": "Yorum silindi",
-    "commentDeleteFailed": "Yorum silinemedi"
+    "commentDeleteFailed": "Yorum silinemedi",
+    "list": "Liste"
   },
   "listMenu": {
     "menu": "Liste menüsü",
@@ -664,7 +645,8 @@
     "cancel": "İptal",
     "updated": "Liste güncellendi",
     "updateFailed": "Liste güncellenemedi",
-    "deleted": "Liste silindi"
+    "deleted": "Liste silindi",
+    "cardCount": "{count} kart"
   },
   "archivedCards": {
     "button": "Arşivlenen kartlar",
@@ -847,7 +829,6 @@
     }
   },
   "employeeDashboard": {
-    "greeting": "Merhaba, {name}",
     "pending": "Bekleyen",
     "inProgress": "Devam eden",
     "completed": "Tamamlanan",

@@ -6,9 +6,10 @@ import { useFormat } from '@/hooks/use-format'
 import { Link } from '@/lib/navigation'
 import { ChevronDown, ChevronRight, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Chip } from '@/components/ui/chip'
+import { CountUp } from '@/components/ui/count-up'
+import { GlassCard } from '@/components/ui/glass-card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -27,6 +28,8 @@ import {
   type MonthRef,
   type Period
 } from '@/lib/accounting'
+import { IncomeExpenseChart } from '@/components/accounting/income-expense-chart'
+import { incomeExpenseSeries } from '@/lib/accounting-chart'
 import { EntryDialog, type ManualEntryValues } from '@/components/accounting/entry-dialog'
 import type { AccountingEntry, AccountingType, PayrollEmployee } from '@/types/api'
 import { CURRENCIES, type Currency } from '@/types/board'
@@ -93,6 +96,10 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
 
   // KPIs follow the period only (not the table filters) and are derived from the entries, so they update instantly.
   const summary = useMemo(() => summarize(entries, employees, period, now), [entries, employees, period, now])
+  const chartPoints = useMemo(
+    () => incomeExpenseSeries(entries, employees, period, now, baseCurrency),
+    [entries, employees, period, now, baseCurrency]
+  )
   const months = useMemo(() => payrollMonths(period, entries, now), [period, entries, now])
 
   const years = useMemo(() => {
@@ -202,8 +209,8 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-16">
-        <Loader2 className="w-5 h-5 animate-spin mr-2" />
-        <span className="text-sm text-muted-foreground">{t('loading')}</span>
+        <Loader2 className="mr-2 size-5 animate-spin" />
+        <span role="status" className="text-sm text-foreground-3">{t('loading')}</span>
       </div>
     )
   }
@@ -211,67 +218,68 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
   if (loadError) {
     return (
       <div role="alert" className="space-y-3 py-16 text-center">
-        <p className="text-sm text-red-600">{t(loadError === 'forbidden' ? 'forbidden' : 'loadFailed')}</p>
+        <p className="text-sm text-brand-error">{t(loadError === 'forbidden' ? 'forbidden' : 'loadFailed')}</p>
         {loadError === 'failed' && <Button variant="outline" size="sm" onClick={load}>{t('retry')}</Button>}
       </div>
     )
   }
 
-  const kpis: { key: string; label: string; totals: CurrencyTotals }[] = [
-    { key: 'incomePaid', label: t('kpi.incomePaid'), totals: summary.incomePaid },
-    { key: 'incomePending', label: t('kpi.incomePending'), totals: summary.incomePending },
-    { key: 'expenses', label: t('kpi.expenses'), totals: summary.expenses },
-    { key: 'payroll', label: t('kpi.payroll'), totals: summary.payroll },
-    { key: 'net', label: t('kpi.net'), totals: summary.net }
+  const kpis: { key: string; label: string; totals: CurrencyTotals; gradient: string }[] = [
+    { key: 'incomePaid', label: t('kpi.incomePaid'), totals: summary.incomePaid, gradient: 'var(--gradient-brand)' },
+    { key: 'incomePending', label: t('kpi.incomePending'), totals: summary.incomePending, gradient: 'var(--gradient-cool)' },
+    { key: 'expenses', label: t('kpi.expenses'), totals: summary.expenses, gradient: 'var(--gradient-warm)' },
+    { key: 'payroll', label: t('kpi.payroll'), totals: summary.payroll, gradient: 'var(--gradient-warm)' },
+    { key: 'net', label: t('kpi.net'), totals: summary.net, gradient: 'var(--gradient-brand)' }
   ]
 
   const renderAmount = (entry: AccountingEntry) =>
     entry.amount === null
-      ? <Badge variant="outline">{t('tables.amountMissing')}</Badge>
+      ? <Chip tone="warning">{t('tables.amountMissing')}</Chip>
       : format.currency(entry.amount, entry.currency)
 
   const renderEntryRows = (rows: AccountingEntry[]) => rows.map(entry => (
-    <tr key={entry.id} className={`border-b last:border-0 ${entry.removed ? 'opacity-60' : ''}`}>
+    <tr key={entry.id} className={`border-b border-hairline transition-colors last:border-0 hover:bg-glass-hover ${entry.removed ? 'opacity-60' : ''}`}>
       <td className="py-2 pr-4 whitespace-nowrap">
         {entry.date ? format.date(entry.date) : '—'}
       </td>
       <td className="py-2 pr-4">
         <span className={entry.removed ? 'line-through' : ''}>{entry.title}</span>
-        {entry.removed && <Badge variant="secondary" className="ml-2">{t('tables.removed')}</Badge>}
-        {entry.note && <p className="text-xs text-muted-foreground">{entry.note}</p>}
+        {entry.removed && <Chip className="ml-2">{t('tables.removed')}</Chip>}
+        {entry.note && <p className="text-xs text-foreground-3">{entry.note}</p>}
       </td>
       <td className="py-2 pr-4">
         {entry.source === 'card' && entry.boardId && entry.cardId ? (
           <Link
             href={`${boardPath(organizationId, entry.boardId)}?card=${entry.cardId}`}
-            className="underline hover:opacity-80"
+            className="text-accent-text underline-offset-2 hover:underline"
           >
             {entry.boardTitle ?? entry.boardId}
           </Link>
         ) : (
-          <span className="text-muted-foreground">{t('tables.manual')}</span>
+          <span className="text-foreground-3">{t('tables.manual')}</span>
         )}
       </td>
       <td className="py-2 pr-4 text-right whitespace-nowrap">{renderAmount(entry)}</td>
       <td className="py-2 pr-4 text-center">
         {/* A disabled control gets no hover events, so the hint sits on a wrapper. */}
-        <span className="inline-flex" title={entry.amount === null && !entry.removed ? t('tables.paidNeedsAmount') : undefined}>
+        <span className="inline-flex items-center gap-2" title={entry.amount === null && !entry.removed ? t('tables.paidNeedsAmount') : undefined}>
           <Checkbox
             aria-label={t('paid')}
             checked={entry.status === 'paid'}
             disabled={entry.removed || entry.amount === null}
             onCheckedChange={checked => togglePaid(entry, checked === true)}
           />
+          <Chip tone={entry.status === 'paid' ? 'success' : 'neutral'}>{t(entry.status === 'paid' ? 'paid' : 'pending')}</Chip>
         </span>
       </td>
       <td className="py-2 text-right whitespace-nowrap">
         {entry.source === 'manual' && (
           <>
             <Button variant="ghost" size="icon" aria-label={t('edit')} onClick={() => setDialog({ type: entry.type, entry })}>
-              <Pencil className="w-4 h-4" />
+              <Pencil />
             </Button>
             <Button variant="ghost" size="icon" aria-label={t('delete')} onClick={() => setEntryToDelete(entry)}>
-              <Trash2 className="w-4 h-4" />
+              <Trash2 />
             </Button>
           </>
         )}
@@ -286,7 +294,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
       const expanded = expandedPayroll === key
       return (
         <Fragment key={`payroll-${key}`}>
-          <tr className="border-b bg-muted/30">
+          <tr className="border-b border-hairline bg-glass-hover">
             <td className="py-2 pr-4 whitespace-nowrap">{monthLabel(month)}</td>
             <td className="py-2 pr-4">
               <button
@@ -295,14 +303,14 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
                 aria-expanded={expanded}
                 onClick={() => setExpandedPayroll(expanded ? null : key)}
               >
-                {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                {expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                 {payrollLabel}
-                <span className="text-xs font-normal text-muted-foreground">
+                <span className="text-xs font-normal text-foreground-3">
                   ({t('tables.employees', { count: employees.length })})
                 </span>
               </button>
             </td>
-            <td className="py-2 pr-4 text-muted-foreground">{t('tables.payrollSource')}</td>
+            <td className="py-2 pr-4 text-foreground-3">{t('tables.payrollSource')}</td>
             <td className="py-2 pr-4 text-right whitespace-nowrap">
               {CURRENCIES.flatMap(currency => {
                 const cents = perMonth[currency]
@@ -313,7 +321,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
             <td />
           </tr>
           {expanded && employees.map(employee => (
-            <tr key={`${key}-${employee.id}`} className="border-b text-muted-foreground">
+            <tr key={`${key}-${employee.id}`} className="border-b border-hairline text-foreground-3">
               <td />
               <td className="py-1 pr-4 pl-6">
                 {employee.name} {employee.surname}
@@ -334,13 +342,13 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
 
   const tableHead = (
     <thead>
-      <tr className="border-b text-left text-muted-foreground">
-        <th className="py-2 pr-4 font-medium">{t('date')}</th>
-        <th className="py-2 pr-4 font-medium">{t('titleLabel')}</th>
-        <th className="py-2 pr-4 font-medium">{t('tables.source')}</th>
-        <th className="py-2 pr-4 text-right font-medium">{t('amount')}</th>
-        <th className="py-2 pr-4 text-center font-medium">{t('paid')}</th>
-        <th className="py-2" />
+      <tr className="border-b border-hairline text-left">
+        <th className="type-eyebrow sticky top-0 z-10 bg-background/90 py-2 pr-4 text-foreground-3 backdrop-blur">{t('date')}</th>
+        <th className="type-eyebrow sticky top-0 z-10 bg-background/90 py-2 pr-4 text-foreground-3 backdrop-blur">{t('titleLabel')}</th>
+        <th className="type-eyebrow sticky top-0 z-10 bg-background/90 py-2 pr-4 text-foreground-3 backdrop-blur">{t('tables.source')}</th>
+        <th className="type-eyebrow sticky top-0 z-10 bg-background/90 py-2 pr-4 text-right text-foreground-3 backdrop-blur">{t('amount')}</th>
+        <th className="type-eyebrow sticky top-0 z-10 bg-background/90 py-2 pr-4 text-center text-foreground-3 backdrop-blur">{t('paid')}</th>
+        <th className="sticky top-0 z-10 bg-background/90 py-2 backdrop-blur" />
       </tr>
     </thead>
   )
@@ -352,7 +360,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
     <div className="space-y-6">
       {/* Period */}
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm text-muted-foreground">{t('period.label')}</span>
+        <span className="type-small text-foreground-3">{t('period.label')}</span>
         <Select value={period.kind} onValueChange={value => changePeriodKind(value as PeriodKind)}>
           <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -380,10 +388,10 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
         )}
         <div className="ml-auto flex gap-2">
           <Button onClick={() => setDialog({ type: 'income', entry: null })}>
-            <Plus className="w-4 h-4 mr-2" />{t('actions.addIncome')}
+            <Plus />{t('actions.addIncome')}
           </Button>
           <Button variant="outline" onClick={() => setDialog({ type: 'expense', entry: null })}>
-            <Plus className="w-4 h-4 mr-2" />{t('actions.addExpense')}
+            <Plus />{t('actions.addExpense')}
           </Button>
         </div>
       </div>
@@ -393,28 +401,31 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
         {kpis.map(kpi => {
           const others = CURRENCIES.filter(currency => currency !== baseCurrency && (kpi.totals[currency] ?? 0) !== 0)
           return (
-            <Card key={kpi.key} data-testid={`kpi-${kpi.key}`}>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">{kpi.label}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold whitespace-nowrap tabular-nums lg:text-xl xl:text-2xl">{format.currency((kpi.totals[baseCurrency] ?? 0) / 100, baseCurrency)}</div>
-                {others.map(currency => {
-                  const cents = kpi.totals[currency] ?? 0
-                  return (
-                    <p key={currency} className="text-xs text-muted-foreground">
-                      {cents < 0 ? '−' : '+'} {format.currency(Math.abs(cents) / 100, currency, 'code')}
-                    </p>
-                  )
-                })}
-              </CardContent>
-            </Card>
+            <GlassCard key={kpi.key} variant="raised" className="relative overflow-hidden p-5" data-testid={`kpi-${kpi.key}`}>
+              <span aria-hidden className="absolute inset-x-0 top-0 h-1" style={{ background: kpi.gradient }} />
+              <p className="type-eyebrow text-foreground-3">{kpi.label}</p>
+              <CountUp
+                className="mt-2 block whitespace-nowrap text-2xl font-bold tabular-nums text-foreground lg:text-xl xl:text-2xl"
+                value={kpi.totals[baseCurrency] ?? 0}
+                render={cents => format.currency(cents / 100, baseCurrency)}
+              />
+              {others.map(currency => {
+                const cents = kpi.totals[currency] ?? 0
+                return (
+                  <p key={currency} className="mt-1 text-xs text-foreground-3">
+                    {cents < 0 ? '−' : '+'} {format.currency(Math.abs(cents) / 100, currency, 'code')}
+                  </p>
+                )
+              })}
+            </GlassCard>
           )
         })}
       </div>
 
+      <IncomeExpenseChart points={chartPoints} period={period} currency={baseCurrency} />
+
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
+      <GlassCard className="flex flex-wrap items-center gap-3 p-3">
         <Input
           className="w-56"
           placeholder={t('filters.search')}
@@ -457,34 +468,34 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
           <Checkbox checked={showRemoved} onCheckedChange={checked => setShowRemoved(checked === true)} />
           {t('filters.showRemoved')}
         </label>
-      </div>
+      </GlassCard>
 
       {incomeVisible && (
-        <Card>
-          <CardHeader><CardTitle>{t('tables.incomeTitle')}</CardTitle></CardHeader>
-          <CardContent>
+        <GlassCard className="p-5">
+          <h2 className="type-title mb-3 text-foreground">{t('tables.incomeTitle')}</h2>
+          <div>
             {incomeEntries.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">{t('tables.emptyIncome')}</p>
+              <p className="py-6 text-center text-sm text-foreground-3">{t('tables.emptyIncome')}</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="max-h-[32rem] overflow-auto">
                 <table className="w-full text-sm">
                   {tableHead}
                   <tbody>{renderEntryRows(incomeEntries)}</tbody>
                 </table>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </GlassCard>
       )}
 
       {expensesVisible && (
-        <Card>
-          <CardHeader><CardTitle>{t('tables.expenseTitle')}</CardTitle></CardHeader>
-          <CardContent>
+        <GlassCard className="p-5">
+          <h2 className="type-title mb-3 text-foreground">{t('tables.expenseTitle')}</h2>
+          <div>
             {expenseEntries.length === 0 && !showPayrollRows ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">{t('tables.emptyExpense')}</p>
+              <p className="py-6 text-center text-sm text-foreground-3">{t('tables.emptyExpense')}</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="max-h-[32rem] overflow-auto">
                 <table className="w-full text-sm">
                   {tableHead}
                   <tbody>
@@ -494,8 +505,8 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
                 </table>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </GlassCard>
       )}
 
       <EntryDialog

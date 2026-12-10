@@ -103,17 +103,17 @@ export function ConversationView({ identity, channel, title, unread, markRead, a
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+      <header className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           {onBack && (
-            <Button variant="ghost" size="icon" className="md:hidden" onClick={onBack} aria-label={t('title')}>
-              <ArrowLeft className="h-4 w-4" />
+            <Button variant="ghost" size="icon" className="md:hidden" onClick={onBack} aria-label={t('backToChannels')}>
+              <ArrowLeft />
             </Button>
           )}
           <div className="min-w-0">
-            <h2 className="truncate font-semibold">{title}</h2>
-            <p className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Users className="h-3 w-3" />
+            <h2 className="type-title truncate text-foreground">{title}</h2>
+            <p className="flex items-center gap-1 text-xs text-foreground-3">
+              <Users className="size-3" aria-hidden />
               {t('memberCount', { count: channel.memberIds.length })}
             </p>
           </div>
@@ -123,13 +123,13 @@ export function ConversationView({ identity, channel, title, unread, markRead, a
 
       <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
         {status === 'loading' && (
-          <p className="flex items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
+          <p role="status" className="flex items-center justify-center gap-2 p-6 text-sm text-foreground-3">
+            <Loader2 className="size-4 animate-spin" />
             {t('messagesLoading')}
           </p>
         )}
         {status === 'error' && (
-          <p role="alert" className="p-6 text-center text-sm text-destructive">
+          <p role="alert" className="p-6 text-center text-sm text-brand-error">
             {t('messagesError')}
           </p>
         )}
@@ -141,7 +141,7 @@ export function ConversationView({ identity, channel, title, unread, markRead, a
           </div>
         )}
         {status === 'ready' && items.length === 0 && (
-          <p className="p-6 text-center text-sm text-muted-foreground">{t('noMessages')}</p>
+          <p className="p-6 text-center text-sm text-foreground-3">{t('noMessages')}</p>
         )}
         <MessageList
           items={items}
@@ -154,10 +154,21 @@ export function ConversationView({ identity, channel, title, unread, markRead, a
         />
       </div>
 
-      <div className="h-5 px-4 text-xs italic text-muted-foreground" aria-live="polite">{typingText}</div>
+      <div className="flex h-6 items-center gap-2 px-4 text-xs text-foreground-3" aria-live="polite">
+        {typingText && (
+          <>
+            <span aria-hidden className="inline-flex items-center gap-1">
+              <span className="typing-dot" />
+              <span className="typing-dot" />
+              <span className="typing-dot" />
+            </span>
+            <span>{typingText}</span>
+          </>
+        )}
+      </div>
 
       {channel.readOnly ? (
-        <p className="border-t border-border p-3 text-center text-sm text-muted-foreground">{t('readOnlyNotice')}</p>
+        <p className="border-t border-hairline p-3 text-center text-sm text-foreground-3">{t('readOnlyNotice')}</p>
       ) : (
         <MessageComposer onSend={conversation.send} onTyping={conversation.notifyTyping} />
       )}

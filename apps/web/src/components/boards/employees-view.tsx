@@ -5,7 +5,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { EMPLOYEE_LEVELS, DEFAULT_EMPLOYEE_LEVEL, type EmployeeLevel } from '@/types/user'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Chip } from '@/components/ui/chip'
+import { GlassCard } from '@/components/ui/glass-card'
+import { PersonAvatar } from '@/components/brand/person-avatar'
 import { Input } from '@/components/ui/input'
 import { Calendar, MessageSquare, Users, BarChart3, Home, UserCheck, Building2, LogOut, Sparkles, Folder, Wallet, MoreVertical, Image, Upload, X, Loader2, Edit, Save, Trash2, Pin, PinOff } from 'lucide-react'
 import { apiClient } from '@/lib/api'
@@ -75,7 +78,7 @@ export function EmployeesView({ session }: { session: Session }) {
   const { employees, loading: isLoading, reload: loadMembers } = usePeople({
     includeClients: false,
     enabled: Boolean(organizationId),
-    errorToast: 'employees.messages.loadFailed'
+    errorToast: t('messages.loadFailed')
   })
   const members = useMemo(
     () => employees
@@ -149,9 +152,7 @@ export function EmployeesView({ session }: { session: Session }) {
     if (!confirm(t('messages.deleteConfirm'))) return
     
     try {
-      console.log('Deleting employee:', { organizationId, memberId })
-      const result = await apiClient.deleteEmployee(memberId)
-      console.log('Delete employee result:', result)
+      await apiClient.deleteEmployee(memberId)
       // Reload members to get fresh data from backend
       await loadMembers()
       toast.success(t('messages.deleted'))
@@ -165,8 +166,8 @@ export function EmployeesView({ session }: { session: Session }) {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-medium">{t('title')}</h3>
-          <p className="text-sm text-muted-foreground">
+          <h2 className="type-title text-foreground">{t('title')}</h2>
+          <p className="type-small text-foreground-3">
             {t('description')}
           </p>
         </div>
@@ -185,9 +186,9 @@ export function EmployeesView({ session }: { session: Session }) {
         </div>
       ) : members.length === 0 ? (
         <div className="text-center py-8">
-          <UserCheck className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+          <UserCheck className="w-12 h-12 mx-auto text-foreground-3 mb-4" />
           <h3 className="text-lg font-medium mb-2">{t('emptyTitle')}</h3>
-          <p className="text-muted-foreground mb-4">
+          <p className="text-foreground-3 mb-4">
             {t('emptyDescription')}
           </p>
           <Button onClick={() => setIsCreateModalOpen(true)}>
@@ -198,7 +199,7 @@ export function EmployeesView({ session }: { session: Session }) {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {members.map((member) => (
-            <Card key={member.id} className="relative">
+            <GlassCard variant="interactive" key={member.id} className="relative">
               {/* Edit Button */}
               <div className="absolute top-3 right-3 flex space-x-1">
                 {editingMember === member.id ? (
@@ -206,7 +207,7 @@ export function EmployeesView({ session }: { session: Session }) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-8 w-8 p-0 hover:bg-green-100 hover:text-green-600"
+                      className="h-8 w-8 p-0 hover:bg-glass-hover hover:text-accent-text"
                       onClick={() => handleSaveEdit(member.id)}
                     >
                       <Save className="w-4 h-4" />
@@ -214,7 +215,7 @@ export function EmployeesView({ session }: { session: Session }) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-8 w-8 p-0 hover:bg-gray-100"
+                      className="h-8 w-8 p-0 hover:bg-glass-hover"
                       onClick={handleCancelEdit}
                     >
                       <X className="w-4 h-4" />
@@ -225,7 +226,7 @@ export function EmployeesView({ session }: { session: Session }) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-8 w-8 p-0 hover:bg-blue-100 hover:text-blue-600"
+                      className="h-8 w-8 p-0 hover:bg-glass-hover hover:text-accent-text"
                       onClick={() => handleEditMember(member)}
                     >
                       <Edit className="w-4 h-4" />
@@ -233,7 +234,7 @@ export function EmployeesView({ session }: { session: Session }) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-8 w-8 p-0 hover:bg-red-100 hover:text-red-600"
+                      className="h-8 w-8 p-0 hover:bg-glass-hover hover:text-brand-error"
                       onClick={() => handleDeleteMember(member.id)}
                     >
                       <Trash2 className="w-4 h-4" />
@@ -244,11 +245,7 @@ export function EmployeesView({ session }: { session: Session }) {
 
               <CardHeader className="pb-3 pr-16">
                 <div className="flex items-center space-x-3">
-                  <div className="w-10 h-10 bg-brand-primary/10 rounded-full flex items-center justify-center">
-                    <span className="text-brand-primary font-medium">
-                      {member.name?.charAt(0) ?? ''}
-                    </span>
-                  </div>
+                  <PersonAvatar id={member.id} name={`${member.name} ${member.surname}`.trim()} size="lg" />
                   <div className="flex-1">
                     {editingMember === member.id ? (
                       <div className="space-y-2">
@@ -285,9 +282,9 @@ export function EmployeesView({ session }: { session: Session }) {
                         <CardTitle className="text-base">
                           {member.name} {member.surname}
                         </CardTitle>
-                        <p className="text-sm text-muted-foreground">{member.email}</p>
+                        <p className="text-sm text-foreground-3">{member.email}</p>
                         {member.username ? (
-                          <p className="text-xs text-muted-foreground">@{member.username}</p>
+                          <p className="text-xs text-foreground-3">@{member.username}</p>
                         ) : null}
                       </>
                     )}
@@ -297,7 +294,7 @@ export function EmployeesView({ session }: { session: Session }) {
               <CardContent className="pt-0">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">{t('position')}:</span>
+                    <span className="text-sm text-foreground-3">{t('position')}:</span>
                     {editingMember === member.id ? (
                       <Input
                         value={editForm.position || ''}
@@ -310,37 +307,31 @@ export function EmployeesView({ session }: { session: Session }) {
                     )}
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">{t('role')}:</span>
+                    <span className="text-sm text-foreground-3">{t('role')}:</span>
                     {editingMember === member.id ? (
                       <select
                         value={editForm.role || member.role}
                         onChange={(e) => setEditForm({...editForm, role: e.target.value})}
-                        className="h-6 text-xs w-20 border rounded px-1"
+                        className="h-6 text-xs w-20 rounded-inner border border-input bg-background px-1 text-foreground"
                       >
                         <option value="EMPLOYEE">{tRole('employee')}</option>
                         <option value="ACCOUNTANT">{tRole('accountant')}</option>
                         <option value="ADMIN">{tRole('admin')}</option>
                       </select>
                     ) : (
-                      <span className={`text-sm px-2 py-1 rounded-full ${
-                        member.role === 'ADMIN' 
-                          ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
-                          : member.role === 'ACCOUNTANT'
-                          ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
-                          : 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                      }`}>
+                      <Chip tone={member.role === 'ADMIN' ? 'brand' : member.role === 'ACCOUNTANT' ? 'info' : 'success'}>
                         {member.role === 'ADMIN' ? tRole('admin') :
                          member.role === 'ACCOUNTANT' ? tRole('accountant') : tRole('employee')}
-                      </span>
+                      </Chip>
                     )}
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">{tLevel('label')}:</span>
+                    <span className="text-sm text-foreground-3">{tLevel('label')}:</span>
                     {editingMember === member.id ? (
                       <select
                         value={editForm.level ?? member.level ?? DEFAULT_EMPLOYEE_LEVEL}
                         onChange={(e) => setEditForm({...editForm, level: e.target.value as EmployeeLevel})}
-                        className="h-6 text-xs w-24 border rounded px-1"
+                        className="h-6 text-xs w-24 rounded-inner border border-input bg-background px-1 text-foreground"
                       >
                         {EMPLOYEE_LEVELS.map(level => (
                           <option key={level} value={level}>{tLevel(level)}</option>
@@ -352,7 +343,7 @@ export function EmployeesView({ session }: { session: Session }) {
                   </div>
                   {(editingMember === member.id || member.salary) && (
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-muted-foreground">{tSalary('label')}:</span>
+                      <span className="text-sm text-foreground-3">{tSalary('label')}:</span>
                       {editingMember === member.id ? (
                         <SalaryFields id={`salary-${member.id}`} value={salaryForm} onChange={setSalaryForm} className="h-6 text-xs w-24" />
                       ) : member.salary && (
@@ -363,13 +354,13 @@ export function EmployeesView({ session }: { session: Session }) {
                     </div>
                   )}
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">{t('joinDate')}:</span>
+                    <span className="text-sm text-foreground-3">{t('joinDate')}:</span>
                     <span className="text-sm">
                       {member.joinDate ? format.date(member.joinDate) : tCommon('notSpecified')}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">{t('password')}:</span>
+                    <span className="text-sm text-foreground-3">{t('password')}:</span>
                     {editingMember === member.id ? (
                       <Input
                         type="password"
@@ -379,12 +370,12 @@ export function EmployeesView({ session }: { session: Session }) {
                         className="h-6 text-xs w-40"
                       />
                     ) : (
-                      <span className="text-sm text-muted-foreground">••••••••</span>
+                      <span className="text-sm text-foreground-3">••••••••</span>
                     )}
                   </div>
                 </div>
               </CardContent>
-            </Card>
+            </GlassCard>
           ))}
         </div>
       )}

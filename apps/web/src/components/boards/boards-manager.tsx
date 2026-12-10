@@ -61,35 +61,23 @@ export function BoardsManager({ session }: { session: Session }) {
     [availableMembers]
   )
 
-  // Load saved backgrounds from localStorage
-  useEffect(() => {
-    const saved = localStorage.getItem('boardBackgrounds')
-    if (saved) {
-      setBoardBackgrounds(JSON.parse(saved))
-    }
-  }, [])
-
-  // Save backgrounds to localStorage, board context, and database
+  // Saves the background to the database (the single source of truth) and mirrors it locally once that succeeded.
   // `null` removes the background.
   const saveBoardBackground = async (boardId: string, backgroundUrl: string | null) => {
-    const newBackgrounds = { ...boardBackgrounds }
-    if (backgroundUrl === null) delete newBackgrounds[boardId]
-    else newBackgrounds[boardId] = backgroundUrl
-    setBoardBackgrounds(newBackgrounds)
-    localStorage.setItem('boardBackgrounds', JSON.stringify(newBackgrounds))
-    
-    // Also save to global context for use in board pages
-    if (backgroundUrl === null) localStorage.removeItem(`boardBackground_${boardId}`)
-    else localStorage.setItem(`boardBackground_${boardId}`, backgroundUrl)
-    
-    // Save to database so all users see the same background
     try {
       await apiClient.updateBoardBackground(boardId, backgroundUrl)
-      toast.success(t('boards.messages.backgroundSaved'))
     } catch (error) {
-      console.error('Error saving background to database:', error)
+      console.error(`Error saving the background of board ${boardId}:`, error)
       toast.error(t('boards.messages.backgroundSaveFailed'))
+      return
     }
+    setBoardBackgrounds(current => {
+      const next = { ...current }
+      if (backgroundUrl === null) delete next[boardId]
+      else next[boardId] = backgroundUrl
+      return next
+    })
+    toast.success(t('boards.messages.backgroundSaved'))
   }
 
   // Handle file upload

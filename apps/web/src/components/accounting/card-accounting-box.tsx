@@ -64,7 +64,7 @@ export function CardAccountingBox({ cardId, boardId, reloadKey, readOnly }: Card
   if (hasFailed) {
     return (
       <div role="alert" className="space-y-2">
-        <p className="text-sm text-red-600">{t('cardBox.loadFailed')}</p>
+        <p className="text-sm text-brand-error">{t('cardBox.loadFailed')}</p>
         <Button variant="outline" size="sm" onClick={load}>{t('retry')}</Button>
       </div>
     )

@@ -100,7 +100,7 @@ export function ArchivedCardsDialog({ isOpen, onClose, boardId, onRestore }: Arc
             </div>
           ) : loadFailed ? (
             <div role="alert" className="space-y-3 py-4 text-center">
-              <p className="text-sm text-red-600">{t('loadFailed')}</p>
+              <p className="text-sm text-brand-error">{t('loadFailed')}</p>
               <Button variant="outline" size="sm" onClick={loadCards}>{t('retry')}</Button>
             </div>
           ) : cards.length === 0 ? (
@@ -135,7 +135,7 @@ export function ArchivedCardsDialog({ isOpen, onClose, boardId, onRestore }: Arc
                       <Button
                         variant="outline"
                         size="sm"
-                        className="text-red-600 hover:text-red-700"
+                        className="text-brand-error hover:text-brand-error"
                         disabled={!editable || busyCardId === card.id}
                         onClick={() => setCardToDelete(card)}
                       >

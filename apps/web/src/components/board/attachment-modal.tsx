@@ -103,11 +103,11 @@ export function AttachmentModal({ isOpen, onClose, onUpload, onAddLink, boardId,
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-md p-0 bg-gray-800 text-white border-gray-700">
-        <DialogHeader className="p-4 border-b border-gray-700">
+      <DialogContent className="max-w-md p-0">
+        <DialogHeader className="p-4 border-b border-hairline">
           <div className="flex items-center justify-between">
-            <DialogTitle className="text-white">{t('title')}</DialogTitle>
-            <Button variant="ghost" size="sm" onClick={onClose} aria-label={tCommon('close')} className="text-white hover:bg-gray-700">
+            <DialogTitle className="text-foreground">{t('title')}</DialogTitle>
+            <Button variant="ghost" size="sm" onClick={onClose} aria-label={tCommon('close')} className="hover:bg-glass-hover">
               <X className="w-4 h-4" />
             </Button>
           </div>
@@ -117,13 +117,13 @@ export function AttachmentModal({ isOpen, onClose, onUpload, onAddLink, boardId,
           {/* Upload Section */}
           <div className="mb-6">
             <h3 className="font-medium mb-2">{t('fileTitle')}</h3>
-            <p className="text-sm text-gray-400 mb-3">{t('fileHint')}</p>
+            <p className="text-sm text-foreground-3 mb-3">{t('fileHint')}</p>
             
             <div
               className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
                 dragOver 
-                  ? 'border-blue-500 bg-blue-500/10' 
-                  : 'border-gray-600 hover:border-gray-500'
+                  ? 'border-ring bg-primary/10' 
+                  : 'border-hairline hover:border-foreground/30'
               }`}
               onDrop={handleDrop}
               onDragOver={handleDragOver}
@@ -132,22 +132,21 @@ export function AttachmentModal({ isOpen, onClose, onUpload, onAddLink, boardId,
               {uploading ? (
                 <div className="space-y-3">
                   <div className="w-8 h-8 mx-auto mb-2">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                   </div>
-                  <p className="text-sm text-gray-400">{t('uploading', { progress: uploadProgress })}</p>
-                  <div className="w-full bg-gray-700 rounded-full h-2">
+                  <p className="text-sm text-foreground-3">{t('uploading', { progress: uploadProgress })}</p>
+                  <div className="w-full bg-glass-hover rounded-full h-2">
                     <div 
-                      className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                      className="bg-gradient-brand h-2 rounded-full transition-all duration-300"
                       style={{ width: `${uploadProgress}%` }}
                     ></div>
                   </div>
                 </div>
               ) : (
                 <>
-                  <Upload className="w-8 h-8 mx-auto mb-2 text-gray-400" />
+                  <Upload className="w-8 h-8 mx-auto mb-2 text-foreground-3" />
                   <Button 
                     onClick={() => fileInputRef.current?.click()}
-                    className="bg-blue-600 hover:bg-blue-700 text-white"
                     disabled={uploading}
                   >
                     {t('chooseFile')}
@@ -172,13 +171,12 @@ export function AttachmentModal({ isOpen, onClose, onUpload, onAddLink, boardId,
               placeholder={t('linkPlaceholder')}
               value={linkUrl}
               onChange={(e) => setLinkUrl(e.target.value)}
-              className="bg-gray-700 border-gray-600 text-white placeholder:text-gray-400 mb-2"
+              className="mb-2"
             />
             <Input
               placeholder={t('displayTextPlaceholder')}
               value={displayText}
               onChange={(e) => setDisplayText(e.target.value)}
-              className="bg-gray-700 border-gray-600 text-white placeholder:text-gray-400"
             />
           </div>
 
@@ -187,14 +185,14 @@ export function AttachmentModal({ isOpen, onClose, onUpload, onAddLink, boardId,
             <Button 
               onClick={handleAddLink} 
               disabled={!linkUrl.trim()}
-              className="bg-blue-600 hover:bg-blue-700 text-white flex-1"
+              className="flex-1"
             >
               {t('insert')}
             </Button>
             <Button 
               variant="ghost" 
               onClick={onClose}
-              className="text-gray-300 hover:bg-gray-700"
+              className="text-foreground-2 hover:bg-glass-hover"
             >
               {tCommon('cancel')}
             </Button>

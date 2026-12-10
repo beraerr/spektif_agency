@@ -11,7 +11,8 @@ export function ChatUnreadBadge({ className = '' }: { className?: string }) {
   if (totalUnread === 0) return null
   return (
     <span
-      className={`min-w-[20px] rounded-full bg-primary px-1.5 text-center text-[11px] font-semibold text-primary-foreground ${className}`}
+      className={`min-w-[20px] rounded-full px-1.5 text-center font-ui text-[0.6875rem] font-semibold tabular-nums text-primary-foreground ${className}`}
+      style={{ background: 'var(--gradient-brand)' }}
       aria-label={t('unreadMessages', { count: totalUnread })}
     >
       {formatUnread(totalUnread)}

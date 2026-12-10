@@ -28,7 +28,7 @@ export function MessageComposer({ onSend, onTyping }: MessageComposerProps) {
   }
 
   return (
-    <div className="border-t border-border p-3">
+    <div className="border-t border-hairline p-3">
       <div className="flex items-end gap-2">
         <Textarea
           ref={inputRef}
@@ -36,7 +36,7 @@ export function MessageComposer({ onSend, onTyping }: MessageComposerProps) {
           rows={1}
           placeholder={t('typeMessage')}
           aria-label={t('typeMessage')}
-          className="max-h-40 min-h-[40px] resize-none"
+          className="max-h-40 min-h-[40px] resize-none rounded-2xl"
           onChange={event => {
             setText(event.target.value)
             if (event.target.value !== '') onTyping()
@@ -49,11 +49,11 @@ export function MessageComposer({ onSend, onTyping }: MessageComposerProps) {
             }
           }}
         />
-        <Button type="button" size="icon" onClick={submit} disabled={!canSend} aria-label={t('sendMessage')}>
-          <Send className="h-4 w-4" />
+        <Button type="button" size="icon" className="size-10 shrink-0 rounded-full" onClick={submit} disabled={!canSend} aria-label={t('sendMessage')}>
+          <Send />
         </Button>
       </div>
-      <p className={`mt-1 text-xs ${tooLong ? 'text-destructive' : 'text-muted-foreground'}`}>
+      <p className={`mt-1 text-xs ${tooLong ? 'text-brand-error' : 'text-foreground-3'}`}>
         {tooLong ? t('messageTooLong', { max: MAX_MESSAGE_LENGTH }) : t('sendHint')}
       </p>
     </div>

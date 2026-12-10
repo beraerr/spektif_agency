@@ -29,17 +29,25 @@ SheetOverlay.displayName = SheetPrimitive.Overlay.displayName
 interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content> {
   /** Accessible label of the close button. */
   closeLabel: string
+  /** The edge the panel slides in from. */
+  side?: 'left' | 'right'
 }
 
-/** A panel that slides in from the left (used for the mobile sidebar). */
+const SIDE_CLASSES = {
+  left: 'left-0 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left',
+  right: 'right-0 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
+} as const
+
+/** A panel that slides in from the left (the mobile sidebar) or the right (side sheets such as the calendar day). */
 const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Content>, SheetContentProps>(
-  ({ className, children, closeLabel, ...props }, ref) => (
+  ({ className, children, closeLabel, side = 'left', ...props }, ref) => (
     <SheetPrimitive.Portal>
       <SheetOverlay />
       <SheetPrimitive.Content
         ref={ref}
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex h-full w-[18rem] max-w-[85vw] flex-col border-r border-hairline bg-popover/95 shadow-raised backdrop-blur-2xl duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left',
+          'fixed inset-y-0 z-50 flex h-full w-[18rem] max-w-[85vw] flex-col border-hairline bg-popover/95 shadow-raised backdrop-blur-2xl duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out',
+          SIDE_CLASSES[side],
           className
         )}
         {...props}

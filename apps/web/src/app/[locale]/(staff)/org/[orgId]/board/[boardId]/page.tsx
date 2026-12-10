@@ -4,12 +4,14 @@ import { useState, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { GlassCard } from '@/components/ui/glass-card'
+import { PersonAvatar } from '@/components/brand/person-avatar'
 import {
-  Plus,
   Loader2,
   Lock,
   Archive,
+  Plus,
+  Users,
   X
 } from 'lucide-react'
 import { DragDropBoard } from '@/components/board/drag-drop-board'
@@ -27,8 +29,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { paletteFor } from '@/lib/palette'
+import type { PeopleById } from '@/hooks/use-staff-names'
 
 export default function BoardPage() {
   const params = useParams()
@@ -55,7 +61,7 @@ export default function BoardPage() {
     updateBoard
   } = useBoard(boardId)
 
-  const { employees, clients } = usePeople()
+  const { employees, clients, loading: peopleLoading } = usePeople()
   const availableMembers = useMemo(() => [
     ...employees.map(emp => ({
       id: emp.id,
@@ -72,8 +78,10 @@ export default function BoardPage() {
       role: 'client'
     }))
   ], [employees, clients])
-  const [showMemberDropdown, setShowMemberDropdown] = useState(false)
-  const [showAllMembersDropdown, setShowAllMembersDropdown] = useState(false)
+  const peopleById = useMemo<PeopleById>(
+    () => new Map(availableMembers.map(member => [member.id, { name: member.name }])),
+    [availableMembers]
+  )
   const [isArchivedDialogOpen, setIsArchivedDialogOpen] = useState(false)
 
   // Handle member addition/removal
@@ -94,7 +102,6 @@ export default function BoardPage() {
       })
       
       toast.success(t('boards.messages.memberAdded'))
-      setShowMemberDropdown(false)
     } catch (error) {
       console.error('Error adding member:', error)
       toast.error(t('boards.messages.memberAddFailed'))
@@ -200,208 +207,144 @@ export default function BoardPage() {
     }
   }
 
-  if (status === 'loading') {
+  if (status !== 'ready' || !board) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin mx-auto mb-4 text-blue-600" />
-          <p className="text-gray-600">{t('board.loading')}</p>
-        </div>
+      <div className="flex flex-1 items-center justify-center p-6">
+        <GlassCard variant="raised" className="flex max-w-sm flex-col items-center gap-3 p-8 text-center">
+          {status === 'loading' ? (
+            <>
+              <Loader2 className="size-8 animate-spin text-accent-text" aria-hidden />
+              <p role="status" className="type-body text-foreground-2">{t('board.loading')}</p>
+            </>
+          ) : status === 'error' ? (
+            <>
+              <p role="alert" className="type-body text-brand-error">{t('board.loadFailed')}</p>
+              <Button onClick={retry}>{t('board.retry')}</Button>
+            </>
+          ) : status === 'no-access' ? (
+            <>
+              <Lock className="size-8 text-foreground-3" aria-hidden />
+              <p role="alert" className="type-body text-foreground-2">{t('board.noAccess')}</p>
+            </>
+          ) : (
+            // Not found (or, defensively, no board data although the status says ready)
+            <p role="alert" className="type-body text-foreground-2">{t('board.notFound')}</p>
+          )}
+        </GlassCard>
       </div>
     )
   }
 
-  if (status === 'error') {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-50 to-pink-100">
-        <div className="text-center">
-          <p className="text-red-600 mb-4">{t('board.loadFailed')}</p>
-          <Button onClick={retry}>
-            {t('board.retry')}
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
-  if (status === 'no-access') {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-slate-100">
-        <div className="text-center">
-          <Lock className="w-8 h-8 mx-auto mb-4 text-gray-500" />
-          <p className="text-gray-700">{t('board.noAccess')}</p>
-        </div>
-      </div>
-    )
-  }
-
-  // Not found (or, defensively, no board data although the status says ready)
-  if (status === 'not-found' || !board) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-slate-100">
-        <div className="text-center">
-          <p className="text-gray-600">{t('board.notFound')}</p>
-        </div>
-      </div>
-    )
-  }
+  const boardMemberIds = board.members ?? []
+  const openCardList = lists.find(candidate => candidate.id === cardModal.selectedCard?.listId)
+  const addableMembers = availableMembers.filter(member => !boardMemberIds.includes(member.id))
 
   return (
-    <div className="relative flex flex-1 flex-col overflow-hidden">
-      
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <PageHeader
         title={board.title || t('board.untitled')}
         breadcrumbs={[{ label: t('shell.nav.boards'), href: `/org/${orgId}/boards` }]}
         actions={
           <>
-            <div className="flex items-center space-x-1">
-              {board?.members?.slice(0, 3).map(memberId => {
-                const member = availableMembers.find(m => m.id === memberId)
-                if (!member) return null
-
-                const initials = member.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
-                return (
-                  <Avatar
-                    key={memberId}
-                    className="h-8 w-8 cursor-pointer border-2 border-white/30 transition-transform hover:scale-110"
-                    onClick={() => handleRemoveMember(memberId)}
-                    title={t('board.removeMemberHint', { name: member.name })}
-                  >
-                    <AvatarFallback className={`${member.type === 'employee' ? 'bg-blue-500' : 'bg-purple-500'} text-xs font-medium text-white`}>
-                      {initials}
-                    </AvatarFallback>
-                  </Avatar>
-                )
-              })}
-              {board?.members && board.members.length > 3 && (
-                <DropdownMenu open={showAllMembersDropdown} onOpenChange={setShowAllMembersDropdown}>
-                  <DropdownMenuTrigger asChild>
-                    <Avatar className="h-8 w-8 cursor-pointer border-2 border-white/30 transition-transform hover:scale-110">
-                      <AvatarFallback className="bg-gray-500 text-xs font-medium text-white">
-                        +{board.members.length - 3}
-                      </AvatarFallback>
-                    </Avatar>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="max-h-96 w-64 overflow-y-auto bg-white dark:bg-gray-800">
-                    <div className="p-2">
-                      <p className="mb-2 px-2 text-xs font-semibold text-gray-700 dark:text-gray-300">{t('board.allMembers', { count: board.members.length })}</p>
-                      {board.members.slice(3).map(memberId => {
-                        const member = availableMembers.find(m => m.id === memberId)
-                        if (!member) return null
-
-                        const initials = member.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
-                        return (
-                          <DropdownMenuItem
-                            key={memberId}
-                            className="flex cursor-pointer items-center justify-between px-2 py-2 hover:bg-gray-100 dark:hover:bg-gray-700"
-                            onSelect={(e) => e.preventDefault()}
-                          >
-                            <div className="flex flex-1 items-center space-x-2">
-                              <Avatar className="h-8 w-8">
-                                <AvatarFallback className={`${member.type === 'employee' ? 'bg-blue-500' : 'bg-purple-500'} text-xs font-medium text-white`}>
-                                  {initials}
-                                </AvatarFallback>
-                              </Avatar>
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
-                                  {member.name}
-                                </p>
-                                <p className="text-xs text-gray-500 dark:text-gray-400">
-                                  {t(`organization.roles.${member.type}`)}
-                                </p>
-                              </div>
-                            </div>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 w-6 p-0 text-gray-500 hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-900/30 dark:hover:text-red-400"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handleRemoveMember(memberId)
-                                setShowAllMembersDropdown(false)
-                              }}
-                              title={t('board.removeMember')}
-                            >
-                              <X className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuItem>
-                        )
-                      })}
-                      {board.members.slice(3).length === 0 && (
-                        <div className="px-2 py-4 text-center">
-                          <p className="text-sm text-gray-500">{t('board.noMembersToShow')}</p>
-                        </div>
-                      )}
-                    </div>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              <DropdownMenu open={showMemberDropdown} onOpenChange={setShowMemberDropdown}>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="h-8 w-8 border border-white/20 p-0 text-white/90 hover:bg-white/10">
-                    <Plus className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56 bg-white dark:bg-gray-800">
-                  {availableMembers
-                    .filter(m => !board?.members?.includes(m.id))
-                    .map(member => (
-                      <DropdownMenuItem
-                        key={member.id}
-                        onClick={() => handleAddMember(member.id)}
-                        className="cursor-pointer"
-                      >
-                        <div className="flex items-center space-x-2">
-                          <div className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${
-                            member.type === 'employee' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'
-                          }`}>
-                            {member.name.charAt(0)}
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium">{member.name}</p>
-                            <p className="text-xs text-gray-500">{t(`organization.roles.${member.type}`)}</p>
-                          </div>
-                        </div>
-                      </DropdownMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" aria-label={t('board.members.open', { count: boardMemberIds.length })}>
+                  <span className="-space-x-2 flex">
+                    {boardMemberIds.slice(0, 3).map(memberId => (
+                      <PersonAvatar
+                        key={memberId}
+                        id={memberId}
+                        name={peopleById.get(memberId)?.name ?? '?'}
+                        size="sm"
+                        className="size-6"
+                      />
                     ))}
-                  {availableMembers.filter(m => !board?.members?.includes(m.id)).length === 0 && (
-                    <DropdownMenuItem disabled>
-                      <p className="text-sm text-gray-500">{t('board.allMembersAdded')}</p>
+                  </span>
+                  {boardMemberIds.length === 0 && <Users aria-hidden />}
+                  <span className="hidden sm:inline">{t('board.members.title')}</span>
+                  <span className="font-ui text-xs tabular-nums text-foreground-3">{boardMemberIds.length}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-96 w-72 overflow-y-auto">
+                <DropdownMenuLabel>{t('board.allMembers', { count: boardMemberIds.length })}</DropdownMenuLabel>
+                {boardMemberIds.length === 0 && (
+                  <p className="type-small px-2 py-3 text-center text-foreground-3">{t('board.noMembersToShow')}</p>
+                )}
+                {boardMemberIds.map(memberId => {
+                  const member = availableMembers.find(candidate => candidate.id === memberId)
+                  if (!member) return null
+                  return (
+                    <DropdownMenuItem
+                      key={memberId}
+                      className="gap-2"
+                      onSelect={(event) => event.preventDefault()}
+                    >
+                      <PersonAvatar id={member.id} name={member.name} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="type-small block truncate font-semibold">{member.name}</span>
+                        <span className="type-small block text-foreground-3">{t(`organization.roles.${member.type}`)}</span>
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 shrink-0 hover:text-brand-error"
+                        onClick={() => handleRemoveMember(memberId)}
+                        aria-label={`${t('board.removeMember')}: ${member.name}`}
+                        title={t('board.removeMember')}
+                      >
+                        <X />
+                      </Button>
                     </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+                  )
+                })}
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="type-eyebrow text-foreground-3">{t('board.members.add')}</DropdownMenuLabel>
+                {addableMembers.map(member => (
+                  <DropdownMenuItem key={member.id} onSelect={() => handleAddMember(member.id)} className="gap-2">
+                    <PersonAvatar id={member.id} name={member.name} size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="type-small block truncate font-semibold">{member.name}</span>
+                      <span className="type-small block text-foreground-3">{t(`organization.roles.${member.type}`)}</span>
+                    </span>
+                    <Plus className="size-4 text-foreground-3" aria-hidden />
+                  </DropdownMenuItem>
+                ))}
+                {addableMembers.length === 0 && (
+                  <p className="type-small px-2 py-3 text-center text-foreground-3">{t('board.allMembersAdded')}</p>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
-              className="border border-white/20 text-white/90 hover:bg-white/10"
               onClick={() => setIsArchivedDialogOpen(true)}
+              aria-label={t('archivedCards.button')}
             >
-              <Archive className="mr-2 h-4 w-4" />
-              {t('archivedCards.button')}
+              <Archive aria-hidden />
+              <span className="hidden sm:inline">{t('archivedCards.button')}</span>
             </Button>
           </>
         }
       />
 
-      {/* Board Content */}
-      <main className="relative z-10 min-h-0 flex-1 overflow-hidden">
-        <div className="h-full pt-6">
-          <DragDropBoard
-            lists={lists}
-            clients={clientOptions}
-            onMoveCard={handleMoveCard}
-            onReorderLists={handleReorderLists}
-            onCardClick={handleCardClick}
-            onAddList={handleAddList}
-            onAddCard={handleAddCard}
-            onUpdateList={handleListUpdate}
-            onDeleteList={handleDeleteList}
-          />
-        </div>
-      </main>
+      {/* The board fills the content area; its lists scroll sideways and each list scrolls on its own. */}
+      <div className="min-h-0 flex-1">
+        <DragDropBoard
+          lists={lists}
+          clients={clientOptions}
+          onMoveCard={handleMoveCard}
+          onReorderLists={handleReorderLists}
+          onCardClick={handleCardClick}
+          onAddList={handleAddList}
+          onAddCard={handleAddCard}
+          onUpdateList={handleListUpdate}
+          onDeleteList={handleDeleteList}
+          accent={paletteFor(board.id)}
+          people={peopleById}
+          peopleLoaded={!peopleLoading}
+        />
+      </div>
 
       {/* Card Modal */}
       <CardModal
@@ -413,6 +356,7 @@ export default function BoardPage() {
         onDelete={cardModal.deleteSelected}
         boardId={boardId}
         boardMemberIds={board.members}
+        list={openCardList ? { title: openCardList.title, isDone: openCardList.isDone === true } : undefined}
       />
 
       <ArchivedCardsDialog

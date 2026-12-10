@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Loader2, Lock } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { Chip } from '@/components/ui/chip'
+import { GlassCard } from '@/components/ui/glass-card'
 import { Button } from '@/components/ui/button'
 import { CardModal } from '@/components/board/card-modal'
 import { CalendarItemDialog } from '@/components/calendar/calendar-item-dialog'
@@ -58,43 +59,29 @@ export default function BoardCalendarPage() {
     else setDialog({ kind: 'item', itemId: entry.item.id })
   }
 
-  if (status === 'loading') {
+  if (status !== 'ready' || !board) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="text-center text-white">
-          <Loader2 className="mx-auto mb-4 h-8 w-8 animate-spin" />
-          <p>{t('loading')}</p>
-        </div>
-      </div>
-    )
-  }
-
-  if (status === 'error') {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="rounded-lg bg-background p-6 text-center text-foreground">
-          <p role="alert" className="mb-4 text-red-600">{tBoard('loadFailed')}</p>
-          <Button onClick={retry}>{tBoard('retry')}</Button>
-        </div>
-      </div>
-    )
-  }
-
-  if (status === 'no-access') {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="rounded-lg bg-background p-6 text-center text-foreground">
-          <Lock className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
-          <p>{tBoard('noAccess')}</p>
-        </div>
-      </div>
-    )
-  }
-
-  if (status === 'not-found' || !board) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="rounded-lg bg-background p-6 text-foreground">{tBoard('notFound')}</p>
+      <div className="flex flex-1 items-center justify-center p-6">
+        <GlassCard variant="raised" className="flex max-w-sm flex-col items-center gap-3 p-8 text-center">
+          {status === 'loading' ? (
+            <>
+              <Loader2 className="size-8 animate-spin text-accent-text" aria-hidden />
+              <p role="status" className="type-body text-foreground-2">{t('loading')}</p>
+            </>
+          ) : status === 'error' ? (
+            <>
+              <p role="alert" className="type-body text-brand-error">{tBoard('loadFailed')}</p>
+              <Button onClick={retry}>{tBoard('retry')}</Button>
+            </>
+          ) : status === 'no-access' ? (
+            <>
+              <Lock className="size-8 text-foreground-3" aria-hidden />
+              <p role="alert" className="type-body text-foreground-2">{tBoard('noAccess')}</p>
+            </>
+          ) : (
+            <p role="alert" className="type-body text-foreground-2">{tBoard('notFound')}</p>
+          )}
+        </GlassCard>
       </div>
     )
   }
@@ -104,13 +91,13 @@ export default function BoardCalendarPage() {
       <PageHeader
         title={board.title || tBoard('untitled')}
         breadcrumbs={[{ label: tShell('nav.boards'), href: `/org/${orgId}/boards` }]}
-        actions={<Badge variant="outline">{t('cardsPlanned', { count: cardCount })}</Badge>}
+        actions={<Chip>{t('cardsPlanned', { count: cardCount })}</Chip>}
       />
 
       <main className="space-y-3 p-4">
         {calendarItems.failedBoardIds.length > 0 && (
-          <div role="alert" className="flex items-center justify-between gap-3 rounded-lg bg-background px-4 py-3 text-sm">
-            <span className="text-red-600">{t('itemsLoadFailed')}</span>
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-inner border border-hairline bg-glass-fill px-4 py-3 text-sm backdrop-blur-md">
+            <span className="text-brand-error">{t('itemsLoadFailed')}</span>
             <Button size="sm" variant="outline" onClick={calendarItems.retry}>{tBoard('retry')}</Button>
           </div>
         )}

@@ -116,14 +116,14 @@ export function MentionComposer({ value, onChange, people, placeholder, disabled
           id="mention-suggestions"
           role="listbox"
           aria-label={t('mentionSuggestions')}
-          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-48 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-48 overflow-y-auto rounded-inner border border-hairline bg-popover/90 p-1 text-popover-foreground shadow-raised backdrop-blur-xl"
         >
           {suggestions.map((person, index) => (
             <li
               key={person.id}
               role="option"
               aria-selected={index === highlighted}
-              className={`cursor-pointer rounded-sm px-2 py-1.5 text-sm ${index === highlighted ? 'bg-accent text-accent-foreground' : ''}`}
+              className={`cursor-pointer rounded-md px-2 py-1.5 text-sm ${index === highlighted ? 'bg-glass-hover text-foreground' : 'text-foreground-2'}`}
               // mousedown (not click) so the text box keeps the focus and the caret
               onMouseDown={event => { event.preventDefault(); choose(person) }}
               onMouseEnter={() => setHighlighted(index)}

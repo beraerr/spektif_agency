@@ -5,24 +5,11 @@
     "cancel": "Cancel",
     "add": "Add",
     "close": "Close",
-    "appName": "Spektif Agency",
-    "brandName": "spektif",
-    "tagline": "Digital Strategies",
     "emailPlaceholder": "name@example.com",
     "notSpecified": "Not specified",
-    "signOut": "Sign out",
-    "noDescription": "No description"
+    "signOut": "Sign out"
   },
   "nav": {
-    "home": "Home",
-    "about": "About",
-    "projects": "Projects",
-    "services": "Services",
-    "references": "References",
-    "contact": "Contact",
-    "chat": "Chat",
-    "accounting": "Accounting",
-    "calendar": "Calendar",
     "features": "Features",
     "menu": "Menu",
     "primary": "Primary",
@@ -31,7 +18,6 @@
   },
   "auth": {
     "login": "Sign In",
-    "email": "Email",
     "password": "Password",
     "welcome": "Welcome",
     "invalidCredentials": "Invalid email, username or password",
@@ -198,8 +184,6 @@
   "boards": {
     "newBoard": "New Board",
     "createBoard": "Create New Board",
-    "cardCount": "{count, plural, one {# card} other {# cards}}",
-    "listCount": "{count, plural, one {# list} other {# lists}}",
     "defaultTitle": "New board",
     "defaultDescription": "Board description...",
     "defaultLists": {
@@ -257,7 +241,8 @@
       "home": "Home",
       "board": "Board",
       "calendar": "Calendar",
-      "chat": "Chat"
+      "chat": "Chat",
+      "label": "Board navigation"
     },
     "loading": "Loading board...",
     "loadFailed": "Could not load the board",
@@ -266,7 +251,6 @@
     "noAccess": "You do not have access to this board",
     "untitled": "Board",
     "allMembers": "All members ({count})",
-    "removeMemberHint": "{name} – click to remove",
     "removeMember": "Remove member",
     "noMembersToShow": "No members to show",
     "allMembersAdded": "All members have been added",
@@ -280,6 +264,23 @@
       "positionsSaveFailed": "Could not save the list order",
       "cardRemovedWhileOpen": "This card was archived or deleted by someone else",
       "cardNotFoundOrNoAccess": "This card was not found or you do not have access to it"
+    },
+    "members": {
+      "open": "Board members ({count})",
+      "title": "Members",
+      "add": "Add a member"
+    },
+    "card": {
+      "checklistProgress": "{done} of {total} checklist items done",
+      "attachments": "{count, plural, one {# attachment} other {# attachments}}",
+      "comments": "{count, plural, one {# comment} other {# comments}}",
+      "due": {
+        "overdue": "Overdue",
+        "today": "Due today",
+        "soon": "Due soon",
+        "done": "Done",
+        "later": "Due date"
+      }
     }
   },
   "calendar": {
@@ -319,7 +320,6 @@
     "itemsLoadFailed": "The calendar items could not be loaded.",
     "organizationTitle": "Calendar",
     "organizationDescription": "Card due dates and calendar items of all your boards",
-    "back": "Back",
     "forbidden": "You do not have access to this calendar.",
     "boardsLoadFailed": "Your boards could not be loaded.",
     "noBoards": "You are not a member of any board yet.",
@@ -328,7 +328,9 @@
     "onlyMyCards": "Only my cards",
     "boardsUnavailable": "Some boards could not be loaded: {boards}",
     "itemsUnavailable": "The calendar items of some boards could not be loaded: {boards}",
-    "openCardFailed": "This card could not be opened."
+    "openCardFailed": "This card could not be opened.",
+    "closeDay": "Close the day panel",
+    "entriesCount": "{count, plural, one {# entry} other {# entries}}"
   },
   "chat": {
     "title": "Chat",
@@ -388,7 +390,8 @@
     "unreadMessages": "{count, plural, one {# unread message} other {# unread messages}}",
     "portalTitle": "Messages",
     "portalDescription": "Talk to your agency team here.",
-    "portalEmpty": "Your agency has not opened a conversation with you yet."
+    "portalEmpty": "Your agency has not opened a conversation with you yet.",
+    "backToChannels": "Back to channels"
   },
   "notifications": {
     "title": "Notifications",
@@ -502,6 +505,13 @@
       "currency": "Salary currency",
       "placeholder": "Amount",
       "invalid": "Enter a valid monthly salary"
+    },
+    "chart": {
+      "title": "Income vs expenses",
+      "income": "Income (paid)",
+      "expenses": "Expenses",
+      "empty": "No paid income or expenses in this period",
+      "ariaLabel": "Chart of paid income and expenses in {currency}"
     }
   },
   "organization": {
@@ -525,32 +535,6 @@
       "en": "English",
       "pl": "Polski"
     }
-  },
-  "hero": {
-    "title": "Your agency’s whole job, one panel.",
-    "subtitle": "Boards, client portal, accounting, chat and calendars.",
-    "cta": "Sign in",
-    "features": {
-      "workspace": {
-        "title": "Boards",
-        "description": "Realtime cards"
-      },
-      "calendar": {
-        "title": "Calendar",
-        "description": "Org and board calendars"
-      },
-      "chat": {
-        "title": "Chat",
-        "description": "Channels and DMs"
-      },
-      "accounting": {
-        "title": "Accounting",
-        "description": "Income, expenses and payroll"
-      }
-    }
-  },
-  "footer": {
-    "copyright": "© {productName}. All rights reserved."
   },
   "scopes": {
     "label": "Scope",
@@ -582,8 +566,6 @@
     "lockedNotice": "This card is administrative. Only admins and directors can edit it.",
     "status": "Status",
     "dueDate": "Due date",
-    "overdue": "Overdue",
-    "dueSoon": "Due soon",
     "description": "Description",
     "descriptionPlaceholder": "Add a description...",
     "attachments": "Attachments",
@@ -619,14 +601,12 @@
     "memberAddFailed": "Could not add the member",
     "memberRemoved": "Member removed from the card",
     "memberRemoveFailed": "Could not remove the member",
-    "membersLoadFailed": "Could not load members",
     "employee": "Employee",
     "client": "Client",
     "checklist": "Checklist",
     "newChecklistItem": "Add a new item",
     "dates": "Dates",
     "attachment": "Attachment",
-    "actions": "Actions",
     "archive": "Archive",
     "archived": "Card archived",
     "archiveFailed": "Could not archive the card",
@@ -645,7 +625,8 @@
     "deleteComment": "Delete",
     "deleteCommentConfirm": "Delete this comment?",
     "commentDeleted": "Comment deleted",
-    "commentDeleteFailed": "Could not delete the comment"
+    "commentDeleteFailed": "Could not delete the comment",
+    "list": "List"
   },
   "listMenu": {
     "menu": "List menu",
@@ -664,7 +645,8 @@
     "cancel": "Cancel",
     "updated": "List updated",
     "updateFailed": "Could not update the list",
-    "deleted": "List deleted"
+    "deleted": "List deleted",
+    "cardCount": "{count, plural, one {# card} other {# cards}}"
   },
   "archivedCards": {
     "button": "Archived cards",
@@ -847,7 +829,6 @@
     }
   },
   "employeeDashboard": {
-    "greeting": "Hello, {name}",
     "pending": "Pending",
     "inProgress": "In progress",
     "completed": "Completed",

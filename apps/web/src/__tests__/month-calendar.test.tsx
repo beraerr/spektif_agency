@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { MonthCalendar } from '@/components/calendar/month-calendar'
 import { localCalendarDay, type CalendarEntry } from '@/lib/calendar'
@@ -18,6 +18,24 @@ const itemEntry = (id: string, overrides: Partial<Extract<CalendarEntry, { kind:
     id, boardId: 'board-1', title: `Item ${id}`, description: '', date: DAY, type: 'event', completed: false,
     organizationId: 'org-1', createdBy: 'user-1', ...overrides
   }
+})
+
+beforeEach(() => {
+  // GlassCard asks for the motion preference.
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }),
+  })
 })
 
 afterEach(cleanup)

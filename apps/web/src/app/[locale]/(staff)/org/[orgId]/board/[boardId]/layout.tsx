@@ -1,114 +1,104 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { useParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
+import { Calendar, Home, Kanban, MessageSquare, type LucideIcon } from 'lucide-react'
 import { Link, usePathname } from '@/lib/navigation'
 import { boardPath } from '@/lib/routes'
-import { Calendar, MessageSquare, Kanban, Home } from 'lucide-react'
 import { boardChannelId } from '@/lib/chat'
+import { gradientOf, paletteFor } from '@/lib/palette'
+import { cn } from '@/lib/utils'
 import { BoardBackgroundProvider, useBoardBackgroundContext } from '@/contexts/board-background-context'
 
-// Default background for boards
-const defaultBackgroundImage = 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=1920&h=1080&fit=crop&crop=center'
+interface NavItem {
+  key: string
+  name: string
+  href: string
+  icon: LucideIcon
+  current: boolean
+}
 
-function BoardLayoutContent({ children }: { children: React.ReactNode }) {
+/**
+ * The frame of a board page. It fills the content area of the shell (the page itself never scrolls; the lists
+ * do): the board's cover image under a soft gradient overlay, or, without one, the board's palette gradient
+ * very faintly on top of the panel backdrop.
+ */
+function BoardLayoutContent({ children }: { children: ReactNode }) {
   const pathname = usePathname()
-  const params = useParams()
-  const { orgId, boardId } = params
+  const { orgId, boardId } = useParams<{ orgId: string; boardId: string }>()
   const t = useTranslations('board.nav')
   const { background } = useBoardBackgroundContext()
-  
-  const basePath = boardPath(String(orgId), String(boardId))
-  
-  const navItems = [
-    {
-      key: 'home',
-      name: t('home'),
-      href: '/dashboard',
-      icon: Home,
-      current: false,
-    },
-    {
-      key: 'board',
-      name: t('board'),
-      href: basePath,
-      icon: Kanban,
-      current: pathname === basePath,
-    },
-    {
-      key: 'calendar',
-      name: t('calendar'),
-      href: `${basePath}/calendar`,
-      icon: Calendar,
-      current: pathname === `${basePath}/calendar`,
-    },
+
+  const basePath = boardPath(orgId, boardId)
+  const navItems: NavItem[] = [
+    { key: 'home', name: t('home'), href: '/dashboard', icon: Home, current: false },
+    { key: 'board', name: t('board'), href: basePath, icon: Kanban, current: pathname === basePath },
+    { key: 'calendar', name: t('calendar'), href: `${basePath}/calendar`, icon: Calendar, current: pathname === `${basePath}/calendar` },
     {
       key: 'chat',
       name: t('chat'),
       // Opens the board's channel in the organization chat.
-      href: `/org/${orgId}/chat?channel=${encodeURIComponent(boardChannelId(String(boardId)))}`,
+      href: `/org/${orgId}/chat?channel=${encodeURIComponent(boardChannelId(boardId))}`,
       icon: MessageSquare,
       current: false,
     },
   ]
 
-  const backgroundStyle = background || defaultBackgroundImage
-
   return (
-    <div 
-      className="min-h-full bg-cover bg-center bg-no-repeat bg-fixed"
-      style={{
-        backgroundImage: `url(${backgroundStyle})`
-      }}
-    >
-      <div className="flex min-h-full flex-col bg-black/20">
-        {children}
-        
-        {/* Bottom Navigation - Transparent & Elegant */}
-        <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 z-50">
-          <div className="bg-black/20 backdrop-blur-md border border-white/10 rounded-2xl px-6 py-3 shadow-2xl">
-            <div className="flex items-center space-x-6">
-              {navItems.map((item) => {
-                const Icon = item.icon
-                return (
-                  <Link key={item.key} href={item.href}>
-                    <div
-                      className={`flex flex-col items-center transition-all duration-300 ${
-                        item.current 
-                          ? 'text-blue-400 scale-110' 
-                          : 'text-white/70 hover:text-white hover:scale-105'
-                      }`}
-                    >
-                      <div className={`p-2 rounded-xl transition-all duration-300 ${
-                        item.current 
-                          ? 'bg-blue-500/30 shadow-lg' 
-                          : 'hover:bg-white/10'
-                      }`}>
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      <span className="text-xs font-medium mt-1">{item.name}</span>
-                    </div>
-                  </Link>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-        
-        {/* Add bottom padding to prevent content from being hidden behind the fixed nav */}
-        <div className="h-20"></div>
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden" data-board-frame>
+      <div aria-hidden className="pointer-events-none absolute inset-0 z-0">
+        {background ? (
+          <>
+            <div
+              className="absolute inset-0 bg-cover bg-center"
+              style={{ backgroundImage: `url(${JSON.stringify(background)})` }}
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-background/55 via-background/65 to-background/85" />
+          </>
+        ) : (
+          <div
+            className="absolute inset-0 opacity-[0.12]"
+            style={{ background: gradientOf(paletteFor(boardId), 160) }}
+          />
+        )}
       </div>
+
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+
+      <nav
+        aria-label={t('label')}
+        className="relative z-10 flex shrink-0 justify-center px-4 pb-3 pt-1"
+      >
+        <ul className="glass-card glass-card--compact flex items-center gap-1 p-1.5">
+          {navItems.map(item => {
+            const Icon = item.icon
+            return (
+              <li key={item.key}>
+                <Link
+                  href={item.href}
+                  aria-current={item.current ? 'page' : undefined}
+                  className={cn(
+                    'flex min-w-14 flex-col items-center gap-0.5 rounded-inner px-3 py-1.5 font-ui text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    item.current
+                      ? 'btn-gradient'
+                      : 'text-foreground-2 hover:bg-glass-hover hover:text-foreground'
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden />
+                  <span>{item.name}</span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      </nav>
     </div>
   )
 }
 
-export default function BoardLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
-  const params = useParams()
-  const boardId = params.boardId as string
+export default function BoardLayout({ children }: { children: ReactNode }) {
+  const { boardId } = useParams<{ boardId: string }>()
 
   return (
     <BoardBackgroundProvider boardId={boardId}>

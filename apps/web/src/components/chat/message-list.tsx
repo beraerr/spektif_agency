@@ -12,6 +12,7 @@ import { EDIT_WINDOW_MS, MAX_MESSAGE_LENGTH } from '@/lib/chat'
 import type { ConversationItem } from '@/hooks/use-conversation'
 import type { ChatMessage, OutgoingMessage } from '@/types/chat'
 import { isSameDay } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 const GROUP_GAP_MS = 5 * 60 * 1000
 
@@ -97,31 +98,38 @@ export function MessageList({ items, userId, readOnly, onEdit, onDelete, onRetry
         return (
           <Fragment key={row.key}>
             {newDay && (
-              <div className="my-3 flex items-center gap-3 text-xs text-muted-foreground" role="separator">
-                <span className="h-px flex-1 bg-border" />
-                <span>{format.dayLabel(row.at)}</span>
-                <span className="h-px flex-1 bg-border" />
+              <div className="my-4 flex items-center gap-3" role="separator">
+                <span className="h-px flex-1 bg-hairline" />
+                <span className="rounded-full border border-hairline bg-glass-fill px-3 py-0.5 font-ui text-xs font-semibold text-foreground-2 backdrop-blur-sm">
+                  {format.dayLabel(row.at)}
+                </span>
+                <span className="h-px flex-1 bg-hairline" />
               </div>
             )}
             <div className={`group flex flex-col ${own ? 'items-end' : 'items-start'} ${startsGroup ? 'mt-2' : ''}`}>
               {startsGroup && !own && (
-                <span className="mb-0.5 text-xs font-medium text-muted-foreground">{row.senderName}</span>
+                <span className="mb-0.5 px-1 font-ui text-xs font-semibold text-foreground-2">{row.senderName}</span>
               )}
               <div className={`flex max-w-[85%] items-end gap-2 ${own ? 'flex-row-reverse' : ''}`}>
                 <div
-                  className={`rounded-2xl px-3 py-2 text-sm ${
-                    own ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
-                  } ${outgoing?.status === 'failed' ? 'border border-destructive' : ''}`}
+                  className={cn(
+                    'rounded-2xl px-3 py-2 text-sm',
+                    own
+                      ? 'rounded-br-md text-primary-foreground shadow-layered'
+                      : 'rounded-bl-md border border-hairline bg-glass-fill text-foreground backdrop-blur-md',
+                    outgoing?.status === 'failed' && 'outline outline-2 -outline-offset-2 outline-brand-error'
+                  )}
+                  style={own ? { background: 'var(--gradient-brand)' } : undefined}
                 >
                   {message?.deleted ? (
-                    <span className="italic opacity-70">{t('messageDeleted')}</span>
+                    <span className="italic opacity-80">{t('messageDeleted')}</span>
                   ) : message && editingId === message.id ? (
                     <div className="flex w-72 max-w-full flex-col gap-2">
                       <Textarea
                         value={draft}
                         autoFocus
                         rows={2}
-                        className="bg-background text-foreground"
+                        
                         onChange={event => setDraft(event.target.value)}
                         onKeyDown={event => {
                           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -141,23 +149,23 @@ export function MessageList({ items, userId, readOnly, onEdit, onDelete, onRetry
                   )}
                 </div>
                 {canChange && message && editingId !== message.id && (
-                  <span className="flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                    <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => startEdit(message)} aria-label={t('edit')}>
-                      <Pencil className="h-3 w-3" />
+                  <span className="flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100">
+                    <Button size="icon" variant="ghost" className="size-7" onClick={() => startEdit(message)} aria-label={t('edit')}>
+                      <Pencil className="size-3" />
                     </Button>
-                    <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => void remove(message)} aria-label={t('delete')}>
-                      <Trash2 className="h-3 w-3" />
+                    <Button size="icon" variant="ghost" className="size-7" onClick={() => void remove(message)} aria-label={t('delete')}>
+                      <Trash2 className="size-3" />
                     </Button>
                   </span>
                 )}
               </div>
-              <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+              <div className="mt-0.5 flex items-center gap-2 px-1 text-[0.6875rem] text-foreground-3">
                 {outgoing ? (
                   outgoing.status === 'sending' ? (
                     <span>{t('sending')}</span>
                   ) : (
                     <>
-                      <span className="text-destructive">{t('sendFailed')}</span>
+                      <span className="text-brand-error">{t('sendFailed')}</span>
                       <Button size="sm" variant="ghost" className="h-5 px-1 text-[11px]" onClick={() => onRetry(outgoing.id)}>
                         <RotateCcw className="mr-1 h-3 w-3" />
                         {t('retry')}

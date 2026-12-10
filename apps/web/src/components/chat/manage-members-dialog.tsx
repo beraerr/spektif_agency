@@ -66,7 +66,7 @@ export function ManageMembersDialog({ open, onOpenChange, channel, staff, admini
             const isAdministrator = administratorIds.has(person.id)
             return (
               <li key={person.id}>
-                <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted">
+                <label className="flex cursor-pointer items-center gap-3 rounded-inner px-2 py-2 text-sm hover:bg-glass-hover">
                   <Checkbox
                     checked={isAdministrator || selected.has(person.id)}
                     disabled={isAdministrator}

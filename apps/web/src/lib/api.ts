@@ -271,10 +271,7 @@ class ApiClient {
   async getBoard(boardId: string, forceRefresh = false) {
     const cacheKey = cacheKeys.board(boardId)
     const cached = forceRefresh ? null : cache.get<BoardSummary>(cacheKey)
-    if (cached) {
-      console.log('📦 Cache hit for board')
-      return cached
-    }
+    if (cached) return cached
 
     const data = await this.request<BoardSummary>(`/getBoard?boardId=${encodeURIComponent(boardId)}`)
     cache.set(cacheKey, data, cacheTTL.medium)

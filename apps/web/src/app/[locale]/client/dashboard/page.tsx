@@ -220,7 +220,7 @@ export default function ClientDashboardPage() {
           {tPortal('calendar')}
         </SectionTitle>
         {dueEntries.length === 0 ? <p className="type-small mb-3 text-foreground-3">{tPortal('calendarEmpty')}</p> : null}
-        <MonthCalendar entries={dueEntries} maxVisible={2} appearance="glass" />
+        <MonthCalendar entries={dueEntries} maxVisible={2} />
       </section>
 
       {/* Messages: the client's conversation with the agency */}

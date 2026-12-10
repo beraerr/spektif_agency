@@ -17,11 +17,18 @@ import {
   horizontalListSortingStrategy,
   arrayMove,
 } from '@dnd-kit/sortable'
-import { Button } from '@/components/ui/button'
 import { Plus } from 'lucide-react'
 import { useTranslations } from 'next-intl'
+import { GlassCard } from '@/components/ui/glass-card'
+import { useMotionPreference } from '@/hooks/use-motion-preference'
+import { useNow } from '@/hooks/use-now'
+import type { PeopleById } from '@/hooks/use-staff-names'
+import type { PalettePair } from '@/lib/palette'
 import { DroppableList, ListData, ListChanges, ClientOption } from './droppable-list'
-import { DraggableCard, CardData } from './draggable-card'
+import { CardDragPreview, CardData, type CardContext } from './draggable-card'
+
+/** How long the dropped card takes to settle into its place. */
+const SETTLE_MS = 280
 
 interface DragDropBoardProps {
   lists: ListData[]
@@ -35,6 +42,10 @@ interface DragDropBoardProps {
   onAddCard?: (listId: string) => void
   onUpdateList?: (listId: string, changes: ListChanges) => void
   onDeleteList?: (listId: string) => Promise<void>
+  /** The palette of the board (accent line of its cards). */
+  accent: PalettePair
+  people: PeopleById
+  peopleLoaded: boolean
 }
 
 /** Where a dragged card started, to tell whether it ended up somewhere else. */
@@ -53,9 +64,17 @@ export function DragDropBoard({
   onAddList,
   onAddCard,
   onUpdateList,
-  onDeleteList
+  onDeleteList,
+  accent,
+  people,
+  peopleLoaded
 }: DragDropBoardProps) {
   const t = useTranslations('board')
+  const { reduced } = useMotionPreference()
+  const now = useNow()
+  const cardContext: CardContext = { now, accent, people, peopleLoaded }
+  // The list a dragged card is over (to highlight it with a gradient border).
+  const [overListId, setOverListId] = useState<string | null>(null)
   const [activeCard, setActiveCard] = useState<CardData | null>(null)
   const [activeList, setActiveList] = useState<ListData | null>(null)
   // The lists as they look while a card is dragged over another list. Only a preview: the board
@@ -93,6 +112,7 @@ export function DragDropBoard({
     setActiveCard(null)
     setActiveList(null)
     setPreview(null)
+    setOverListId(null)
     origin.current = null
   }
 
@@ -120,10 +140,13 @@ export function DragDropBoard({
   const handleDragOver = (event: DragOverEvent) => {
     const { active, over } = event
 
-    if (!over) return
-
     // List reordering is handled when the list is dropped
     if (active.data.current?.type === 'list') return
+
+    if (!over) {
+      setOverListId(null)
+      return
+    }
 
     const activeId = active.id as string
     const overId = over.id as string
@@ -134,6 +157,7 @@ export function DragDropBoard({
     const fromList = findListByCardId(activeId)
     const overCard = findCard(overId)
     const toList = overCard ? findListByCardId(overId) : findList(overId)
+    setOverListId(toList?.id ?? null)
     if (!fromList || !toList || fromList.id === toList.id) return
 
     // Show the card in the list it is over
@@ -199,7 +223,7 @@ export function DragDropBoard({
       onDragEnd={handleDragEnd}
       onDragCancel={finishDrag}
     >
-      <div className="flex space-x-4 overflow-x-auto pb-6 px-6 h-full">
+      <div className="flex h-full items-start gap-4 overflow-x-auto overflow-y-hidden px-4 pb-4 pt-2 sm:px-6">
         <SortableContext items={shownLists.map(list => list.id)} strategy={horizontalListSortingStrategy}>
           {shownLists.map((list) => (
             <DroppableList
@@ -210,29 +234,38 @@ export function DragDropBoard({
               clients={clients}
               onUpdateList={onUpdateList}
               onDeleteList={onDeleteList}
+              cardContext={cardContext}
+              highlighted={activeCard !== null && overListId === list.id}
             />
           ))}
         </SortableContext>
 
         {/* Add List */}
-        <div className="flex-shrink-0 w-80">
-          <Button
-            variant="ghost"
-            className="w-full h-12 bg-white/10 hover:bg-white/20 border border-white/20 text-white transition-colors backdrop-blur-sm"
+        <div className="w-[19rem] shrink-0 sm:w-80">
+          <button
+            type="button"
             onClick={onAddList}
+            className="glass-card glass-card--compact flex h-12 w-full items-center justify-center gap-2 font-ui text-sm font-semibold text-foreground-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="size-4" aria-hidden />
             {t('addList')}
-          </Button>
+          </button>
         </div>
       </div>
 
       {/* Drag Overlay */}
-      <DragOverlay>
+      <DragOverlay dropAnimation={reduced ? null : { duration: SETTLE_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}>
         {activeCard ? (
-          <DraggableCard card={activeCard} />
+          <CardDragPreview
+            card={activeCard}
+            listDone={findListByCardId(activeCard.id)?.isDone === true}
+            {...cardContext}
+          />
         ) : activeList ? (
-          <DroppableList list={activeList} />
+          <GlassCard variant="raised" className="board-card-lifted flex w-[19rem] items-center justify-between gap-2 px-4 py-3 sm:w-80">
+            <span className="type-small truncate font-semibold text-foreground">{activeList.title}</span>
+            <span className="font-ui text-xs text-foreground-3">{activeList.cards.length}</span>
+          </GlassCard>
         ) : null}
       </DragOverlay>
     </DndContext>

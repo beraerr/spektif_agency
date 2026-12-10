@@ -33,7 +33,7 @@ export function LinkifiedText({ text, className }: LinkifiedTextProps) {
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-blue-600 dark:text-blue-400 underline hover:opacity-80"
+              className="text-accent-text underline hover:opacity-80"
               onClick={(event) => event.stopPropagation()}
             >
               {url}

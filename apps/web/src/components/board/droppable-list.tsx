@@ -7,7 +7,8 @@ import { SortableContext, verticalListSortingStrategy, useSortable } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
+import { Chip } from '@/components/ui/chip'
+import { GlassCard } from '@/components/ui/glass-card'
 import {
   Dialog,
   DialogContent,
@@ -30,7 +31,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Plus, MoreHorizontal, Check, X, Pencil, Trash2, UserRound, CheckCircle2, Loader2 } from 'lucide-react'
-import { DraggableCard, CardData } from './draggable-card'
+import { DraggableCard, CardData, type CardContext } from './draggable-card'
 
 // Re-export CardData for other components
 export type { CardData }
@@ -62,6 +63,10 @@ interface DroppableListProps {
   onCardClick?: (card: CardData) => void
   onUpdateList?: (listId: string, changes: ListChanges) => void
   onDeleteList?: (listId: string) => Promise<void>
+  /** What the cards need to be drawn (time, board palette, people). */
+  cardContext: CardContext
+  /** A card is being dragged over this list. */
+  highlighted?: boolean
 }
 
 const NO_CLIENT = 'none'
@@ -72,7 +77,9 @@ export function DroppableList({
   onAddCard,
   onCardClick,
   onUpdateList,
-  onDeleteList
+  onDeleteList,
+  cardContext,
+  highlighted = false
 }: DroppableListProps) {
   const t = useTranslations('listMenu')
   const tBoard = useTranslations('board')
@@ -87,7 +94,7 @@ export function DroppableList({
     if (!isEditingTitle) setTitle(list.title)
   }, [list.title, isEditingTitle])
 
-  const { setNodeRef, isOver } = useDroppable({
+  const { setNodeRef } = useDroppable({
     id: list.id,
   })
 
@@ -140,41 +147,27 @@ export function DroppableList({
 
   if (isDragging) {
     return (
-      <div 
-        ref={setSortableNodeRef} 
-        style={style} 
-        className="flex-shrink-0 w-80 opacity-30"
-      >
-        <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm rounded-xl p-3 shadow-sm border border-white/20 dark:border-gray-700/50 border-dashed">
-          <div className="h-8 bg-gray-200 dark:bg-gray-700 rounded mb-3"></div>
-          <div className="space-y-2">
-            <div className="h-16 bg-gray-100 dark:bg-gray-600 rounded"></div>
-            <div className="h-16 bg-gray-100 dark:bg-gray-600 rounded"></div>
-          </div>
-        </div>
+      <div ref={setSortableNodeRef} style={style} className="max-h-full w-[19rem] shrink-0 self-start sm:w-80">
+        <div className="glass-card glass-card--compact h-40 border border-dashed border-hairline opacity-40" aria-hidden />
       </div>
     )
   }
 
   return (
-    <div 
-      ref={setSortableNodeRef} 
-      style={style} 
-      className="flex-shrink-0 w-80"
-    >
-      <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm rounded-xl p-3 shadow-sm border border-white/20 dark:border-gray-700/50 hover:shadow-md transition-shadow">
-        {/* List Header */}
-        <div 
-          className="flex items-center justify-between mb-3 cursor-grab active:cursor-grabbing"
+    <div ref={setSortableNodeRef} style={style} className="flex max-h-full w-[19rem] shrink-0 flex-col self-start sm:w-80">
+      <GlassCard data-over={highlighted ? 'true' : undefined} className="flex min-h-0 flex-col overflow-hidden">
+        {/* List header: stays in place while the cards scroll */}
+        <div
+          className="flex shrink-0 cursor-grab items-center gap-2 px-3 pb-2 pt-3 active:cursor-grabbing"
           {...attributes}
           {...listeners}
         >
           {isEditingTitle ? (
-            <div className="flex-1 flex items-center space-x-2">
+            <div className="flex flex-1 items-center gap-2">
               <Input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="text-sm font-semibold h-6"
+                className="h-8 text-sm font-semibold"
                 autoFocus
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -185,60 +178,59 @@ export function DroppableList({
                   }
                 }}
               />
-              <Button 
-                size="sm" 
-                className="h-6 w-6 p-0"
-                aria-label={t('saveTitle')}
-                onClick={saveTitle}
-              >
-                <Check className="w-3 h-3" />
+              <Button size="icon" className="size-8 shrink-0" aria-label={t('saveTitle')} onClick={saveTitle}>
+                <Check className="size-3.5" />
               </Button>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                className="h-6 w-6 p-0"
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 shrink-0"
                 aria-label={t('cancelRename')}
                 onClick={() => {
                   setTitle(list.title)
                   setIsEditingTitle(false)
                 }}
               >
-                <X className="w-3 h-3" />
+                <X className="size-3.5" />
               </Button>
             </div>
           ) : (
-            <h3 
-              className="font-semibold text-sm text-gray-800 dark:text-gray-200 flex-1 select-none hover:bg-gray-100 dark:hover:bg-gray-700 p-1 rounded cursor-pointer flex items-center"
-              onClick={(e) => {
-                e.stopPropagation()
-                setIsEditingTitle(true)
-              }}
-            >
-              {list.title}
+            <>
+              <h3
+                className="type-small min-w-0 flex-1 cursor-pointer select-none truncate rounded-md px-1 py-1 font-semibold text-foreground transition-colors hover:bg-glass-hover"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setIsEditingTitle(true)
+                }}
+              >
+                {list.title}
+              </h3>
               {list.isDone && (
                 <CheckCircle2
-                  className="w-4 h-4 ml-2 text-emerald-600 dark:text-emerald-400"
+                  className="size-4 shrink-0 text-accent-text"
+                  role="img"
                   aria-label={t('doneList')}
                 />
               )}
-            </h3>
+              <Chip aria-label={t('cardCount', { count: list.cards.length })}>{list.cards.length}</Chip>
+            </>
           )}
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                size="sm"
-                className="h-6 w-6 p-0 hover:bg-gray-100 dark:hover:bg-gray-700"
+                size="icon"
+                className="size-8 shrink-0"
                 aria-label={t('menu')}
                 onPointerDown={(e) => e.stopPropagation()}
               >
-                <MoreHorizontal className="w-4 h-4 text-gray-600 dark:text-gray-400" />
+                <MoreHorizontal className="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuItem onSelect={() => setIsEditingTitle(true)}>
-                <Pencil className="w-4 h-4 mr-2" />
+                <Pencil className="mr-2 size-4" />
                 {t('rename')}
               </DropdownMenuItem>
 
@@ -251,7 +243,7 @@ export function DroppableList({
 
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                  <UserRound className="w-4 h-4 mr-2" />
+                  <UserRound className="mr-2 size-4" />
                   {t('assignToClient')}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="w-56">
@@ -273,13 +265,13 @@ export function DroppableList({
 
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                className="text-red-600 focus:text-red-600"
+                className="text-brand-error focus:text-brand-error"
                 onSelect={() => {
                   setDeleteFailed(false)
                   setIsDeleteDialogOpen(true)
                 }}
               >
-                <Trash2 className="w-4 h-4 mr-2" />
+                <Trash2 className="mr-2 size-4" />
                 {t('deleteList')}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -288,42 +280,40 @@ export function DroppableList({
 
         {/* Assigned client */}
         {list.clientId && (
-          <div className="-mt-2 mb-3 px-1">
-            <Badge variant="secondary" className="text-xs font-normal">
-              <UserRound className="w-3 h-3 mr-1" />
+          <div className="shrink-0 px-3 pb-2">
+            <Chip>
+              <UserRound className="size-3" aria-hidden />
               {assignedClient?.name ?? t('unknownClient')}
-            </Badge>
+            </Chip>
           </div>
         )}
 
-        {/* Cards Container */}
+        {/* Cards: this part scrolls on its own */}
         <div
           ref={setNodeRef}
-          className={`min-h-[50px] space-y-2 transition-colors ${
-            isOver ? 'bg-blue-50 dark:bg-blue-900/30 rounded-lg p-2' : ''
-          }`}
+          className="min-h-[3.5rem] flex-1 space-y-2 overflow-y-auto overscroll-contain px-2 pb-2"
         >
           <SortableContext items={list.cards.map(card => card.id)} strategy={verticalListSortingStrategy}>
             {list.cards.map((card) => (
               <DraggableCard
                 key={card.id}
                 card={card}
+                listDone={list.isDone === true}
                 onClick={() => onCardClick?.(card)}
+                {...cardContext}
               />
             ))}
           </SortableContext>
+        </div>
 
-          {/* Add Card Button */}
-          <Button
-            variant="ghost"
-            className="w-full justify-start text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-sm"
-            onClick={onAddCard}
-          >
-            <Plus className="w-4 h-4 mr-2" />
+        {/* Add card: always visible at the bottom of the list */}
+        <div className="shrink-0 border-t border-hairline p-1.5">
+          <Button variant="ghost" className="w-full justify-start text-foreground-3" onClick={onAddCard}>
+            <Plus className="size-4" />
             {tBoard('addCard')}
           </Button>
         </div>
-      </div>
+      </GlassCard>
 
       <Dialog open={isDeleteDialogOpen} onOpenChange={(open) => !isDeleting && setIsDeleteDialogOpen(open)}>
         <DialogContent>
@@ -332,14 +322,14 @@ export function DroppableList({
             <DialogDescription>{t('deleteConfirmBody', { count: list.cards.length })}</DialogDescription>
           </DialogHeader>
           {deleteFailed && (
-            <p role="alert" className="text-sm text-red-600">{t('deleteFailed')}</p>
+            <p role="alert" className="text-sm text-brand-error">{t('deleteFailed')}</p>
           )}
           <DialogFooter>
             <Button variant="outline" disabled={isDeleting} onClick={() => setIsDeleteDialogOpen(false)}>
               {t('cancel')}
             </Button>
             <Button variant="destructive" disabled={isDeleting} onClick={confirmDelete}>
-              {isDeleting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              {isDeleting && <Loader2 className="size-4 animate-spin" />}
               {t('deleteList')}
             </Button>
           </DialogFooter>

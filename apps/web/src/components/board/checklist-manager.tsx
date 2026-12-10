@@ -66,10 +66,10 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-3">
-          <CheckSquare className="w-5 h-5 text-gray-600 dark:text-gray-400" />
-          <h3 className="font-semibold text-gray-900 dark:text-white">{t('title')}</h3>
+          <CheckSquare className="size-4 text-foreground-3" aria-hidden />
+          <h3 className="type-title text-foreground">{t('title')}</h3>
           {totalCount > 0 && (
-            <span className="text-sm text-gray-500 dark:text-gray-400">
+            <span className="type-small tabular-nums text-foreground-3">
               {completedCount}/{totalCount}
             </span>
           )}
@@ -80,7 +80,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
               variant="ghost"
               size="sm"
               onClick={() => setHideCompleted(!hideCompleted)}
-              className="text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
+              
             >
               {hideCompleted ? t('showChecked') : t('hideChecked')}
             </Button>
@@ -100,14 +100,14 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
       {totalCount > 0 && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-gray-600 dark:text-gray-400">{progressPercentage}%</span>
-            <span className="text-gray-500 dark:text-gray-500">
+            <span className="font-ui font-semibold tabular-nums text-foreground-2">{progressPercentage}%</span>
+            <span className="text-foreground-3">
               {t('progress', { done: completedCount, total: totalCount })}
             </span>
           </div>
           <Progress 
             value={progressPercentage} 
-            className="h-2 bg-gray-200 dark:bg-gray-700"
+            className="h-2 bg-glass-hover" indicatorClassName="bg-gradient-brand"
           />
         </div>
       )}
@@ -132,8 +132,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
             value={newItemText}
             onChange={(e) => setNewItemText(e.target.value)}
             placeholder={t('itemPlaceholder')}
-            className="bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600"
-            onKeyDown={(e) => {
+                        onKeyDown={(e) => {
               if (e.key === 'Enter') addItem()
               if (e.key === 'Escape') {
                 setIsAddingItem(false)
@@ -162,7 +161,7 @@ export function ChecklistManager({ items, onItemsChange, onDelete }: ChecklistMa
         <Button
           variant="ghost"
           onClick={() => setIsAddingItem(true)}
-          className="w-full justify-start text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
+          className="w-full justify-start text-foreground-3"
         >
           <Plus className="w-4 h-4 mr-2" />
           {t('addItem')}
@@ -190,7 +189,7 @@ function ChecklistItemComponent({ item, onToggle, onDelete, onUpdateText }: Chec
   }
 
   return (
-    <div className={`flex items-start space-x-3 p-2 rounded hover:bg-gray-50 dark:hover:bg-gray-800 group ${
+    <div className={`flex items-start space-x-3 p-2 rounded-md hover:bg-glass-hover group ${
       item.done ? 'opacity-75' : ''
     }`}>
       <Checkbox
@@ -218,7 +217,7 @@ function ChecklistItemComponent({ item, onToggle, onDelete, onUpdateText }: Chec
         ) : (
           <span
             className={`text-sm cursor-pointer block ${
-              item.done ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-white'
+              item.done ? 'line-through text-foreground-3' : 'text-foreground'
             }`}
             onClick={() => setIsEditing(true)}
           >
@@ -228,13 +227,13 @@ function ChecklistItemComponent({ item, onToggle, onDelete, onUpdateText }: Chec
         
       </div>
 
-      <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex items-center space-x-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100">
         <Button
           variant="ghost"
           size="sm"
           onClick={onDelete}
           aria-label={t('removeItem')}
-          className="h-6 w-6 p-0 text-gray-400 hover:text-red-500"
+          className="size-6 p-0 text-foreground-3 hover:text-destructive"
         >
           <X className="w-3 h-3" />
         </Button>
@@ -242,14 +241,3 @@ function ChecklistItemComponent({ item, onToggle, onDelete, onUpdateText }: Chec
     </div>
   )
 }
-
-
-
-
-
-
-
-
-
-
-

@@ -1,10 +1,11 @@
 'use client'
 
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, type ReactNode } from 'react'
 import { useSession } from 'next-auth/react'
 import { onSnapshot } from 'firebase/firestore'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { useFormat } from '@/hooks/use-format'
+import { useNow } from '@/hooks/use-now'
 import {
   Dialog,
   DialogContent,
@@ -14,8 +15,8 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Chip } from '@/components/ui/chip'
+import { PersonAvatar } from '@/components/brand/person-avatar'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -35,20 +36,24 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
-  Calendar,
+  AlertTriangle,
+  AlignLeft,
   MessageSquare,
   Paperclip,
   X,
   User,
   Clock,
+  CheckCircle2,
   CheckSquare,
   Archive,
+  LayoutList,
   MoreHorizontal,
   Trash2,
   Loader2,
   Download,
   Lock,
-  Link as LinkIcon
+  Link as LinkIcon,
+  type LucideIcon
 } from 'lucide-react'
 import { CardData } from './draggable-card'
 import { DatePickerModal } from './date-picker-modal'
@@ -72,6 +77,10 @@ import {
   type Scope
 } from '@/types/board'
 import { toast } from 'sonner'
+import { DUE_TONE } from '@/lib/due-chip'
+import { dueStateOf } from '@/lib/due-state'
+import { SCOPE_PAIRS } from '@/lib/scope-style'
+import { cn } from '@/lib/utils'
 
 interface CardModalProps {
   card: CardData | null
@@ -86,6 +95,8 @@ interface CardModalProps {
   boardId?: string
   /** Members of the board: with the administrators, the people a comment may mention. */
   boardMemberIds?: string[]
+  /** The list the card is in. */
+  list?: { title: string; isDone: boolean }
 }
 
 interface AvailableMember {
@@ -101,14 +112,17 @@ interface AvailableMember {
 // The Select component cannot hold an empty value, so "no status" gets a sentinel.
 const NO_STATUS = 'none'
 
-const DUE_SOON_DAYS = 2
 
-export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete, boardId, boardMemberIds }: CardModalProps) {
+export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete, boardId, boardMemberIds, list }: CardModalProps) {
   const { data: session } = useSession()
   const format = useFormat()
   const t = useTranslations('cardModal')
   const tScopes = useTranslations('scopes')
   const tStatus = useTranslations('cardStatus')
+  const tDue = useTranslations('board.card.due')
+  const locale = useLocale()
+  const now = useNow()
+  const [memberSearch, setMemberSearch] = useState('')
   // The card comes from the live board. `title` and `description` are only the text being typed;
   // the `pending…` values show a saved change until the card (and the snapshot) has caught up.
   const [title, setTitle] = useState(card?.title || '')
@@ -249,14 +263,6 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
   const membersById = new Map(availableMembers.map(member => [member.id, member]))
   const scopes = card.scopes || []
   const hasAccountingScope = scopes.includes('accounting')
-
-  const dueState = (() => {
-    if (!cardDueDate) return null
-    const diffDays = (cardDueDate.getTime() - Date.now()) / (24 * 60 * 60 * 1000)
-    if (diffDays < 0) return 'overdue' as const
-    if (diffDays <= DUE_SOON_DAYS) return 'dueSoon' as const
-    return null
-  })()
 
   const handleAddMember = async (userId: string) => {
     if (!boardId) return
@@ -419,16 +425,30 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
     }
   }
 
+  const doneCard = card.status === 'done' || list?.isDone === true
+  const dueState = cardDueDate ? dueStateOf(cardDueDate, now, doneCard) : null
+  const DueIcon = dueState === 'overdue' ? AlertTriangle : dueState === 'done' ? CheckCircle2 : Clock
+  const visibleMembers = availableMembers.filter(member => {
+    const needle = memberSearch.trim().toLocaleLowerCase(locale)
+    return needle === '' || `${member.name} ${member.surname}`.toLocaleLowerCase(locale).includes(needle)
+  })
+  const displayNameOf = (id: string): string => {
+    const member = membersById.get(id)
+    return member ? `${member.name} ${member.surname}`.trim() : '—'
+  }
+
   return (
     <>
     <Dialog open={isOpen} onOpenChange={onClose}>
+      {/* Phones: a full-height sheet. From sm up: a centered glass dialog. Escape and the focus trap come from Radix. */}
       <DialogContent
-        className="max-w-4xl max-h-[90vh] overflow-y-auto p-0"
+        className="left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 max-sm:data-[state=closed]:slide-out-to-left-0 max-sm:data-[state=closed]:slide-out-to-top-0 max-sm:data-[state=open]:slide-in-from-left-0 max-sm:data-[state=open]:slide-in-from-top-0 sm:left-[50%] sm:top-[50%] sm:h-auto sm:max-h-[90vh] sm:max-w-4xl sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-card"
         // Escape closes the open @-suggestions first, not the card.
         onEscapeKeyDown={event => { if (mentionMenuOpen) event.preventDefault() }}
       >
-        <DialogHeader className="flex-row items-start justify-between space-y-0 p-6 pb-0">
-          <div className="flex-1 min-w-0">
+        {/* Sticky header: title, actions, close */}
+        <header className="flex shrink-0 items-start gap-3 border-b border-hairline px-4 py-3 sm:px-6 sm:py-4">
+          <div className="min-w-0 flex-1">
             <DialogTitle className="sr-only">{t('title')}</DialogTitle>
             <DialogDescription className="sr-only">{shownTitle}</DialogDescription>
             {isEditingTitle ? (
@@ -436,13 +456,13 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                 <Textarea
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="text-xl font-semibold min-h-[60px] resize-none"
+                  className="type-title min-h-[60px] resize-none"
                   placeholder={t('titlePlaceholder')}
                   autoFocus
                 />
-                <div className="flex space-x-2">
-                  <Button 
-                    size="sm" 
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
                     disabled={!title.trim()}
                     onClick={async () => {
                       const newTitle = title.trim()
@@ -457,101 +477,125 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                   >
                     {t('save')}
                   </Button>
-                  <Button 
-                    variant="ghost" 
-                    size="sm" 
-                    onClick={() => {
-                      setIsEditingTitle(false)
-                    }}
-                  >
+                  <Button variant="ghost" size="sm" onClick={() => setIsEditingTitle(false)}>
                     {t('cancel')}
                   </Button>
                 </div>
               </div>
             ) : (
               <div
-                className={readOnly ? '' : 'cursor-pointer group'}
+                className={readOnly ? '' : 'group cursor-pointer'}
                 onClick={() => {
                   if (readOnly) return
                   setTitle(card.title)
                   setIsEditingTitle(true)
                 }}
               >
-                <h2 className="text-xl font-semibold text-foreground">
-                  {shownTitle || t('titlePlaceholder')}
-                </h2>
+                <h2 className="type-h2 break-words text-foreground">{shownTitle || t('titlePlaceholder')}</h2>
                 {!readOnly && (
-                  <p className="text-sm text-muted-foreground mt-1 group-hover:text-foreground transition-colors">
+                  <p className="type-small mt-0.5 text-foreground-3 transition-colors group-hover:text-foreground">
                     {t('clickToEditTitle')}
                   </p>
                 )}
               </div>
             )}
           </div>
-          <Button variant="ghost" size="sm" className="ml-4" onClick={onClose} aria-label={t('close')}>
-            <X className="w-4 h-4" />
-          </Button>
-        </DialogHeader>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={t('archive')}
+              disabled={readOnly || isArchiving || !onArchive}
+              onClick={handleArchive}
+            >
+              {isArchiving ? <Loader2 className="animate-spin" /> : <Archive />}
+              <span className="hidden sm:inline">{t('archive')}</span>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={t('delete')}
+              className="hover:text-brand-error"
+              disabled={readOnly || !onDelete}
+              onClick={() => setShowDeleteDialog(true)}
+            >
+              <Trash2 />
+              <span className="hidden sm:inline">{t('delete')}</span>
+            </Button>
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('close')}>
+              <X />
+            </Button>
+          </div>
+        </header>
 
-        <div className="p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
           {readOnly && (
             <div
               role="status"
-              className="mb-6 flex items-center space-x-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200"
+              className="mb-5 flex items-center gap-2 rounded-inner border border-hairline bg-glass-fill px-3 py-2 text-sm text-foreground-2"
             >
-              <Lock className="w-4 h-4 flex-shrink-0" />
+              <Lock className="size-4 shrink-0 text-accent-text" aria-hidden />
               <span>{t('lockedNotice')}</span>
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-6">
-            {/* Main Content */}
-            <div className="col-span-2 space-y-6">
-              {/* Status and Due Date */}
-              {(card.status || cardDueDate) && (
-                <div className="flex items-center space-x-4">
-                  {card.status && (
-                    <div className="flex items-center space-x-2">
-                      <span className="text-sm font-medium text-foreground">{t('status')}</span>
-                      <Badge variant="secondary">{tStatus(card.status)}</Badge>
-                    </div>
-                  )}
+          {/* Meta row: list, due date, status, scopes, members */}
+          <div className="mb-6 flex flex-wrap items-center gap-2">
+            {list && (
+              <Chip title={t('list')}>
+                <LayoutList className="size-3" aria-hidden />
+                {list.title}
+              </Chip>
+            )}
+            {cardDueDate && dueState && (
+              <Chip
+                tone={DUE_TONE[dueState]}
+                title={t('dueDate')}
+                aria-label={`${t('dueDate')}: ${format.dateTime(cardDueDate)}, ${tDue(dueState)}`}
+                data-due-state={dueState}
+              >
+                <DueIcon className="size-3" aria-hidden />
+                {format.dateTime(cardDueDate)}
+                {dueState !== 'later' && <span className="opacity-80">· {tDue(dueState)}</span>}
+              </Chip>
+            )}
+            {card.status && <Chip tone={card.status === 'done' ? 'success' : card.status === 'in_progress' ? 'info' : 'neutral'}>{tStatus(card.status)}</Chip>}
+            {scopes.map(scope => (
+              <Chip key={scope} pair={SCOPE_PAIRS[scope]}>{tScopes(scope)}</Chip>
+            ))}
+            {memberIds.length > 0 && (
+              <span className="ml-auto flex -space-x-2">
+                {memberIds.slice(0, 5).map(memberId => (
+                  <PersonAvatar key={memberId} id={memberId} name={displayNameOf(memberId)} size="sm" />
+                ))}
+                {memberIds.length > 5 && (
+                  <span className="inline-flex size-7 items-center justify-center rounded-full border border-hairline bg-glass-fill font-ui text-[0.6875rem] font-semibold text-foreground-2">
+                    +{memberIds.length - 5}
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
 
-                  {cardDueDate && (
-                    <div className="flex items-center space-x-2">
-                      <span className="text-sm font-medium text-foreground">{t('dueDate')}</span>
-                      <div className="flex items-center space-x-1 px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-sm">
-                        <Calendar className="w-3 h-3" />
-                        <span>
-                          {format.dateTime(cardDueDate)}
-                        </span>
-                        {dueState && (
-                          <span className="bg-yellow-200 text-yellow-800 px-1 rounded text-xs">{t(dueState)}</span>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Description */}
-              <div className="space-y-3">
-                <div className="flex items-center space-x-3">
-                  <MessageSquare className="w-5 h-5 text-muted-foreground" />
-                  <h3 className="font-semibold text-foreground">{t('description')}</h3>
-                  {!readOnly && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        if (!isEditingDescription) setDescription(card.description || '')
-                        setIsEditingDescription(!isEditingDescription)
-                      }}
-                    >
-                      {t('edit')}
-                    </Button>
-                  )}
-                </div>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            {/* Main content */}
+            <div className="space-y-7 md:col-span-2">
+              <Section
+                icon={AlignLeft}
+                title={t('description')}
+                actions={!readOnly ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      if (!isEditingDescription) setDescription(card.description || '')
+                      setIsEditingDescription(!isEditingDescription)
+                    }}
+                  >
+                    {t('edit')}
+                  </Button>
+                ) : null}
+              >
                 {isEditingDescription ? (
                   <div className="space-y-3">
                     <Textarea
@@ -560,7 +604,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                       placeholder={t('descriptionPlaceholder')}
                       className="min-h-[100px]"
                     />
-                    <div className="flex space-x-2">
+                    <div className="flex gap-2">
                       <Button size="sm" onClick={async () => {
                         const newDescription = description
                         setIsEditingDescription(false)
@@ -573,18 +617,17 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                       }}>
                         {t('save')}
                       </Button>
-                      <Button variant="ghost" size="sm" onClick={() => {
-                        setIsEditingDescription(false)
-                      }}>
+                      <Button variant="ghost" size="sm" onClick={() => setIsEditingDescription(false)}>
                         {t('cancel')}
                       </Button>
                     </div>
                   </div>
                 ) : (
                   <div
-                    className={`border border-transparent rounded p-3 transition-all duration-200 min-h-[60px] flex items-center ${
-                      readOnly ? '' : 'cursor-pointer hover:border-border/50'
-                    }`}
+                    className={cn(
+                      'flex min-h-[60px] items-center rounded-inner border border-transparent p-3 transition-colors',
+                      !readOnly && 'cursor-pointer hover:border-hairline hover:bg-glass-fill'
+                    )}
                     onClick={() => {
                       if (readOnly) return
                       setDescription(card.description || '')
@@ -594,13 +637,12 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                     {shownDescription ? (
                       <LinkifiedText text={shownDescription} className="text-sm text-foreground" />
                     ) : (
-                      <span className="text-muted-foreground">{t('descriptionPlaceholder')}</span>
+                      <span className="text-sm text-foreground-3">{t('descriptionPlaceholder')}</span>
                     )}
                   </div>
                 )}
-              </div>
+              </Section>
 
-              {/* Checklist */}
               {checklist.length > 0 && (
                 <ChecklistManager
                   items={checklist}
@@ -613,119 +655,98 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                 />
               )}
 
-              {/* Attachments */}
               {card.attachments && card.attachments.length > 0 && (
-                <div className="space-y-3">
-                  <div className="flex items-center space-x-3">
-                    <Paperclip className="w-5 h-5 text-muted-foreground" />
-                    <h3 className="font-semibold text-foreground">{t('attachments')} ({card.attachments.length})</h3>
-                    {!readOnly && (
-                      <Button 
-                        variant="ghost" 
-                        size="sm"
-                        onClick={() => setShowAttachmentModal(true)}
-                      >
-                        {t('add')}
-                      </Button>
-                    )}
-                  </div>
-                  <div className="space-y-2">
+                <Section
+                  icon={Paperclip}
+                  title={`${t('attachments')} (${card.attachments.length})`}
+                  actions={!readOnly ? (
+                    <Button variant="ghost" size="sm" onClick={() => setShowAttachmentModal(true)}>
+                      {t('add')}
+                    </Button>
+                  ) : null}
+                >
+                  <ul className="space-y-2">
                     {card.attachments.map((attachment, index) => {
                       const isImage = attachment.mimeType?.startsWith('image/')
                       const isLink = attachment.mimeType === 'link'
 
                       return (
-                        <div key={attachment.id || index} className="flex items-center space-x-3 p-3 border border-transparent rounded hover:border-border/50 transition-all duration-200">
+                        <li
+                          key={attachment.id || index}
+                          className="flex items-center gap-3 rounded-inner border border-hairline bg-glass-fill p-3"
+                        >
                           {isImage ? (
                             <a
                               href={attachment.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="block w-16 h-16 flex-shrink-0 overflow-hidden rounded border border-border"
+                              className="block size-14 shrink-0 overflow-hidden rounded-md border border-hairline"
                               aria-label={t('openFullSize', { name: attachment.name })}
                             >
                               <img
                                 src={attachment.url}
                                 alt={attachment.name}
-                                className="w-full h-full object-cover"
+                                className="size-full object-cover"
                                 loading="lazy"
                               />
                             </a>
                           ) : (
-                            <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded flex items-center justify-center flex-shrink-0">
-                              {isLink ? (
-                                <LinkIcon className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                              ) : (
-                                <Paperclip className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                              )}
+                            <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-glass-hover text-foreground-2">
+                              {isLink ? <LinkIcon className="size-5" aria-hidden /> : <Paperclip className="size-5" aria-hidden />}
                             </div>
                           )}
-                          <div className="flex-1 min-w-0">
+                          <div className="min-w-0 flex-1">
                             {isLink ? (
                               <a
                                 href={attachment.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="font-medium text-foreground underline truncate block"
+                                className="type-small block truncate font-semibold text-foreground underline underline-offset-2"
                               >
                                 {attachment.name}
                               </a>
                             ) : (
-                              <p className="font-medium text-foreground truncate">{attachment.name}</p>
+                              <p className="type-small truncate font-semibold text-foreground">{attachment.name}</p>
                             )}
-                            <p className="text-sm text-muted-foreground">
+                            <p className="type-small text-foreground-3">
                               {t('addedOn', { date: format.date(attachment.uploadedAt) })}
                             </p>
                           </div>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="sm" aria-label={t('attachmentActions')}>
-                                <MoreHorizontal className="w-4 h-4" />
+                              <Button variant="ghost" size="icon" aria-label={t('attachmentActions')}>
+                                <MoreHorizontal />
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent>
                               {!isLink && (
-                                <DropdownMenuItem
-                                  onClick={() => handleDownload(attachment)}
-                                  className="cursor-pointer"
-                                >
-                                  <Download className="w-4 h-4 mr-2" />
+                                <DropdownMenuItem onClick={() => handleDownload(attachment)} className="cursor-pointer">
+                                  <Download className="mr-2 size-4" />
                                   {t('download')}
                                 </DropdownMenuItem>
                               )}
                               {!readOnly && (
-                                <DropdownMenuItem 
+                                <DropdownMenuItem
                                   onClick={() => handleRemoveAttachment(attachment.id)}
-                                  className="cursor-pointer text-destructive focus:text-destructive"
+                                  className="cursor-pointer text-brand-error focus:text-brand-error"
                                 >
-                                  <Trash2 className="w-4 h-4 mr-2" />
+                                  <Trash2 className="mr-2 size-4" />
                                   {t('remove')}
                                 </DropdownMenuItem>
                               )}
                             </DropdownMenuContent>
                           </DropdownMenu>
-                        </div>
+                        </li>
                       )
                     })}
-                  </div>
-                </div>
+                  </ul>
+                </Section>
               )}
 
-              {/* Comments */}
-              <div className="space-y-4">
-                <div className="flex items-center space-x-3">
-                  <MessageSquare className="w-5 h-5 text-muted-foreground" />
-                  <h3 className="font-semibold text-foreground">{t('comments')}</h3>
-                </div>
-
-                {/* Add Comment */}
-                <div className="flex space-x-3">
-                  <Avatar className="w-8 h-8">
-                    <AvatarFallback className="bg-blue-500 text-white text-xs">
-                      {session?.user?.name?.charAt(0) || 'U'}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 space-y-2">
+              <Section icon={MessageSquare} title={t('comments')}>
+                <div className="flex gap-3">
+                  <PersonAvatar id={session?.user?.id ?? ''} name={session?.user?.name ?? t('unknownUser')} />
+                  <div className="min-w-0 flex-1 space-y-2">
                     <MentionComposer
                       value={newComment}
                       onChange={(text, mentionIds) => { setNewComment(text); setNewCommentMentionIds(mentionIds) }}
@@ -741,49 +762,42 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                   </div>
                 </div>
 
-                {/* Comments List */}
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {isLoadingComments ? (
                     <div className="flex items-center justify-center py-4">
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                      <span className="text-sm text-muted-foreground">{t('loadingComments')}</span>
+                      <Loader2 className="mr-2 size-4 animate-spin" />
+                      <span className="text-sm text-foreground-3">{t('loadingComments')}</span>
                     </div>
                   ) : commentsFailed ? (
-                    <div role="alert" className="text-center py-4 text-sm text-destructive">
+                    <div role="alert" className="py-4 text-center text-sm text-brand-error">
                       {t('commentsLoadFailed')}
                     </div>
                   ) : comments.length === 0 ? (
-                    <div className="text-center py-4 text-sm text-muted-foreground">
-                      {t('noComments')}
-                    </div>
+                    <div className="py-4 text-center text-sm text-foreground-3">{t('noComments')}</div>
                   ) : (
                     comments.map((comment) => {
                       const mayDelete = canDeleteComment(session?.user, comment)
                       const confirming = confirmingCommentId === comment.id
                       const deleting = deletingCommentId === comment.id
                       return (
-                      <div key={comment.id} className="flex space-x-3">
-                        <Avatar className="w-8 h-8">
-                          <AvatarFallback className="bg-blue-500 text-white text-xs">
-                            {comment.author?.name?.charAt(0) || 'U'}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1">
-                          <div className="border border-transparent rounded p-3 hover:border-border/50 transition-all duration-200">
-                            <div className="flex items-center justify-between mb-2 gap-2">
-                              <span className="font-medium text-sm text-foreground">
+                        <div key={comment.id} className="flex gap-3">
+                          <PersonAvatar
+                            id={comment.authorId ?? comment.author?.id ?? comment.id}
+                            name={comment.author?.name || t('unknownUser')}
+                          />
+                          <div className="min-w-0 flex-1 rounded-inner border border-hairline bg-glass-fill p-3">
+                            <div className="mb-1.5 flex items-center justify-between gap-2">
+                              <span className="type-small font-semibold text-foreground">
                                 {comment.author?.name || t('unknownUser')}
                               </span>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="text-xs text-muted-foreground">
-                                  {format.relative(comment.createdAt)}
-                                </span>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <span className="text-xs text-foreground-3">{format.relative(comment.createdAt)}</span>
                                 {mayDelete && !confirming && (
                                   <Button
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                                    className="h-7 px-2 text-xs text-foreground-3 hover:text-brand-error"
                                     onClick={() => setConfirmingCommentId(comment.id)}
                                   >
                                     {t('deleteComment')}
@@ -796,12 +810,12 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                                 const mentioned = membersById.get(id)
                                 return mentioned ? [`${mentioned.name} ${mentioned.surname}`.trim()] : []
                               })).map((segment, index) => segment.mention
-                                ? <span key={index} className="rounded bg-primary/15 px-0.5 font-medium text-primary">{segment.text}</span>
+                                ? <span key={index} className="rounded bg-primary/15 px-0.5 font-semibold text-accent-text">{segment.text}</span>
                                 : <span key={index}>{segment.text}</span>)}
                             </p>
                             {mayDelete && confirming && (
-                              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-muted/60 px-3 py-2 text-sm">
-                                <span className="text-muted-foreground">{t('deleteCommentConfirm')}</span>
+                              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-glass-hover px-3 py-2 text-sm">
+                                <span className="text-foreground-2">{t('deleteCommentConfirm')}</span>
                                 <Button
                                   type="button"
                                   variant="destructive"
@@ -810,7 +824,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                                   disabled={deleting}
                                   onClick={() => void handleDeleteComment(comment.id)}
                                 >
-                                  {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t('deleteComment')}
+                                  {deleting ? <Loader2 className="animate-spin" /> : t('deleteComment')}
                                 </Button>
                                 <Button
                                   type="button"
@@ -826,61 +840,48 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                             )}
                           </div>
                         </div>
-                      </div>
                       )
                     })
                   )}
                 </div>
-              </div>
+              </Section>
             </div>
 
             {/* Sidebar */}
-            <div className="space-y-4">
-              {/* Current Members */}
+            <aside className="space-y-6 rounded-inner border border-hairline bg-glass-fill p-4 md:self-start">
               {memberIds.length > 0 && (
-                <div>
-                  <h3 className="font-semibold text-foreground mb-3">{t('members')}</h3>
-                  <div className="space-y-2">
-                    {memberIds.map((memberId) => {
-                      const member = membersById.get(memberId)
-                      const displayName = member ? `${member.name} ${member.surname}`.trim() : '—'
-                      return (
-                        <div key={memberId} className="flex items-center justify-between border border-transparent rounded-lg p-2 hover:border-border/50 transition-all duration-200">
-                          <div className="flex items-center space-x-2">
-                            <Avatar className="w-6 h-6">
-                              <AvatarFallback className="bg-blue-500 text-white text-xs">
-                                {displayName.charAt(0).toUpperCase()}
-                              </AvatarFallback>
-                            </Avatar>
-                            <span className="text-sm font-medium text-foreground">{displayName}</span>
-                          </div>
-                          {!readOnly && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 w-6 p-0 hover:bg-muted-foreground/20"
-                              aria-label={t('removeMember')}
-                              onClick={() => handleRemoveMember(memberId)}
-                            >
-                              <X className="w-3 h-3" />
-                            </Button>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
+                <SideSection title={t('members')}>
+                  <ul className="space-y-1">
+                    {memberIds.map((memberId) => (
+                      <li key={memberId} className="flex items-center justify-between gap-2 rounded-md p-1.5 hover:bg-glass-hover">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <PersonAvatar id={memberId} name={displayNameOf(memberId)} size="sm" />
+                          <span className="type-small truncate font-semibold text-foreground">{displayNameOf(memberId)}</span>
+                        </span>
+                        {!readOnly && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 shrink-0"
+                            aria-label={`${t('removeMember')}: ${displayNameOf(memberId)}`}
+                            onClick={() => handleRemoveMember(memberId)}
+                          >
+                            <X />
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </SideSection>
               )}
 
-              {/* Scope */}
-              <div>
-                <h3 className="font-semibold text-foreground mb-3">{t('scope')}</h3>
+              <SideSection title={t('scope')}>
                 <div className="space-y-2">
                   {SCOPES.map((scope) => {
                     // Only administrators and directors may add the administrative scope.
                     const disabled = readOnly || (scope === 'administrative' && !scopes.includes(scope) && !mayManageAdministrative)
                     return (
-                      <div key={scope} className="flex items-center space-x-2">
+                      <div key={scope} className="flex items-center gap-2">
                         <Checkbox
                           id={`scope-${scope}`}
                           checked={scopes.includes(scope)}
@@ -894,30 +895,27 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                     )
                   })}
                 </div>
-              </div>
+              </SideSection>
 
               {/* Accounting: only administrators and accountants get this box (and the amounts behind it) */}
               {hasAccountingScope && canAccessAccounting(session?.user) && boardId && (
-                <div>
-                  <h3 className="font-semibold text-foreground mb-3">{t('accounting')}</h3>
+                <SideSection title={t('accounting')}>
                   <CardAccountingBox
                     cardId={card.id}
                     boardId={boardId}
                     reloadKey={accountingReloadKey}
                     readOnly={readOnly}
                   />
-                </div>
+                </SideSection>
               )}
 
-              {/* Status */}
-              <div>
-                <h3 className="font-semibold text-foreground mb-3">{t('status')}</h3>
+              <SideSection title={t('status')}>
                 <Select
                   value={card.status ?? NO_STATUS}
                   disabled={readOnly}
                   onValueChange={handleStatusChange}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label={t('status')}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -927,129 +925,79 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </SideSection>
 
-              <div>
-                <h3 className="font-semibold text-foreground mb-3">{t('addToCard')}</h3>
+              <SideSection title={t('addToCard')}>
                 <div className="space-y-2">
-                  <DropdownMenu>
+                  <DropdownMenu onOpenChange={open => { if (!open) setMemberSearch('') }}>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" className="w-full justify-start" size="sm" disabled={readOnly}>
-                        <User className="w-4 h-4 mr-2" />
+                      <Button variant="outline" className="w-full justify-start" size="sm" disabled={readOnly}>
+                        <User />
                         {t('members')}
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent className="w-56">
+                    <DropdownMenuContent className="max-h-80 w-64 overflow-y-auto">
                       <div className="p-2">
-                        <Input placeholder={t('searchMembers')} className="mb-2" />
-                        <p className="text-xs font-medium text-foreground mb-2">{t('availableMembers')}</p>
+                        <Input
+                          placeholder={t('searchMembers')}
+                          aria-label={t('searchMembers')}
+                          className="mb-2"
+                          value={memberSearch}
+                          onChange={event => setMemberSearch(event.target.value)}
+                          // The menu's type-ahead must not take the keys typed into the search box.
+                          onKeyDown={event => event.stopPropagation()}
+                        />
+                        <p className="mb-2 text-xs font-semibold text-foreground-3">{t('availableMembers')}</p>
                         {isLoadingMembers ? (
                           <div className="flex items-center justify-center py-4">
-                            <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                            <span className="text-sm text-muted-foreground">{t('loading')}</span>
+                            <Loader2 className="mr-2 size-4 animate-spin" />
+                            <span className="text-sm text-foreground-3">{t('loading')}</span>
                           </div>
-                        ) : availableMembers.length === 0 ? (
-                          <div className="text-center py-4">
-                            <p className="text-sm text-muted-foreground">{t('noAvailableMembers')}</p>
+                        ) : visibleMembers.length === 0 ? (
+                          <div className="py-4 text-center">
+                            <p className="text-sm text-foreground-3">{t('noAvailableMembers')}</p>
                           </div>
                         ) : (
-                          availableMembers.map((member) => {
-                            const isAlreadyMember = memberIds.includes(member.id)
-
-                            return (
-                              <DropdownMenuItem 
-                                key={member.id} 
-                                className="flex items-center space-x-2"
-                                disabled={isAlreadyMember}
-                                onClick={() => handleAddMember(member.id)}
-                              >
-                                <Avatar className="w-6 h-6">
-                                  <AvatarFallback className="bg-blue-500 text-white text-xs">
-                                    {member.name?.charAt(0) || 'U'}
-                                  </AvatarFallback>
-                                </Avatar>
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-medium truncate">
-                                    {member.name} {member.surname}
-                                  </p>
-                                  <p className="text-xs text-muted-foreground truncate">
-                                    {member.position || member.email}
-                                  </p>
-                                </div>
-                              </DropdownMenuItem>
-                            )
-                          })
+                          visibleMembers.map((member) => (
+                            <DropdownMenuItem
+                              key={member.id}
+                              className="flex items-center gap-2"
+                              disabled={memberIds.includes(member.id)}
+                              onClick={() => handleAddMember(member.id)}
+                            >
+                              <PersonAvatar id={member.id} name={`${member.name} ${member.surname}`.trim()} size="sm" />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold">
+                                  {member.name} {member.surname}
+                                </p>
+                                <p className="truncate text-xs text-foreground-3">
+                                  {member.position || member.email}
+                                </p>
+                              </div>
+                            </DropdownMenuItem>
+                          ))
                         )}
                       </div>
                     </DropdownMenuContent>
                   </DropdownMenu>
 
-                  <Button 
-                    variant="ghost" 
-                    className="w-full justify-start" 
-                    size="sm"
-                    disabled={readOnly}
-                    onClick={handleAddChecklistItem}
-                  >
-                    <CheckSquare className="w-4 h-4 mr-2" />
+                  <Button variant="outline" className="w-full justify-start" size="sm" disabled={readOnly} onClick={handleAddChecklistItem}>
+                    <CheckSquare />
                     {t('checklist')}
                   </Button>
 
-                  <Button 
-                    variant="ghost" 
-                    className="w-full justify-start" 
-                    size="sm"
-                    disabled={readOnly}
-                    onClick={() => setShowDatePicker(true)}
-                  >
-                    <Clock className="w-4 h-4 mr-2" />
+                  <Button variant="outline" className="w-full justify-start" size="sm" disabled={readOnly} onClick={() => setShowDatePicker(true)}>
+                    <Clock />
                     {t('dates')}
                   </Button>
 
-                  <Button 
-                    variant="ghost" 
-                    className="w-full justify-start" 
-                    size="sm"
-                    disabled={readOnly}
-                    onClick={() => setShowAttachmentModal(true)}
-                  >
-                    <Paperclip className="w-4 h-4 mr-2" />
+                  <Button variant="outline" className="w-full justify-start" size="sm" disabled={readOnly} onClick={() => setShowAttachmentModal(true)}>
+                    <Paperclip />
                     {t('attachment')}
                   </Button>
                 </div>
-              </div>
-
-              <div>
-                <h3 className="font-semibold text-foreground mb-3">{t('actions')}</h3>
-                <div className="space-y-2">
-                  <Button
-                    variant="ghost"
-                    className="w-full justify-start"
-                    size="sm"
-                    disabled={readOnly || isArchiving || !onArchive}
-                    onClick={handleArchive}
-                  >
-                    {isArchiving ? (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    ) : (
-                      <Archive className="w-4 h-4 mr-2" />
-                    )}
-                    {t('archive')}
-                  </Button>
-
-                  <Button
-                    variant="ghost"
-                    className="w-full justify-start text-red-600 hover:text-red-700"
-                    size="sm"
-                    disabled={readOnly || !onDelete}
-                    onClick={() => setShowDeleteDialog(true)}
-                  >
-                    <Trash2 className="w-4 h-4 mr-2" />
-                    {t('delete')}
-                  </Button>
-                </div>
-              </div>
-            </div>
+              </SideSection>
+            </aside>
           </div>
         </div>
 
@@ -1149,5 +1097,29 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
       </DialogContent>
     </Dialog>
     </>
+  )
+}
+
+/** A titled block of the main column. */
+function Section({ icon: Icon, title, actions, children }: { icon: LucideIcon; title: string; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center gap-2">
+        <Icon className="size-4 text-foreground-3" aria-hidden />
+        <h3 className="type-title text-foreground">{title}</h3>
+        {actions ? <div className="ml-auto">{actions}</div> : null}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** A titled block of the sidebar. */
+function SideSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className="type-eyebrow mb-2 text-foreground-3">{title}</h3>
+      {children}
+    </section>
   )
 }

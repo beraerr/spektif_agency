@@ -18,6 +18,7 @@ import { useNow } from '@/hooks/use-now'
 import { cardEntries, itemEntries, type CalendarEntry } from '@/lib/calendar'
 import { useRouter } from '@/lib/navigation'
 import { boardPath } from '@/lib/routes'
+import { gradientOf, paletteFor } from '@/lib/palette'
 import { cn } from '@/lib/utils'
 
 /** What the item dialog shows: a new item on a day, or an existing item (looked up live, so it follows changes). */
@@ -102,7 +103,7 @@ export default function OrganizationCalendarPage() {
     return (
       <div className="mx-auto w-full max-w-7xl px-4 pb-10 pt-2 sm:px-6">
         {header}
-        <div className="flex items-center justify-center gap-3 py-24 text-muted-foreground">
+        <div className="flex items-center justify-center gap-3 py-24 text-foreground-3">
           <Loader2 className="h-5 w-5 animate-spin" />
           {t('loading')}
         </div>
@@ -114,7 +115,7 @@ export default function OrganizationCalendarPage() {
     return (
       <div className="mx-auto w-full max-w-7xl px-4 pb-10 pt-2 sm:px-6">
         {header}
-        <p role="alert" className="py-16 text-center text-sm text-red-600">{t('forbidden')}</p>
+        <p role="alert" className="py-16 text-center text-sm text-brand-error">{t('forbidden')}</p>
       </div>
     )
   }
@@ -124,7 +125,7 @@ export default function OrganizationCalendarPage() {
       <div className="mx-auto w-full max-w-7xl px-4 pb-10 pt-2 sm:px-6">
         {header}
         <div className="py-16 text-center">
-          <p role="alert" className="mb-4 text-sm text-red-600">{t('boardsLoadFailed')}</p>
+          <p role="alert" className="mb-4 text-sm text-brand-error">{t('boardsLoadFailed')}</p>
           <Button onClick={retry}>{tBoard('retry')}</Button>
         </div>
       </div>
@@ -137,7 +138,7 @@ export default function OrganizationCalendarPage() {
 
       <main className="space-y-4">
         {boards.length === 0 ? (
-          <p className="py-16 text-center text-sm text-muted-foreground">{t('noBoards')}</p>
+          <p className="py-16 text-center text-sm text-foreground-3">{t('noBoards')}</p>
         ) : (
           <>
             <section aria-label={t('boardFilter')} className="space-y-3">
@@ -164,8 +165,8 @@ export default function OrganizationCalendarPage() {
                       onClick={() => toggleBoard(board.id)}
                     >
                       <span
-                        className="h-3 w-3 shrink-0 rounded-full"
-                        style={board.color ? { backgroundColor: board.color } : undefined}
+                        className="size-3 shrink-0 rounded-full"
+                        style={{ background: gradientOf(paletteFor(board.id)) }}
                         aria-hidden="true"
                       />
                       {board.title}
@@ -184,13 +185,13 @@ export default function OrganizationCalendarPage() {
             </section>
 
             {unavailableBoards.length > 0 && (
-              <p role="alert" className="text-sm text-red-600">
+              <p role="alert" className="text-sm text-brand-error">
                 {t('boardsUnavailable', { boards: unavailableBoards.map(board => board.title).join(', ') })}
               </p>
             )}
             {failedItemBoards.length > 0 && (
               <div role="alert" className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-red-600">
+                <span className="text-brand-error">
                   {t('itemsUnavailable', { boards: failedItemBoards.map(board => board.title).join(', ') })}
                 </span>
                 <Button size="sm" variant="outline" onClick={calendarItems.retry}>{tBoard('retry')}</Button>
@@ -199,7 +200,6 @@ export default function OrganizationCalendarPage() {
 
             <MonthCalendar
               entries={entries}
-              showBoardColor
               onSelectEntry={selectEntry}
               onAddToDay={day => setDialog({ kind: 'new', day })}
             />

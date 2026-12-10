@@ -16,7 +16,7 @@ export interface UsePeopleOptions {
   /** When false, the fetch does not start (e.g. wait for auth). Defaults to true once signed in. */
   enabled?: boolean
   /**
-   * Toast shown when the fetch fails. Defaults to `boards.membersLoadFailed`.
+   * Already translated toast text shown when the fetch fails. Defaults to `boards.membersLoadFailed`.
    * Pass `false` to let the caller show its own message from `error`.
    */
   errorToast?: string | false
@@ -36,10 +36,10 @@ export interface UsePeopleResult {
  */
 export function usePeople(options: UsePeopleOptions = {}): UsePeopleResult {
   const includeClients = options.includeClients !== false
-  const errorToast = options.errorToast === undefined ? 'boards.membersLoadFailed' : options.errorToast
   const { data: session, status } = useSession()
   const enabled = options.enabled !== false && status === 'authenticated' && Boolean(session?.user?.id)
-  const t = useTranslations()
+  const t = useTranslations('boards')
+  const errorToast = options.errorToast === undefined ? t('membersLoadFailed') : options.errorToast
   const [employees, setEmployees] = useState<StaffSummary[]>([])
   const [clients, setClients] = useState<ClientSummary[]>([])
   const [loading, setLoading] = useState(enabled)
@@ -81,11 +81,11 @@ export function usePeople(options: UsePeopleOptions = {}): UsePeopleResult {
       setError(failure instanceof Error ? failure : new Error(String(failure)))
       setEmployees([])
       setClients([])
-      if (errorToast !== false) toast.error(t(errorToast))
+      if (errorToast !== false) toast.error(errorToast)
     } finally {
       setLoading(false)
     }
-  }, [enabled, includeClients, errorToast, t])
+  }, [enabled, includeClients, errorToast])
 
   useEffect(() => {
     void load()

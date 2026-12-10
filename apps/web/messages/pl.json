@@ -5,24 +5,11 @@
     "cancel": "Anuluj",
     "add": "Dodaj",
     "close": "Zamknij",
-    "appName": "Spektif Agency",
-    "brandName": "spektif",
-    "tagline": "Strategie cyfrowe",
     "emailPlaceholder": "imie@przyklad.pl",
     "notSpecified": "Nie podano",
-    "signOut": "Wyloguj się",
-    "noDescription": "Brak opisu"
+    "signOut": "Wyloguj się"
   },
   "nav": {
-    "home": "Strona główna",
-    "about": "O nas",
-    "projects": "Projekty",
-    "services": "Usługi",
-    "references": "Referencje",
-    "contact": "Kontakt",
-    "chat": "Chat",
-    "accounting": "Księgowość",
-    "calendar": "Kalendarz",
     "features": "Funkcje",
     "menu": "Menu",
     "primary": "Menu główne",
@@ -31,7 +18,6 @@
   },
   "auth": {
     "login": "Zaloguj się",
-    "email": "Email",
     "password": "Hasło",
     "welcome": "Witamy",
     "invalidCredentials": "Nieprawidłowy e-mail, nazwa użytkownika lub hasło",
@@ -198,8 +184,6 @@
   "boards": {
     "newBoard": "Nowa tablica",
     "createBoard": "Utwórz nową tablicę",
-    "cardCount": "{count, plural, one {# karta} few {# karty} many {# kart} other {# karty}}",
-    "listCount": "{count, plural, one {# lista} few {# listy} many {# list} other {# listy}}",
     "defaultTitle": "Nowa tablica",
     "defaultDescription": "Opis tablicy...",
     "defaultLists": {
@@ -257,7 +241,8 @@
       "home": "Strona główna",
       "board": "Tablica",
       "calendar": "Kalendarz",
-      "chat": "Czat"
+      "chat": "Czat",
+      "label": "Nawigacja tablicy"
     },
     "loading": "Ładowanie tablicy...",
     "loadFailed": "Nie udało się załadować tablicy",
@@ -266,7 +251,6 @@
     "noAccess": "Nie masz dostępu do tej tablicy",
     "untitled": "Tablica",
     "allMembers": "Wszyscy członkowie ({count})",
-    "removeMemberHint": "{name} – kliknij, aby usunąć",
     "removeMember": "Usuń członka",
     "noMembersToShow": "Brak członków do wyświetlenia",
     "allMembersAdded": "Wszyscy członkowie zostali dodani",
@@ -280,6 +264,23 @@
       "positionsSaveFailed": "Nie udało się zapisać kolejności list",
       "cardRemovedWhileOpen": "Ta karta została zarchiwizowana lub usunięta przez kogoś innego",
       "cardNotFoundOrNoAccess": "Nie znaleziono tej karty albo nie masz do niej dostępu"
+    },
+    "members": {
+      "open": "Członkowie tablicy ({count})",
+      "title": "Członkowie",
+      "add": "Dodaj członka"
+    },
+    "card": {
+      "checklistProgress": "Ukończono {done} z {total} pozycji listy",
+      "attachments": "{count, plural, one {# załącznik} few {# załączniki} many {# załączników} other {# załącznika}}",
+      "comments": "{count, plural, one {# komentarz} few {# komentarze} many {# komentarzy} other {# komentarza}}",
+      "due": {
+        "overdue": "Po terminie",
+        "today": "Termin dzisiaj",
+        "soon": "Termin wkrótce",
+        "done": "Ukończone",
+        "later": "Termin"
+      }
     }
   },
   "calendar": {
@@ -319,7 +320,6 @@
     "itemsLoadFailed": "Nie udało się wczytać wpisów kalendarza.",
     "organizationTitle": "Kalendarz",
     "organizationDescription": "Terminy kart i wpisy kalendarza ze wszystkich Twoich tablic",
-    "back": "Wróć",
     "forbidden": "Nie masz dostępu do tego kalendarza.",
     "boardsLoadFailed": "Nie udało się wczytać Twoich tablic.",
     "noBoards": "Nie należysz jeszcze do żadnej tablicy.",
@@ -328,7 +328,9 @@
     "onlyMyCards": "Tylko moje karty",
     "boardsUnavailable": "Nie udało się wczytać niektórych tablic: {boards}",
     "itemsUnavailable": "Nie udało się wczytać wpisów kalendarza niektórych tablic: {boards}",
-    "openCardFailed": "Nie udało się otworzyć tej karty."
+    "openCardFailed": "Nie udało się otworzyć tej karty.",
+    "closeDay": "Zamknij panel dnia",
+    "entriesCount": "{count, plural, one {# wpis} few {# wpisy} many {# wpisów} other {# wpisu}}"
   },
   "chat": {
     "title": "Czat",
@@ -388,7 +390,8 @@
     "unreadMessages": "{count, plural, one {# nieprzeczytana wiadomość} few {# nieprzeczytane wiadomości} many {# nieprzeczytanych wiadomości} other {# nieprzeczytanej wiadomości}}",
     "portalTitle": "Wiadomości",
     "portalDescription": "Rozmawiaj tutaj z zespołem agencji.",
-    "portalEmpty": "Agencja nie otworzyła jeszcze rozmowy z Tobą."
+    "portalEmpty": "Agencja nie otworzyła jeszcze rozmowy z Tobą.",
+    "backToChannels": "Wróć do kanałów"
   },
   "notifications": {
     "title": "Powiadomienia",
@@ -502,6 +505,13 @@
       "currency": "Waluta wynagrodzenia",
       "placeholder": "Kwota",
       "invalid": "Podaj prawidłowe miesięczne wynagrodzenie"
+    },
+    "chart": {
+      "title": "Przychody i wydatki",
+      "income": "Przychody (opłacone)",
+      "expenses": "Wydatki",
+      "empty": "Brak opłaconych przychodów i wydatków w tym okresie",
+      "ariaLabel": "Wykres opłaconych przychodów i wydatków w {currency}"
     }
   },
   "organization": {
@@ -525,32 +535,6 @@
       "en": "English",
       "pl": "Polski"
     }
-  },
-  "hero": {
-    "title": "Cała praca agencji w jednym panelu.",
-    "subtitle": "Tablice, portal klienta, księgowość, czat i kalendarze.",
-    "cta": "Zaloguj się",
-    "features": {
-      "workspace": {
-        "title": "Tablice",
-        "description": "Karty na żywo"
-      },
-      "calendar": {
-        "title": "Kalendarz",
-        "description": "Kalendarze org. i tablic"
-      },
-      "chat": {
-        "title": "Czat",
-        "description": "Kanały i wiadomości"
-      },
-      "accounting": {
-        "title": "Księgowość",
-        "description": "Przychody, koszty i płace"
-      }
-    }
-  },
-  "footer": {
-    "copyright": "© {productName}. Wszelkie prawa zastrzeżone."
   },
   "scopes": {
     "label": "Zakres",
@@ -582,8 +566,6 @@
     "lockedNotice": "Ta karta jest administracyjna. Edytować ją mogą tylko administratorzy i dyrektorzy.",
     "status": "Status",
     "dueDate": "Termin",
-    "overdue": "Po terminie",
-    "dueSoon": "Wkrótce termin",
     "description": "Opis",
     "descriptionPlaceholder": "Dodaj opis...",
     "attachments": "Załączniki",
@@ -619,14 +601,12 @@
     "memberAddFailed": "Nie udało się dodać członka",
     "memberRemoved": "Członek usunięty z karty",
     "memberRemoveFailed": "Nie udało się usunąć członka",
-    "membersLoadFailed": "Nie udało się wczytać członków",
     "employee": "Pracownik",
     "client": "Klient",
     "checklist": "Lista kontrolna",
     "newChecklistItem": "Dodaj nowy element",
     "dates": "Daty",
     "attachment": "Załącznik",
-    "actions": "Akcje",
     "archive": "Archiwizuj",
     "archived": "Karta zarchiwizowana",
     "archiveFailed": "Nie udało się zarchiwizować karty",
@@ -645,7 +625,8 @@
     "deleteComment": "Usuń",
     "deleteCommentConfirm": "Usunąć ten komentarz?",
     "commentDeleted": "Komentarz usunięty",
-    "commentDeleteFailed": "Nie udało się usunąć komentarza"
+    "commentDeleteFailed": "Nie udało się usunąć komentarza",
+    "list": "Lista"
   },
   "listMenu": {
     "menu": "Menu listy",
@@ -664,7 +645,8 @@
     "cancel": "Anuluj",
     "updated": "Lista zaktualizowana",
     "updateFailed": "Nie udało się zaktualizować listy",
-    "deleted": "Lista usunięta"
+    "deleted": "Lista usunięta",
+    "cardCount": "{count, plural, one {# karta} few {# karty} many {# kart} other {# karty}}"
   },
   "archivedCards": {
     "button": "Zarchiwizowane karty",
@@ -847,7 +829,6 @@
     }
   },
   "employeeDashboard": {
-    "greeting": "Cześć, {name}",
     "pending": "Oczekujące",
     "inProgress": "W toku",
     "completed": "Ukończone",

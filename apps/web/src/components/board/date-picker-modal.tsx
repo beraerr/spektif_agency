@@ -57,7 +57,7 @@ export function DatePickerModal({ isOpen, onClose, onSave, currentDate }: DatePi
       cells.push(
         <button
           key={`prev-${day}`}
-          className="w-8 h-8 text-gray-400 hover:bg-gray-700 rounded text-sm"
+          className="w-8 h-8 text-foreground-3 hover:bg-glass-hover rounded text-sm"
           onClick={() => showMonth(-1, day)}
         >
           {day}
@@ -73,10 +73,10 @@ export function DatePickerModal({ isOpen, onClose, onSave, currentDate }: DatePi
           key={day}
           className={`w-8 h-8 rounded text-sm ${
             isSelected
-              ? 'bg-blue-600 text-white'
+              ? 'btn-gradient'
               : isToday
-                ? 'bg-blue-100 text-blue-600 font-semibold'
-                : 'hover:bg-gray-700'
+                ? 'ring-2 ring-ring text-accent-text font-semibold'
+                : 'hover:bg-glass-hover'
           }`}
           onClick={() => showMonth(0, day)}
         >
@@ -90,7 +90,7 @@ export function DatePickerModal({ isOpen, onClose, onSave, currentDate }: DatePi
       cells.push(
         <button
           key={`next-${day}`}
-          className="w-8 h-8 text-gray-400 hover:bg-gray-700 rounded text-sm"
+          className="w-8 h-8 text-foreground-3 hover:bg-glass-hover rounded text-sm"
           onClick={() => showMonth(1, day)}
         >
           {day}
@@ -103,16 +103,16 @@ export function DatePickerModal({ isOpen, onClose, onSave, currentDate }: DatePi
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-md p-0 bg-gray-800 text-white border-gray-700">
-        <DialogHeader className="p-4 border-b border-gray-700">
+      <DialogContent className="max-w-md p-0">
+        <DialogHeader className="p-4 border-b border-hairline">
           <div className="flex items-center justify-between">
-            <DialogTitle className="text-white">{t('title')}</DialogTitle>
+            <DialogTitle className="text-foreground">{t('title')}</DialogTitle>
             <Button
               variant="ghost"
               size="sm"
               onClick={onClose}
               aria-label={tCommon('close')}
-              className="text-white hover:bg-gray-700"
+              className="hover:bg-glass-hover"
             >
               <X className="w-4 h-4" />
             </Button>
@@ -126,7 +126,7 @@ export function DatePickerModal({ isOpen, onClose, onSave, currentDate }: DatePi
               size="sm"
               onClick={() => showMonth(-1, 1)}
               aria-label={t('previousMonth')}
-              className="text-white hover:bg-gray-700"
+              className="hover:bg-glass-hover"
             >
               ←
             </Button>
@@ -136,7 +136,7 @@ export function DatePickerModal({ isOpen, onClose, onSave, currentDate }: DatePi
               size="sm"
               onClick={() => showMonth(1, 1)}
               aria-label={t('nextMonth')}
-              className="text-white hover:bg-gray-700"
+              className="hover:bg-glass-hover"
             >
               →
             </Button>
@@ -144,7 +144,7 @@ export function DatePickerModal({ isOpen, onClose, onSave, currentDate }: DatePi
 
           <div className="grid grid-cols-7 gap-1 mb-2">
             {weekdayNames.map(name => (
-              <div key={name} className="text-center text-xs text-gray-400 py-1">
+              <div key={name} className="text-center text-xs text-foreground-3 py-1">
                 {name}
               </div>
             ))}
@@ -153,7 +153,7 @@ export function DatePickerModal({ isOpen, onClose, onSave, currentDate }: DatePi
           <div className="grid grid-cols-7 gap-1 mb-4">{renderCalendar()}</div>
 
           <div className="mb-6">
-            <label className="text-sm text-gray-300 block mb-2">{t('dueDate')}</label>
+            <label className="text-sm text-foreground-2 block mb-2">{t('dueDate')}</label>
             <div className="flex space-x-2">
               <Input
                 type="date"
@@ -162,22 +162,22 @@ export function DatePickerModal({ isOpen, onClose, onSave, currentDate }: DatePi
                   const [year, month, day] = e.target.value.split('-').map(Number)
                   if (year && month && day) setSelectedDate(new Date(year, month - 1, day))
                 }}
-                className="bg-gray-700 border-gray-600 text-white flex-1"
+                className="flex-1"
               />
               <Input
                 type="time"
                 value={selectedTime}
                 onChange={(e) => setSelectedTime(e.target.value)}
-                className="bg-gray-700 border-gray-600 text-white w-24"
+                className="w-24"
               />
             </div>
           </div>
 
           <div className="flex space-x-2">
-            <Button onClick={handleSave} className="bg-blue-600 hover:bg-blue-700 text-white flex-1">
+            <Button onClick={handleSave} className="flex-1">
               {tCommon('save')}
             </Button>
-            <Button variant="ghost" onClick={onClose} className="text-gray-300 hover:bg-gray-700">
+            <Button variant="ghost" onClick={onClose} className="text-foreground-2 hover:bg-glass-hover">
               {tCommon('cancel')}
             </Button>
           </div>

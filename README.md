@@ -1,4 +1,4 @@
-# Spektif Agency
+# Spektif Studio
 
 A modern project management application optimized for Turkish users, built with Next.js frontend and Firebase backend.
 

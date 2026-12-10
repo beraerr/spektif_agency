@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
-import { Loader2, Trash2 } from 'lucide-react'
+import { CalendarDays, CheckSquare, Loader2, StickyNote, Trash2, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { isCalendarDay } from '@spektif/shared/calendar'
 import { MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH, MAX_CALENDAR_ITEM_TITLE_LENGTH } from '@spektif/shared/limits'
@@ -19,6 +19,8 @@ import { apiClient } from '@/lib/api'
 import { canEditCalendarItem } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import { CALENDAR_ITEM_TYPES, type CalendarItem, type CalendarItemType } from '@/types/calendar'
+
+const TYPE_ICONS: Record<CalendarItemType, LucideIcon> = { task: CheckSquare, note: StickyNote, event: CalendarDays }
 
 export interface BoardChoice {
   id: string
@@ -117,12 +119,14 @@ function ItemForm({ item, day, boards, onClose }: Omit<CalendarItemDialogProps, 
         if (canSave) void save()
       }}
     >
-      {!canEdit && <p className="rounded bg-muted px-3 py-2 text-sm text-muted-foreground">{t('readOnlyHint')}</p>}
+      {!canEdit && <p className="rounded-inner border border-hairline bg-glass-fill px-3 py-2 text-sm text-foreground-2">{t('readOnlyHint')}</p>}
 
       <div className="space-y-1">
         <Label>{t('itemType')}</Label>
-        <div role="radiogroup" aria-label={t('itemType')} className="flex gap-2">
-          {CALENDAR_ITEM_TYPES.map(option => (
+        <div role="radiogroup" aria-label={t('itemType')} className="flex flex-wrap gap-2">
+          {CALENDAR_ITEM_TYPES.map(option => {
+            const TypeIcon = TYPE_ICONS[option]
+            return (
             <Button
               key={option}
               type="button"
@@ -133,9 +137,11 @@ function ItemForm({ item, day, boards, onClose }: Omit<CalendarItemDialogProps, 
               disabled={!canEdit}
               onClick={() => setType(option)}
             >
+              <TypeIcon aria-hidden />
               {t(`itemTypes.${option}`)}
             </Button>
-          ))}
+            )
+          })}
         </div>
       </div>
 
@@ -201,17 +207,17 @@ function ItemForm({ item, day, boards, onClose }: Omit<CalendarItemDialogProps, 
         </div>
       )}
 
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-brand-error">{error}</p>}
 
       {confirmingDelete ? (
-        <div role="alertdialog" aria-label={t('deleteConfirm')} className="space-y-3 rounded border border-red-500/40 bg-red-500/10 p-3">
+        <div role="alertdialog" aria-label={t('deleteConfirm')} className="space-y-3 rounded-inner border border-brand-error/40 bg-brand-error/10 p-3">
           <p className="text-sm">{t('deleteConfirm')}</p>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" disabled={isSaving} onClick={() => setConfirmingDelete(false)}>
               {tCommon('cancel')}
             </Button>
             <Button type="button" variant="destructive" size="sm" disabled={isSaving} onClick={() => void remove()}>
-              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isSaving && <Loader2 className="animate-spin" />}
               {t('delete')}
             </Button>
           </div>
@@ -219,8 +225,8 @@ function ItemForm({ item, day, boards, onClose }: Omit<CalendarItemDialogProps, 
       ) : (
         <DialogFooter className={cn('gap-2', item && canEdit && 'sm:justify-between')}>
           {item && canEdit && (
-            <Button type="button" variant="ghost" className="text-red-600 hover:text-red-700" disabled={isSaving} onClick={() => setConfirmingDelete(true)}>
-              <Trash2 className="mr-2 h-4 w-4" />
+            <Button type="button" variant="ghost" className="text-brand-error hover:text-brand-error" disabled={isSaving} onClick={() => setConfirmingDelete(true)}>
+              <Trash2 />
               {t('delete')}
             </Button>
           )}
@@ -230,7 +236,7 @@ function ItemForm({ item, day, boards, onClose }: Omit<CalendarItemDialogProps, 
             </Button>
             {canEdit && (
               <Button type="submit" disabled={!canSave}>
-                {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {isSaving && <Loader2 className="animate-spin" />}
                 {tCommon('save')}
               </Button>
             )}

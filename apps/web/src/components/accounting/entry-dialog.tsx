@@ -136,7 +136,7 @@ export function EntryDialog({ open, type, entry, baseCurrency, onClose, onSubmit
             <Label htmlFor="entry-note">{t('note')}</Label>
             <Textarea id="entry-note" value={note} onChange={event => setNote(event.target.value)} rows={3} />
           </div>
-          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-sm text-brand-error">{error}</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isSaving}>{t('cancel')}</Button>
