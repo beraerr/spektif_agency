@@ -3,7 +3,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEMO_BOARDS, DEMO_EMPLOYEES, STAFF_IDS } from '../src/seed/demo-data';
 import { MAX_CALENDAR_ITEM_TITLE_LENGTH } from '../src/shared/limits';
-import { accounts, call, organizationId, signIn } from './helpers';
+import { accounts, call, organizationId, signInAs } from './helpers';
 
 const db = getFirestore(initializeApp({ projectId: process.env.GCLOUD_PROJECT }, 'calendar-api-test'));
 
@@ -54,7 +54,7 @@ beforeAll(async () => {
     client: accounts.client
   };
   for (const role of roles) {
-    tokens[role] = (await signIn(credentials[role].email, credentials[role].password)).idToken;
+    tokens[role] = (await signInAs(credentials[role])).idToken;
   }
 });
 

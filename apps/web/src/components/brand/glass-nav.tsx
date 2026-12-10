@@ -72,11 +72,15 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
 
   return (
     <header className={cn('pointer-events-none fixed inset-x-0 top-0 z-40 px-4 pt-4', className)}>
-      <div className="pointer-events-auto mx-auto flex max-w-5xl items-center justify-between gap-3">
-        <Link
-          href="/"
+      {/* Every item of this row is exactly h-12 and centred on the row, so the pills line up at every breakpoint. */}
+      <div className="pointer-events-auto mx-auto flex h-12 max-w-5xl items-center justify-between gap-3">
+        <a
+          href={config.clientSiteUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t('agencySite')}
           className={cn(
-            'inline-flex h-12 shrink-0 items-center gap-2.5 rounded-full border border-glass-ring bg-glass-fill px-4 shadow-brand backdrop-blur-xl',
+            'inline-flex h-12 shrink-0 items-center gap-2.5 self-center rounded-full border border-glass-ring bg-glass-fill px-4 shadow-brand backdrop-blur-xl',
             focusRing
           )}
         >
@@ -85,12 +89,12 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
             alt=""
             width={32}
             height={32}
-            className="size-8 shrink-0 rounded-[22%] object-contain"
+            className="size-8 shrink-0 object-contain"
           />
-          <span className="whitespace-nowrap font-display text-sm font-semibold tracking-tight text-foreground">
+          <span className="whitespace-nowrap font-display text-sm font-semibold leading-none tracking-tight text-foreground">
             {config.productName}
           </span>
-        </Link>
+        </a>
 
         <nav
           aria-label={t('primary')}
@@ -101,7 +105,7 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden h-12 items-center gap-2 md:flex">
           <LanguageSwitcher />
           <ThemeSwitcher />
         </div>

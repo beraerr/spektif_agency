@@ -5,7 +5,7 @@ import { DEMO_ADMIN, DEMO_CLIENTS, DEMO_EMPLOYEES } from '../src/seed/demo-data'
 import { addDays, calendarDayIn, formatCalendarDay, zonedTimeToDate } from '../src/seed/dates';
 import { notifyCardMembersAdded, notifyCommentCreated, sendDeadlineReminders } from '../src/notifications';
 import { NOTIFICATION_COMMENT_PREVIEW_LENGTH, NOTIFICATION_RETENTION_DAYS, DAY_MS } from '../src/shared/limits';
-import { accounts, call, organizationId, projectId, signIn } from './helpers';
+import { accounts, call, organizationId, projectId, signInAs } from './helpers';
 
 const db = getFirestore(initializeApp({ projectId }, 'notifications-api-test'));
 
@@ -83,9 +83,9 @@ beforeAll(async () => {
   ids.outsider = outsider?.id ?? '';
   const seed = await call('seedDatabase', { method: 'POST', body: {} });
   expect(seed.status, seed.text).toBe(200);
-  tokens.admin = (await signIn(accounts.admin.email, accounts.admin.password)).idToken;
-  tokens.employee = (await signIn(accounts.employee.email, accounts.employee.password)).idToken;
-  tokens.colleague = (await signIn(colleague?.email ?? '', colleague?.password ?? '')).idToken;
+  tokens.admin = (await signInAs(accounts.admin)).idToken;
+  tokens.employee = (await signInAs(accounts.employee)).idToken;
+  tokens.colleague = (await signInAs({ id: colleague?.id ?? '' })).idToken;
 
   boardTitle = 'Notification board';
   const board = await call('createBoard', { token: tokens.admin, body: { title: boardTitle } });

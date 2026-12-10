@@ -93,3 +93,16 @@ describe('landing locale differences', () => {
     expect(texts[0]).not.toEqual(texts[1])
   })
 })
+
+describe('landing headline (descender regression)', () => {
+  // The "j" of "Spektif" / "panelde" once lost its tail: the headline needs a line height above 1 and no
+  // ancestor may clip vertically. jsdom does no layout, so this guards the classes that prevent it.
+  it('has room for descenders and is not inside a clipping container', () => {
+    renderInLocale('en', <HomePage />)
+    const heading = screen.getByRole('heading', { level: 1 })
+    expect(heading.className).toMatch(/leading-\[1\.(1[0-9]*|[2-9][0-9]*)\]/)
+    for (let node: HTMLElement | null = heading; node; node = node.parentElement) {
+      expect(node.className).not.toMatch(/\boverflow-(hidden|auto|scroll)\b|\boverflow-y-(hidden|auto|scroll)\b/)
+    }
+  })
+})

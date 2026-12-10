@@ -7,7 +7,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEMO_STORAGE_TOTAL_LIMIT_BYTES } from '../src/shared/limits';
 import { DEMO_BOARDS } from '../src/seed/demo-data';
-import { accounts, call, projectId, signIn } from './helpers';
+import { accounts, call, projectId, signIn, signInAs } from './helpers';
 
 const db = getFirestore(initializeApp({ projectId }, 'demo-mode-test'));
 const board = DEMO_BOARDS[0];
@@ -24,7 +24,7 @@ beforeAll(async () => {
   expect(process.env.DEMO_MODE, 'This suite needs DEMO_MODE=true').toBe('true');
   const seed = await call('seedDatabase', { method: 'POST', body: {} });
   expect(seed.status, seed.text).toBe(200);
-  adminToken = (await signIn(accounts.admin.email, accounts.admin.password)).idToken;
+  adminToken = (await signInAs(accounts.admin)).idToken;
 
   // A second administrator (an ordinary, non-demo account) to try things the demo admin cannot do to itself.
   const created = await call('createEmployee', {
@@ -48,8 +48,14 @@ describe('demo accounts are protected', () => {
     const result = await call('updateEmployee', { token: adminToken, body: { id: accounts.employee.id, password: 'new-password-1' } });
     expect(result.status).toBe(403);
     expect(errorCode(result)).toBe('DEMO_ACCOUNT_CREDENTIALS_LOCKED');
-    // The old password still works.
-    await expect(signIn(accounts.employee.email, accounts.employee.password)).resolves.toBeTruthy();
+    // The account still works: the demo page signs in with a custom token.
+    await expect(signInAs(accounts.employee)).resolves.toBeTruthy();
+  });
+
+  it('cannot get a username (they only sign in through the demo page)', async () => {
+    const result = await call('updateEmployee', { token: adminToken, body: { id: accounts.employee.id, username: 'lena.fischer' } });
+    expect(result.status).toBe(403);
+    expect(errorCode(result)).toBe('DEMO_ACCOUNT_CREDENTIALS_LOCKED');
   });
 
   it('can still be edited in other ways (the e-mail is allowed when it is unchanged)', async () => {
@@ -76,7 +82,7 @@ describe('demo accounts are protected', () => {
     expect(client.status).toBe(403);
     expect(errorCode(client)).toBe('DEMO_ACCOUNT_PROTECTED');
     // Still able to sign in.
-    await expect(signIn(accounts.client.email, accounts.client.password)).resolves.toBeTruthy();
+    await expect(signInAs(accounts.client)).resolves.toBeTruthy();
   });
 
   it('keeps the demo administrator an administrator, even for another administrator', async () => {
@@ -84,6 +90,20 @@ describe('demo accounts are protected', () => {
     expect(result.status).toBe(403);
     expect(errorCode(result)).toBe('DEMO_ADMIN_ROLE_LOCKED');
   });
+});
+
+describe('demo accounts have no usable password', () => {
+  // The public passwords of earlier versions, plus a few obvious guesses: none of them may work any more.
+  const retired = ['admin', 'employee', 'client'].map(word => `${word}123`);
+
+  it.each([accounts.admin, accounts.employee, accounts.accountant, accounts.client])(
+    'rejects every password for $email',
+    async account => {
+      for (const password of [...retired, 'password', 'demo']) {
+        await expect(signIn(account.email, password), password).rejects.toThrow();
+      }
+    }
+  );
 });
 
 describe('accounts created during the demo are ordinary accounts', () => {

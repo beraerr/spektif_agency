@@ -25,30 +25,54 @@
     "calendar": "Takvim",
     "features": "Özellikler",
     "menu": "Menü",
-    "primary": "Ana menü"
+    "primary": "Ana menü",
+    "demo": "Demo",
+    "agencySite": "Spektif Group web sitesi"
   },
   "auth": {
     "login": "Giriş Yap",
     "email": "Email",
     "password": "Şifre",
     "welcome": "Hoş geldiniz",
-    "invalidCredentials": "Geçersiz email veya şifre",
+    "invalidCredentials": "Geçersiz e-posta, kullanıcı adı veya şifre",
     "loginDescription": "{productName} hesabınıza giriş yapın",
-    "demoTitle": "Demoyu deneyin",
-    "demoAdmin": "Yönetici",
-    "demoEmployee": "Çalışan",
-    "demoAccountant": "Muhasebeci",
-    "demoClient": "Müşteri",
     "registrationClosedTitle": "Kayıt demoda kapalı",
     "registrationClosedDescription": "Bu demo sürümünde herkese açık kayıt yoktur. Hesaplar yönetici tarafından oluşturulur.",
     "backToLogin": "Giriş sayfasına dön",
     "loginFailed": "Giriş yapılamadı. Lütfen tekrar deneyin.",
     "eyebrow": "Giriş",
-    "demoEyebrow": "Demo",
-    "demoAdminHint": "Yönetici paneli, panolar ve ekip yönetimi.",
-    "demoEmployeeHint": "Atanmış panolar ve görevler.",
-    "demoAccountantHint": "Muhasebe ve bordro görünümü.",
-    "demoClientHint": "Müşteri portalı ve proje takibi."
+    "identifier": "E-posta veya kullanıcı adı",
+    "identifierPlaceholder": "ad@ornek.com veya kullanıcı adı",
+    "rateLimited": "Çok fazla deneme. {seconds} saniye sonra tekrar deneyin."
+  },
+  "demo": {
+    "eyebrow": "Demo",
+    "title": "{productName} uygulamasını bir rolle deneyin",
+    "intro": "Hazır bir ajans çalışma alanını gezmek için bir rol seçin. Kayıt ve şifre yok: tek tıkla giriş yaparsınız.",
+    "roleEyebrow": "Rol",
+    "enterAs": "Demoya {role} olarak gir",
+    "resetNote": "Demo verileri her gece sıfırlanır.",
+    "rateLimited": "Çok fazla deneme. {seconds} saniye sonra tekrar deneyin.",
+    "unavailable": "Demo şu anda kullanılamıyor.",
+    "failed": "Demo başlatılamadı. Lütfen tekrar deneyin.",
+    "roles": {
+      "admin": {
+        "title": "Yönetici",
+        "hint": "Yönetici paneli, panolar ve ekip yönetimi."
+      },
+      "accountant": {
+        "title": "Muhasebeci",
+        "hint": "Muhasebe ve bordro görünümü."
+      },
+      "employee": {
+        "title": "Çalışan",
+        "hint": "Atanmış panolar ve görevler."
+      },
+      "client": {
+        "title": "Müşteri",
+        "hint": "Müşteri portalı ve proje takibi."
+      }
+    }
   },
   "dashboard": {
     "recentActivity": "Son Aktiviteler",
@@ -673,7 +697,16 @@
     "title": "Müşteri paneli",
     "completed": "Tamamlanan",
     "calendar": "Teslim tarihleri",
-    "calendarEmpty": "Henüz teslim tarihi yok."
+    "calendarEmpty": "Henüz teslim tarihi yok.",
+    "welcome": "Projelerinizin son durumu ve ekibin sizin için yaptığı işler burada.",
+    "activeHint": "Devam eden projeler",
+    "completedHint": "Tamamlanan projeler",
+    "nextDue": "Sıradaki teslim",
+    "noDue": "Teslim tarihi yok",
+    "projectsEmptyHint": "Ajansın sizi eklediği projeler burada görünür.",
+    "workLogEmptyHint": "Ekip kaydettikçe tamamlanan işler ve dosyalar burada görünür.",
+    "progressLabel": "{title} ilerlemesi",
+    "attachments": "{count, plural, one {# dosya} other {# dosya}}"
   },
   "clientStatus": {
     "active": "Aktif",
@@ -716,7 +749,10 @@
       "fillAll": "Lütfen tüm alanları doldurun",
       "invalidEmail": "Geçerli bir e-posta adresi girin"
     },
-    "forbidden": "Çalışanları yalnızca yöneticiler yönetebilir."
+    "forbidden": "Çalışanları yalnızca yöneticiler yönetebilir.",
+    "username": "Kullanıcı adı",
+    "usernamePlaceholder": "örn. ayse.yilmaz",
+    "usernameHint": "İsteğe bağlı. Bu kişinin e-posta yerine kullanıcı adıyla giriş yapmasını sağlar. 3-32 karakter: a-z, 0-9, \".\", \"_\", \"-\"."
   },
   "clients": {
     "title": "Müşteriler",
@@ -751,7 +787,10 @@
       "nameAndEmailRequired": "İsim ve e-posta zorunludur"
     },
     "phonePlaceholder": "+90 555 123 45 67",
-    "forbidden": "Müşterileri yalnızca yöneticiler yönetebilir."
+    "forbidden": "Müşterileri yalnızca yöneticiler yönetebilir.",
+    "username": "Kullanıcı adı",
+    "usernamePlaceholder": "örn. bella-vista",
+    "usernameHint": "İsteğe bağlı. Bu müşterinin e-posta yerine kullanıcı adıyla giriş yapmasını sağlar. 3-32 karakter: a-z, 0-9, \".\", \"_\", \"-\"."
   },
   "landing": {
     "eyebrow": "Ajans paneli",
@@ -915,7 +954,9 @@
     "UNKNOWN_ERROR": "Bir şeyler ters gitti. Lütfen tekrar deneyin.",
     "ACCOUNTING_AMOUNT_REQUIRED": "Tutarı olmayan bir kayıt ödendi olarak işaretlenemez.",
     "COMMENT_NOT_FOUND": "Yorum bulunamadı.",
-    "COMMENT_DELETE_FORBIDDEN": "Bu yorumu yalnızca yazarı, bir yönetici veya bir direktör silebilir."
+    "COMMENT_DELETE_FORBIDDEN": "Bu yorumu yalnızca yazarı, bir yönetici veya bir direktör silebilir.",
+    "USERNAME_TAKEN": "Bu kullanıcı adı zaten alınmış.",
+    "USERNAME_INVALID": "Kullanıcı adı {min}-{max} karakter olmalı: a-z harfleri, rakamlar, \".\", \"_\" veya \"-\"."
   },
   "privacy": {
     "eyebrow": "Yasal",

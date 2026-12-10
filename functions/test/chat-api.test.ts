@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEMO_ADMIN, DEMO_BOARDS, DEMO_CLIENTS, DEMO_EMPLOYEES } from '../src/seed/demo-data';
-import { accounts, call, organizationId, projectId, signIn } from './helpers';
+import { accounts, call, organizationId, projectId, signInAs } from './helpers';
 
 const db = getFirestore(initializeApp({ projectId }, 'chat-api-test'));
 const channel = (id: string) => db.collection('organizations').doc(organizationId).collection('channels').doc(id);
@@ -43,9 +43,9 @@ beforeAll(async () => {
   expect(otherStaff).toBeTruthy();
   const seed = await call('seedDatabase', { method: 'POST', body: {} });
   expect(seed.status, seed.text).toBe(200);
-  tokens.admin = (await signIn(accounts.admin.email, accounts.admin.password)).idToken;
-  tokens.employee = (await signIn(accounts.employee.email, accounts.employee.password)).idToken;
-  tokens.client = (await signIn(accounts.client.email, accounts.client.password)).idToken;
+  tokens.admin = (await signInAs(accounts.admin)).idToken;
+  tokens.employee = (await signInAs(accounts.employee)).idToken;
+  tokens.client = (await signInAs(accounts.client)).idToken;
 });
 
 describe('seeded channels', () => {
@@ -85,7 +85,7 @@ describe('createDirectChannel', () => {
   it('creates the same channel whoever starts it', async () => {
     const first = await call('createDirectChannel', { token: tokens.employee, body: { userId: otherStaff?.id } });
     expect(first.status, first.text).toBe(200);
-    const otherToken = (await signIn(otherStaff?.email ?? '', otherStaff?.password ?? '')).idToken;
+    const otherToken = (await signInAs({ id: otherStaff?.id ?? '' })).idToken;
     const second = await call('createDirectChannel', { token: otherToken, body: { userId: accounts.employee.id } });
     expect(second.status, second.text).toBe(200);
     expect((second.body as { id: string }).id).toBe((first.body as { id: string }).id);

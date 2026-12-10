@@ -15,7 +15,9 @@
  */
 import { deleteApp, initializeApp } from 'firebase/app';
 import type { FirebaseApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth, signInWithEmailAndPassword } from 'firebase/auth';
+import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import { connectAuthEmulator, getAuth, signInWithCustomToken } from 'firebase/auth';
 import {
   addDoc, collection, connectFirestoreEmulator, doc, getDoc, getFirestore, limit, onSnapshot, orderBy, query,
   serverTimestamp, terminate
@@ -60,7 +62,11 @@ function findStaff(position: string) {
 const hosts = await resolveHosts();
 const apps: FirebaseApp[] = [];
 
-async function signedInSession(name: string, email: string, password: string) {
+// The seeded accounts have random passwords nobody knows; like the demo page, the script signs in with a custom token.
+process.env.FIREBASE_AUTH_EMULATOR_HOST = hosts.auth;
+const adminAuth = getAdminAuth(initializeAdminApp({ projectId: PROJECT_ID }, 'chat-smoke-admin'));
+
+async function signedInSession(name: string, uid: string) {
   const app = initializeApp({ apiKey: 'demo-api-key', projectId: PROJECT_ID, appId: 'demo-app-id' }, name);
   apps.push(app);
   const auth = getAuth(app);
@@ -68,7 +74,7 @@ async function signedInSession(name: string, email: string, password: string) {
   const db = getFirestore(app);
   const [host, port] = hosts.firestore.split(':');
   connectFirestoreEmulator(db, host, Number(port));
-  const credential = await signInWithEmailAndPassword(auth, email, password);
+  const credential = await signInWithCustomToken(auth, await adminAuth.createCustomToken(uid));
   return { db, uid: credential.user.uid };
 }
 
@@ -84,9 +90,9 @@ const boardChannel = `organizations/${organizationId}/channels/board-creative-st
 const clientChannel = `organizations/${organizationId}/channels/client-${client.id}`;
 
 try {
-  const sessionA = await signedInSession('sender', sender.email, sender.password);
-  const sessionB = await signedInSession('receiver', receiver.email, receiver.password);
-  const clientSession = await signedInSession('client', client.email, client.password);
+  const sessionA = await signedInSession('sender', sender.id);
+  const sessionB = await signedInSession('receiver', receiver.id);
+  const clientSession = await signedInSession('client', client.id);
   check(sessionA.uid === sender.id && sessionB.uid === receiver.id, 'seeded users signed in', `${sender.id}, ${receiver.id}`);
 
   // 1. B listens to the board channel; A sends; B must see it quickly.

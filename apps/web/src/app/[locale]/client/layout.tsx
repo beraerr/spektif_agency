@@ -1,12 +1,7 @@
 import type { ReactNode } from 'react'
-import { DemoBanner } from '@/components/demo-banner'
+import { ClientShell } from '@/components/client/client-shell'
 
-/** The client portal keeps its own page chrome (6B-2); only the demo notice is shared. */
+/** The client portal's own light shell (backdrop, top bar, user menu); the pages only provide their content. */
 export default function ClientLayout({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <DemoBanner />
-      {children}
-    </>
-  )
+  return <ClientShell>{children}</ClientShell>
 }

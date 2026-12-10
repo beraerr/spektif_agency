@@ -10,12 +10,13 @@ export function isOneOf<T extends string>(allowed: readonly T[], value: unknown)
 
 /**
  * Custom claims of a Firebase Auth user, derived from its `users/{uid}` document: role, level and
- * organization. The Firestore rules and the browser read them from the ID token.
+ * organization, plus the `isDemo` marker of the public demo accounts. The Firestore rules and the browser read them from the ID token.
  */
 export function claimsFor(user: FirebaseFirestore.DocumentData) {
   return {
     role: normalizeRole(user.role),
     organizationId: user.organizationId,
-    level: isOneOf(EMPLOYEE_LEVELS, user.level) ? user.level : DEFAULT_EMPLOYEE_LEVEL
+    level: isOneOf(EMPLOYEE_LEVELS, user.level) ? user.level : DEFAULT_EMPLOYEE_LEVEL,
+    isDemo: user.isDemo === true
   };
 }

@@ -29,6 +29,7 @@ interface Member {
   name: string
   surname: string
   email: string
+  username: string
   position: string
   phone: string
   role: string
@@ -46,6 +47,7 @@ function toMember(employee: StaffSummary): Member {
     name: employee.name,
     surname: employee.surname || '',
     email: employee.email || '',
+    username: employee.username || '',
     position: employee.position || '',
     phone: employee.phone || '',
     role: employee.role,
@@ -95,6 +97,7 @@ export function EmployeesView({ session }: { session: Session }) {
       name: member.name,
       surname: member.surname,
       email: member.email,
+      username: member.username,
       position: member.position,
       role: member.role,
       level: member.level ?? DEFAULT_EMPLOYEE_LEVEL
@@ -267,6 +270,15 @@ export function EmployeesView({ session }: { session: Session }) {
                           placeholder={t('email')}
                           className="h-8 text-sm"
                         />
+                        <Input
+                          value={editForm.username || ''}
+                          onChange={(e) => setEditForm({...editForm, username: e.target.value.toLowerCase()})}
+                          placeholder={t('username')}
+                          aria-label={t('username')}
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          className="h-8 text-sm"
+                        />
                       </div>
                     ) : (
                       <>
@@ -274,6 +286,9 @@ export function EmployeesView({ session }: { session: Session }) {
                           {member.name} {member.surname}
                         </CardTitle>
                         <p className="text-sm text-muted-foreground">{member.email}</p>
+                        {member.username ? (
+                          <p className="text-xs text-muted-foreground">@{member.username}</p>
+                        ) : null}
                       </>
                     )}
                   </div>

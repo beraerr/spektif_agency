@@ -64,6 +64,21 @@ const workLogEntry: ClientWorkLogEntry = {
 }
 
 beforeEach(() => {
+  // The client portal uses the motion components, which read the reduced-motion preference.
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }),
+  })
   vi.spyOn(apiClient, 'getClientCards').mockResolvedValue([project])
   vi.spyOn(apiClient, 'getClientWorkLog').mockResolvedValue([workLogEntry])
 })

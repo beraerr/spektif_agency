@@ -52,7 +52,7 @@ describe('brand motion respects reduced motion', () => {
 
   it('LogoMark disables tilt when reduced motion is preferred', async () => {
     render(<LogoMark />)
-    const mark = screen.getByRole('img', { name: 'Spektif' }).closest('[data-reduced-motion]')
+    const mark = screen.getByRole('img', { name: 'Spektif Studio' }).closest('[data-reduced-motion]')
     expect(mark?.getAttribute('data-reduced-motion')).toBe('true')
     expect(mark?.getAttribute('data-tilt')).toBe('false')
   })
@@ -74,7 +74,7 @@ describe('brand motion when motion is allowed', () => {
   it('LogoMark enables tilt on fine pointers', async () => {
     render(<LogoMark />)
     await waitFor(() => {
-      const mark = screen.getByRole('img', { name: 'Spektif' }).closest('[data-tilt]')
+      const mark = screen.getByRole('img', { name: 'Spektif Studio' }).closest('[data-tilt]')
       expect(mark?.getAttribute('data-tilt')).toBe('true')
     })
   })

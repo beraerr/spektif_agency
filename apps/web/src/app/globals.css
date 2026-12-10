@@ -49,6 +49,10 @@
     --brand-teal: 177 64% 33%;
 
     --accent-glow: #379d3629;
+    /* GridBackdrop: green light on both sides (light ~1.3x the old glow, dark ~1.8x) and the fine perspective grid. */
+    --grid-glow-green: #379d3625;
+    --grid-line-opacity: 0.16;
+    --grid-dot-opacity: 0.4;
     --glass-fill: #ffffffb8;
     --glass-ring: #0a0e1424;
     --glass-edge: #ffffffcc;
@@ -144,6 +148,9 @@
     --brand-teal: 176 55% 52%; /* #3FC8C0 */
 
     --accent-glow: #51b03029;
+    --grid-glow-green: #51b03033;
+    --grid-line-opacity: 0.34;
+    --grid-dot-opacity: 0.6;
     --glass-fill: #10141994;
     --glass-ring: #b9d3db24;
     --glass-edge: #f7fdff1a;

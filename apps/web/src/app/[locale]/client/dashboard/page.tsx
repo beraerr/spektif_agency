@@ -1,45 +1,62 @@
 'use client'
 
-import { useSession } from 'next-auth/react'
-import { useRouter } from '@/lib/navigation'
-import { loginPath } from '@/lib/routes'
-import { useFormat } from '@/hooks/use-format'
 import { Suspense, useEffect, useMemo, useState } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { 
-  Building2,
-  LogOut,
-  CheckCircle2,
-  TrendingUp,
-  Calendar,
-  MessageSquare,
-  Folder,
-  Paperclip,
-  ListChecks
-} from 'lucide-react'
-import { signOutEverywhere } from '@/lib/auth-client'
-import { apiClient } from '@/lib/api'
-import { toast } from 'sonner'
+import { useSession } from 'next-auth/react'
+import { CalendarDays, CheckCircle2, Clock, Folder, ListChecks, MessageSquare, TrendingUp } from 'lucide-react'
 import { useTranslations } from 'next-intl'
-import type { ClientCard, ClientWorkLogEntry } from '@/types/api'
-import type { CardStatus } from '@/types/board'
-import { LinkifiedText } from '@/components/ui/linkified-text'
-import { ChatWorkspace } from '@/components/chat/chat-workspace'
+import { toast } from 'sonner'
+import { Eyebrow } from '@/components/brand/eyebrow'
+import { EmptyState } from '@/components/brand/empty-state'
 import { MonthCalendar } from '@/components/calendar/month-calendar'
-import { clientCardEntries } from '@/lib/calendar'
+import { ChatWorkspace } from '@/components/chat/chat-workspace'
+import { ProjectCard } from '@/components/client/project-card'
+import { WorkLogTimeline } from '@/components/client/work-log-timeline'
+import { KpiTile } from '@/components/dashboard/kpi-tile'
+import { GlassCard } from '@/components/ui/glass-card'
+import { Stagger, StaggerItem } from '@/components/ui/reveal'
+import { useFormat } from '@/hooks/use-format'
 import { useNow } from '@/hooks/use-now'
+import { apiClient } from '@/lib/api'
+import { clientCardEntries } from '@/lib/calendar'
+import { isProjectDone, nextDueProject } from '@/lib/client-portal'
+import { loginPath } from '@/lib/routes'
+import { useRouter } from '@/lib/navigation'
+import type { ClientCard, ClientWorkLogEntry } from '@/types/api'
 
-const statusStyles: Record<CardStatus, string> = {
-  planned: 'bg-slate-500/20 text-slate-200',
-  in_progress: 'bg-blue-500/20 text-blue-300',
-  done: 'bg-green-500/20 text-green-400'
+/** How often the portal refreshes its data (the same polling the portal always had). */
+const REFRESH_MS = 10_000
+
+function SectionTitle({ id, icon: Icon, children, count }: { id: string; icon: typeof Folder; children: string; count?: number }) {
+  return (
+    <h2 id={id} className="type-h2 mb-4 flex items-center gap-2.5 text-foreground">
+      <span
+        aria-hidden
+        className="inline-flex size-8 items-center justify-center rounded-inner bg-gradient-brand text-primary-foreground shadow-layered"
+      >
+        <Icon className="size-4" />
+      </span>
+      {children}
+      {count !== undefined ? <span className="type-small text-foreground-3">({count})</span> : null}
+    </h2>
+  )
 }
 
-/** A project counts as done when its status says so or it sits in a list marked as done. */
-function isProjectDone(project: ClientCard): boolean {
-  return project.status === 'done' || project.listIsDone
+function PortalSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="mx-auto max-w-6xl space-y-6 px-3 py-8 sm:px-6">
+      <div className="h-24 animate-pulse rounded-card bg-glass-fill" />
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[0, 1, 2].map((key) => (
+          <div key={key} className="h-32 animate-pulse rounded-card bg-glass-fill" />
+        ))}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {[0, 1, 2].map((key) => (
+          <div key={key} className="h-48 animate-pulse rounded-card bg-glass-fill" />
+        ))}
+      </div>
+    </div>
+  )
 }
 
 export default function ClientDashboardPage() {
@@ -47,7 +64,6 @@ export default function ClientDashboardPage() {
   const router = useRouter()
   const t = useTranslations('dashboard')
   const tPortal = useTranslations('clientPortal')
-  const tStatus = useTranslations('cardStatus')
   const tChat = useTranslations('chat')
   const tCommon = useTranslations('common')
   const format = useFormat()
@@ -61,6 +77,7 @@ export default function ClientDashboardPage() {
     () => clientCardEntries([...projects, ...workLog], { now }),
     [projects, workLog, now]
   )
+  const nextDue = useMemo(() => nextDueProject(projects), [projects])
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -94,22 +111,13 @@ export default function ClientDashboardPage() {
 
     if (session) {
       loadData()
-
-      // Set up polling for real-time updates every 10 seconds
-      const interval = setInterval(loadData, 10000)
+      const interval = setInterval(loadData, REFRESH_MS)
       return () => clearInterval(interval)
     }
   }, [session, t])
 
   if (status === 'loading' || loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-900 to-indigo-900">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white">{tCommon('loading')}</p>
-        </div>
-      </div>
-    )
+    return <PortalSkeleton label={tCommon('loading')} />
   }
 
   const user = session?.user
@@ -120,214 +128,113 @@ export default function ClientDashboardPage() {
   const activeProjects = projects.length - completedProjects
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-900 to-indigo-900">
-      {/* Header */}
-      <header className="bg-purple-800/50 border-b border-purple-700 px-6 py-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <div className="w-10 h-10 bg-purple-500 rounded-full flex items-center justify-center">
-              <Building2 className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-white">
-                {tPortal('greeting', { name: user.name ?? '' })}
-              </h1>
-              <p className="text-sm text-purple-300">{tPortal('title')}</p>
-            </div>
-          </div>
-          <Button 
-            variant="ghost" 
-            className="text-purple-300 hover:text-white"
-            onClick={() => signOutEverywhere().catch(error => console.error('Sign-out failed:', error))}
-          >
-            <LogOut className="w-4 h-4 mr-2" />
-            {tCommon('signOut')}
-          </Button>
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-6 py-8">
-        {/* Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-          <Card className="bg-purple-800/50 border-purple-700">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-purple-300">{t('activeProjects')}</p>
-                  <p className="text-3xl font-bold text-white">{activeProjects}</p>
-                </div>
-                <TrendingUp className="w-10 h-10 text-purple-400" />
+    <div className="mx-auto max-w-6xl space-y-10 px-3 pb-16 pt-6 sm:px-6 sm:pt-8">
+      <Stagger>
+        <StaggerItem>
+          <header className="mb-6">
+            <Eyebrow className="mb-2">{tPortal('title')}</Eyebrow>
+            <h1 className="type-display break-words text-foreground">{tPortal('greeting', { name: user.name ?? '' })}</h1>
+            <p className="mt-2 max-w-xl text-foreground-2">{tPortal('welcome')}</p>
+          </header>
+        </StaggerItem>
+        <StaggerItem>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <KpiTile
+              label={t('activeProjects')}
+              value={activeProjects}
+              ready
+              hint={tPortal('activeHint')}
+              icon={TrendingUp}
+              tone="brand"
+              className="min-h-0"
+            />
+            <KpiTile
+              label={tPortal('completed')}
+              value={completedProjects}
+              ready
+              hint={tPortal('completedHint')}
+              icon={CheckCircle2}
+              tone="cool"
+              className="min-h-0"
+            />
+            <GlassCard variant="raised" className="flex flex-col p-5">
+              <div className="flex items-start justify-between gap-3">
+                <p className="type-eyebrow text-foreground-3">{tPortal('nextDue')}</p>
+                <span
+                  aria-hidden
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-inner bg-gradient-warm text-primary-foreground shadow-layered"
+                >
+                  <Clock className="size-4" />
+                </span>
               </div>
-            </CardContent>
-          </Card>
-          
-          <Card className="bg-purple-800/50 border-purple-700">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-purple-300">{tPortal('completed')}</p>
-                  <p className="text-3xl font-bold text-green-400">{completedProjects}</p>
-                </div>
-                <CheckCircle2 className="w-10 h-10 text-green-400/50" />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Due dates */}
-        <section className="mb-6" aria-labelledby="client-calendar-title">
-          <h2 id="client-calendar-title" className="mb-3 flex items-center text-xl font-semibold text-white">
-            <Calendar className="w-5 h-5 mr-2" />
-            {tPortal('calendar')}
-          </h2>
-          {dueEntries.length === 0 && <p className="mb-3 text-sm text-purple-300">{tPortal('calendarEmpty')}</p>}
-          <MonthCalendar entries={dueEntries} maxVisible={2} />
-        </section>
-
-        {/* Work log */}
-        <Card className="bg-purple-800/50 border-purple-700 mb-6">
-          <CardHeader>
-            <CardTitle className="text-white flex items-center">
-              <ListChecks className="w-5 h-5 mr-2" />
-              {tPortal('workLog')} ({workLog.length})
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {workLog.length === 0 ? (
-              <p className="text-purple-300 text-center py-4">{tPortal('workLogEmpty')}</p>
-            ) : (
-              <ol className="relative border-l border-purple-600 ml-2 space-y-6">
-                {workLog.map((entry) => (
-                  <li key={entry.cardId} className="ml-6">
-                    <span className="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full bg-purple-400" />
-                    <div className="p-4 bg-purple-700/50 rounded-lg">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                        <h3 className="text-white font-medium">{entry.title}</h3>
-                        {entry.status && (
-                          <Badge className={statusStyles[entry.status]}>{tStatus(entry.status)}</Badge>
-                        )}
-                      </div>
-                      <p className="text-xs text-purple-300 mb-2">
-                        {entry.boardTitle} · {entry.listTitle}
-                        {entry.createdAt && ` · ${format.date(entry.createdAt)}`}
-                      </p>
-                      {entry.description && (
-                        <LinkifiedText text={entry.description} className="block text-sm text-purple-100 mb-3" />
-                      )}
-                      {entry.attachments.length > 0 && (
-                        <div className="flex flex-wrap gap-3">
-                          {entry.attachments.map((attachment) =>
-                            attachment.mimeType.startsWith('image/') ? (
-                              <a
-                                key={attachment.id}
-                                href={attachment.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="block h-20 w-20 overflow-hidden rounded border border-purple-500"
-                                aria-label={tPortal('openFullSize', { name: attachment.name })}
-                              >
-                                <img
-                                  src={attachment.url}
-                                  alt={attachment.name}
-                                  className="h-full w-full object-cover"
-                                  loading="lazy"
-                                />
-                              </a>
-                            ) : (
-                              <a
-                                key={attachment.id}
-                                href={attachment.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                download={attachment.mimeType === 'link' ? undefined : attachment.name}
-                                className="inline-flex items-center rounded border border-purple-500 px-3 py-2 text-sm text-purple-100 hover:bg-purple-600/50"
-                              >
-                                <Paperclip className="w-4 h-4 mr-2" />
-                                {attachment.name}
-                              </a>
-                            )
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="grid grid-cols-1 gap-6">
-          {/* Projects */}
-          <Card className="bg-purple-800/50 border-purple-700">
-            <CardHeader>
-              <CardTitle className="text-white flex items-center">
-                <Folder className="w-5 h-5 mr-2" />
-                {tPortal('projects')} ({projects.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {projects.length === 0 ? (
-                <p className="text-purple-300 text-center py-4">{tPortal('projectsEmpty')}</p>
+              {nextDue?.dueDate ? (
+                <>
+                  <p className="type-stat mt-3 text-foreground">{format.dayMonth(new Date(nextDue.dueDate))}</p>
+                  <p className="type-small mt-1.5 truncate text-foreground-3">{nextDue.title}</p>
+                </>
               ) : (
-                <div className="space-y-4">
-                  {projects.map((project) => (
-                    <div
-                      key={project.cardId}
-                      className="p-4 bg-purple-700/50 rounded-lg"
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <h3 className="text-white font-medium">{project.title}</h3>
-                        <Badge className={
-                          isProjectDone(project)
-                            ? 'bg-green-500/20 text-green-400'
-                            : 'bg-blue-500/20 text-blue-400'
-                        }>
-                          {project.status ? tStatus(project.status) : project.listTitle}
-                        </Badge>
-                      </div>
-                      {project.description && (
-                        <LinkifiedText text={project.description} className="block text-sm text-purple-300 mb-2" />
-                      )}
-                      <div className="flex items-center justify-between text-sm text-purple-300">
-                        <span>{project.boardTitle}</span>
-                        <div className="flex items-center space-x-3">
-                          {project.attachmentCount > 0 && (
-                            <span className="flex items-center">
-                              <Paperclip className="w-4 h-4 mr-1" />
-                              {project.attachmentCount}
-                            </span>
-                          )}
-                          {project.dueDate && (
-                            <span className="flex items-center">
-                              <Calendar className="w-4 h-4 mr-1" />
-                              {tPortal('due', { date: format.date(project.dueDate) })}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <>
+                  <p className="type-stat mt-3 text-foreground">–</p>
+                  <p className="type-small mt-1.5 text-foreground-3">{tPortal('noDue')}</p>
+                </>
               )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Messages: the client's conversation with the agency */}
-        <section id="messages" className="mt-8">
-          <h2 className="mb-1 flex items-center text-xl font-semibold text-white">
-            <MessageSquare className="w-5 h-5 mr-2" />
-            {tChat('portalTitle')}
-          </h2>
-          <p className="mb-3 text-sm text-purple-300">{tChat('portalDescription')}</p>
-          <div className="h-[32rem] overflow-hidden rounded-lg border border-purple-700 bg-background text-foreground">
-            <Suspense fallback={null}>
-              <ChatWorkspace variant="client" />
-            </Suspense>
+            </GlassCard>
           </div>
-        </section>
-      </main>
+        </StaggerItem>
+      </Stagger>
+
+      <section aria-labelledby="client-projects-title">
+        <SectionTitle id="client-projects-title" icon={Folder} count={projects.length}>
+          {tPortal('projects')}
+        </SectionTitle>
+        {projects.length === 0 ? (
+          <GlassCard>
+            <EmptyState illustration="boards" title={tPortal('projectsEmpty')} description={tPortal('projectsEmptyHint')} />
+          </GlassCard>
+        ) : (
+          <Stagger className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {projects.map((project) => (
+              <StaggerItem key={project.cardId}>
+                <ProjectCard project={project} />
+              </StaggerItem>
+            ))}
+          </Stagger>
+        )}
+      </section>
+
+      <section aria-labelledby="client-worklog-title">
+        <SectionTitle id="client-worklog-title" icon={ListChecks} count={workLog.length}>
+          {tPortal('workLog')}
+        </SectionTitle>
+        {workLog.length === 0 ? (
+          <GlassCard>
+            <EmptyState illustration="activity" title={tPortal('workLogEmpty')} description={tPortal('workLogEmptyHint')} />
+          </GlassCard>
+        ) : (
+          <WorkLogTimeline entries={workLog} />
+        )}
+      </section>
+
+      <section aria-labelledby="client-calendar-title">
+        <SectionTitle id="client-calendar-title" icon={CalendarDays}>
+          {tPortal('calendar')}
+        </SectionTitle>
+        {dueEntries.length === 0 ? <p className="type-small mb-3 text-foreground-3">{tPortal('calendarEmpty')}</p> : null}
+        <MonthCalendar entries={dueEntries} maxVisible={2} appearance="glass" />
+      </section>
+
+      {/* Messages: the client's conversation with the agency */}
+      <section id="messages" aria-labelledby="client-messages-title" className="scroll-mt-24">
+        <SectionTitle id="client-messages-title" icon={MessageSquare}>
+          {tChat('portalTitle')}
+        </SectionTitle>
+        <p className="type-small -mt-2 mb-3 text-foreground-3">{tChat('portalDescription')}</p>
+        <div className="h-[32rem] max-h-[75vh] overflow-hidden rounded-card border border-glass-ring bg-glass-fill text-foreground shadow-brand backdrop-blur-xl">
+          <Suspense fallback={null}>
+            <ChatWorkspace variant="client" />
+          </Suspense>
+        </div>
+      </section>
     </div>
   )
 }

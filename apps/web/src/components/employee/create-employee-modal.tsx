@@ -15,6 +15,7 @@ import { useSession } from 'next-auth/react'
 import { canAccessAccounting } from '@/lib/permissions'
 import { SalaryFields, formToSalary, type SalaryForm } from '@/components/employee/salary-fields'
 import { DEFAULT_CURRENCY } from '@/types/board'
+import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH, USERNAME_PATTERN } from '@/lib/username'
 import { DEFAULT_EMPLOYEE_LEVEL, EMPLOYEE_LEVELS, type EmployeeLevel } from '@/types/user'
 
 interface CreateEmployeeModalProps {
@@ -25,6 +26,7 @@ interface CreateEmployeeModalProps {
 
 interface CreateEmployeeData {
   email: string
+  username: string
   name: string
   surname: string
   position: string
@@ -40,6 +42,7 @@ export function CreateEmployeeModal({
 }: CreateEmployeeModalProps) {
   const [formData, setFormData] = useState<CreateEmployeeData>({
     email: '',
+    username: '',
     name: '',
     surname: '',
     position: '',
@@ -105,6 +108,7 @@ export function CreateEmployeeModal({
       // Reset form
       setFormData({
         email: '',
+        username: '',
         name: '',
         surname: '',
         position: '',
@@ -149,6 +153,25 @@ export function CreateEmployeeModal({
               required
               className="bg-background border-input"
             />
+          </div>
+
+          {/* Username (optional second way to sign in) */}
+          <div className="space-y-2">
+            <Label htmlFor="username">{t('username')}</Label>
+            <Input
+              id="username"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              minLength={USERNAME_MIN_LENGTH}
+              maxLength={USERNAME_MAX_LENGTH}
+              pattern={USERNAME_PATTERN.source}
+              placeholder={t('usernamePlaceholder')}
+              value={formData.username}
+              onChange={(e) => handleInputChange('username', e.target.value.toLowerCase())}
+              className="bg-background border-input"
+            />
+            <p className="text-xs text-muted-foreground">{t('usernameHint')}</p>
           </div>
 
           {/* Name and Surname */}

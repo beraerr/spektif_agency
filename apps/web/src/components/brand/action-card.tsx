@@ -13,6 +13,8 @@ type ActionCardProps = {
   onClick?: () => void
   className?: string
   disabled?: boolean
+  /** Accessible name. Defaults to the visible text (eyebrow, title and description) when omitted. */
+  ariaLabel?: string
 }
 
 /**
@@ -26,7 +28,10 @@ export function ActionCard({
   onClick,
   className,
   disabled = false,
+  ariaLabel,
 }: ActionCardProps) {
+  // A heading inside a <button> is not valid content; buttons get a plain span with the same look.
+  const Title = href ? 'h3' : 'span'
   const body = (
     <>
       <div className="flex items-start justify-between gap-4">
@@ -36,12 +41,12 @@ export function ActionCard({
           aria-hidden
         />
       </div>
-      <h3 className="mt-5 font-display text-xl font-semibold tracking-tight text-foreground md:text-2xl">
+      <Title className="mt-5 block font-display text-xl font-semibold tracking-tight text-foreground md:text-2xl">
         {title}
-      </h3>
-      <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-foreground-2 md:text-[0.95rem]">
+      </Title>
+      <span className="mt-2 line-clamp-2 block text-sm leading-relaxed text-foreground-2 md:text-[0.95rem]">
         {description}
-      </p>
+      </span>
     </>
   )
 
@@ -55,14 +60,14 @@ export function ActionCard({
 
   if (href) {
     return (
-      <Link href={href} className={classes} aria-disabled={disabled || undefined}>
+      <Link href={href} className={classes} aria-label={ariaLabel} aria-disabled={disabled || undefined}>
         {body}
       </Link>
     )
   }
 
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={classes}>
+    <button type="button" onClick={onClick} disabled={disabled} aria-label={ariaLabel} className={classes}>
       {body}
     </button>
   )

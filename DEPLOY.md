@@ -10,7 +10,7 @@ What the setup consists of:
 | --- | --- | --- |
 | Auth, Firestore, Storage, HTTP functions, Firestore triggers, 2 scheduled functions | Firebase (`europe-west4`) | `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `storage.rules`, `functions/` |
 | Web app | Docker on the VPS, behind Caddy | `Dockerfile.web`, `deploy/` |
-| Public demo behaviour | `DEMO_MODE=true` (functions) + `NEXT_PUBLIC_DEMO_MODE=true` (web) | `functions/.env.<PROJECT_ID>`, `deploy/.env.build` |
+| Public demo behaviour | `DEMO_MODE=true` (functions) + `NEXT_PUBLIC_DEMO_MODE=true` (web build) + `DEMO_MODE=true` (web container) | `functions/.env.<PROJECT_ID>`, `deploy/.env.build`, `deploy/.env.runtime` |
 
 Prerequisites on your machine: Node 22, Bun, Java 21 (`deploy:check` runs the backend tests on the Firebase
 emulators), the repository installed with `bun install && cd functions && npm install && cd ..`, and `bunx firebase login`.
@@ -58,10 +58,12 @@ In the [Firebase console](https://console.firebase.google.com/):
 
 ## 3. Service account for the Next.js server, and `NEXTAUTH_SECRET`
 
-The Next.js server uses the Admin SDK for exactly two things (`apps/web/src/lib/auth.ts`): it verifies the
-Firebase ID token at login **with the revocation check** (`verifyIdToken(token, true)`, which looks the account
-up in Firebase Auth) and it **reads** `users/{uid}`. It never writes. So the minimum is read access to Auth and
-Firestore, and a dedicated account is better than the all-powerful default Admin SDK key:
+The Next.js server uses the Admin SDK for three things: it verifies the Firebase ID token at login **with the
+revocation check** (`apps/web/src/lib/auth.ts`, `verifyIdToken(token, true)`, which looks the account up in Firebase
+Auth), it **reads** `users/{uid}` and `usernames/{username}`, and it **mints custom tokens** (username sign-in and
+the `/demo` page). It never writes. Minting a custom token is signed locally with the key's private key, so it needs
+no extra role. The minimum is read access to Auth and Firestore, and a dedicated account is better than the
+all-powerful default Admin SDK key:
 
 ```bash
 gcloud config set project <PROJECT_ID>
@@ -131,6 +133,11 @@ The seed refuses to run against an organization that already has data unless you
    `ORGANIZATION_TIME_ZONE` from `functions/.env.<PROJECT_ID>`.
 3. Delete the key (or revoke it in the console) when you are done.
 
+The demo accounts get **random passwords** that are generated during the seed and never printed, logged or stored:
+nobody can sign in to them through the sign-in form. Visitors enter the demo through `/demo` (see step 9), which
+signs them in with a Firebase custom token. **Re-run the seed (`--reset`) after updating from an older version**:
+the old accounts still carry the retired public passwords and lack the `isDemo` / `demoEntry` markers.
+
 From now on `resetDemo` repeats this every night.
 
 ## 6. Firebase Auth: authorized domain
@@ -189,8 +196,10 @@ not want a shared network): in `deploy/docker-compose.yml` remove `networks:` fr
 Open `https://<DOMAIN>/en` and check:
 
 - [ ] Landing page loads in tr / en / pl (language switcher); `/privacy` shows its placeholder.
-- [ ] Login page shows the **Try the demo** buttons. Log in as each role: **Admin**, **Employee**, **Accountant**, **Client**
-      — each lands on its own dashboard. Wrong password shows a translated error.
+- [ ] `/en/auth/login` shows only the sign-in form (**Email or username** and **Password**), no demo cards. Typing a demo
+      account's e-mail with any password shows the normal "invalid credentials" error.
+- [ ] `/en/demo` shows four role cards. Enter as each role: **Admin**, **Employee**, **Accountant**, **Client**
+      — each lands on its own dashboard without a password. With `DEMO_MODE` off the page answers 404.
 - [ ] The slim banner "Demo — data resets every night" shows when signed in and can be dismissed.
 - [ ] **Realtime board**: open the same board in two windows (two users), move a card in one; it moves in the other.
 - [ ] **Chat**: send a message in a channel from one window; it appears in the other; unread badge updates.
@@ -248,7 +257,7 @@ A demo with a handful of visitors stays at or near zero. The budget alert from s
 
 ## Known limits of the demo protections
 
-- The backend refuses to change e-mail/password/role of demo accounts, to delete them, or to exceed the storage cap.
+- The backend refuses to change e-mail/username/password/role of demo accounts, to delete them, or to exceed the storage cap.
   A signed-in visitor could still call Firebase Auth's public REST API directly (`accounts:update`) with their own
   token and change *their own* password. The nightly reset recreates the accounts and revokes all sessions, which
   bounds the damage to one day; closing it completely needs Identity Platform blocking functions (out of scope).

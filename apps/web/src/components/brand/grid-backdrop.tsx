@@ -8,8 +8,8 @@ type GridBackdropProps = {
 }
 
 /**
- * Full-bleed dark field with a perspective grid, intersection markers and soft glows.
- * Pure CSS/SVG — no WebGL. Drift is disabled when the user prefers reduced motion.
+ * Full-bleed field with a fine perspective grid, intersection markers and soft green glows on the left and the
+ * right (large radius, no hard edge; a faint noise layer keeps the gradients free of banding). Pure CSS/SVG — no WebGL. Drift is disabled when the user prefers reduced motion.
  */
 export function GridBackdrop({ className }: GridBackdropProps) {
   const reduceMotion = usePrefersReducedMotion()
@@ -25,11 +25,17 @@ export function GridBackdrop({ className }: GridBackdropProps) {
     >
       <div className="absolute inset-0 bg-surface-sunk" />
 
+      {/* Green light on both sides. Large radius, no hard edge; the colour comes from --grid-glow-green (stronger in dark). */}
       <div
-        className="absolute -left-1/4 top-[-10%] h-[70%] w-[70%] rounded-full opacity-70"
+        className="absolute -left-1/4 top-[-10%] h-[70%] w-[70%] rounded-full"
         style={{
-          background:
-            'radial-gradient(circle at center, var(--accent-glow) 0%, transparent 68%)',
+          background: 'radial-gradient(circle at center, var(--grid-glow-green) 0%, transparent 68%)',
+        }}
+      />
+      <div
+        className="absolute -right-1/4 top-[-5%] h-[70%] w-[70%] rounded-full"
+        style={{
+          background: 'radial-gradient(circle at center, var(--grid-glow-green) 0%, transparent 68%)',
         }}
       />
       <div
@@ -37,6 +43,16 @@ export function GridBackdrop({ className }: GridBackdropProps) {
         style={{
           background:
             'radial-gradient(circle at center, color-mix(in srgb, hsl(var(--brand-indigo)) 28%, transparent) 0%, transparent 70%)',
+        }}
+      />
+
+      <div
+        className="absolute inset-0"
+        style={{
+          backgroundImage: 'var(--noise)',
+          backgroundSize: '160px 160px',
+          opacity: 'var(--noise-opacity)',
+          mixBlendMode: 'overlay',
         }}
       />
 
@@ -67,10 +83,16 @@ export function GridBackdrop({ className }: GridBackdropProps) {
                 d="M 4 0 L 0 0 0 4"
                 fill="none"
                 stroke="hsl(var(--foreground))"
-                strokeOpacity="0.08"
-                strokeWidth="0.08"
+                strokeWidth="0.06"
+                style={{ strokeOpacity: 'var(--grid-line-opacity)' }}
               />
-              <circle cx="0" cy="0" r="0.18" fill="hsl(var(--foreground))" fillOpacity="0.22" />
+              <circle
+                cx="0"
+                cy="0"
+                r="0.16"
+                fill="hsl(var(--foreground))"
+                style={{ fillOpacity: 'var(--grid-dot-opacity)' }}
+              />
             </pattern>
           </defs>
           <rect width="100" height="100" fill="url(#spektif-grid)" />

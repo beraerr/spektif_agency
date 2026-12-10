@@ -1,3 +1,5 @@
+import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { DEMO_ADMIN, DEMO_CLIENTS, DEMO_EMPLOYEES, DEMO_ORGANIZATION } from '../src/seed/demo-data';
 
 const REGION = 'europe-west4';
@@ -28,12 +30,6 @@ async function emulatorHost(name: string): Promise<string> {
 
 export const functionsUrl = `http://${await emulatorHost('functions')}/${projectId}/${REGION}`;
 
-export interface Account {
-  email: string;
-  password: string;
-  id?: string;
-}
-
 function staffByRole(role: 'EMPLOYEE' | 'ACCOUNTANT', position: string) {
   const staff = DEMO_EMPLOYEES.find(user => user.role === role && user.position === position);
   if (!staff) throw new Error(`Demo staff not found: ${role} / ${position}`);
@@ -53,6 +49,29 @@ export const organizationId = DEMO_ORGANIZATION.id;
 interface SignInResponse {
   idToken: string;
   localId: string;
+}
+
+const authApp = initializeApp({ projectId }, 'test-helpers');
+
+/**
+ * Signs in as a seeded demo account. The seed gives them random passwords nobody knows, so (like the demo page)
+ * the test mints a custom token with the Admin SDK and exchanges it through the Auth emulator for an ID token.
+ */
+export async function signInAs(account: { id: string }): Promise<SignInResponse> {
+  const customToken = await getAuth(authApp).createCustomToken(account.id);
+  const response = await fetch(
+    `http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: customToken, returnSecureToken: true })
+    }
+  );
+  if (!response.ok) {
+    throw new Error(`Custom-token sign-in failed for ${account.id}: ${response.status} ${await response.text()}`);
+  }
+  const body = (await response.json()) as { idToken: string; localId?: string };
+  return { idToken: body.idToken, localId: account.id };
 }
 
 /** Signs in through the Auth emulator REST API (the same call the Firebase client SDK makes). */

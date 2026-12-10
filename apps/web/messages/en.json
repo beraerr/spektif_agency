@@ -25,30 +25,54 @@
     "calendar": "Calendar",
     "features": "Features",
     "menu": "Menu",
-    "primary": "Primary"
+    "primary": "Primary",
+    "demo": "Demo",
+    "agencySite": "Spektif Group website"
   },
   "auth": {
     "login": "Sign In",
     "email": "Email",
     "password": "Password",
     "welcome": "Welcome",
-    "invalidCredentials": "Invalid email or password",
+    "invalidCredentials": "Invalid email, username or password",
     "loginDescription": "Sign in to your {productName} account",
-    "demoTitle": "Try the demo",
-    "demoAdmin": "Admin",
-    "demoEmployee": "Employee",
-    "demoAccountant": "Accountant",
-    "demoClient": "Client",
     "registrationClosedTitle": "Registration is closed in the demo",
     "registrationClosedDescription": "This demo has no public sign-up. Accounts are created by an administrator.",
     "backToLogin": "Back to login",
     "loginFailed": "Could not sign in. Please try again.",
     "eyebrow": "Sign in",
-    "demoEyebrow": "Demo",
-    "demoAdminHint": "Admin panel, boards and team management.",
-    "demoEmployeeHint": "Assigned boards and tasks.",
-    "demoAccountantHint": "Accounting and payroll view.",
-    "demoClientHint": "Client portal and project tracking."
+    "identifier": "Email or username",
+    "identifierPlaceholder": "name@example.com or username",
+    "rateLimited": "Too many attempts. Try again in {seconds} seconds."
+  },
+  "demo": {
+    "eyebrow": "Demo",
+    "title": "Try {productName} in any role",
+    "intro": "Pick a role to look around a ready-made agency workspace. No sign-up and no password: you are signed in with one click.",
+    "roleEyebrow": "Role",
+    "enterAs": "Enter the demo as {role}",
+    "resetNote": "The demo data is reset every night.",
+    "rateLimited": "Too many attempts. Try again in {seconds} seconds.",
+    "unavailable": "The demo is not available right now.",
+    "failed": "Could not start the demo. Please try again.",
+    "roles": {
+      "admin": {
+        "title": "Admin",
+        "hint": "Admin panel, boards and team management."
+      },
+      "accountant": {
+        "title": "Accountant",
+        "hint": "Accounting and payroll view."
+      },
+      "employee": {
+        "title": "Employee",
+        "hint": "Assigned boards and tasks."
+      },
+      "client": {
+        "title": "Client",
+        "hint": "Client portal and project tracking."
+      }
+    }
   },
   "dashboard": {
     "recentActivity": "Recent Activity",
@@ -673,7 +697,16 @@
     "title": "Client portal",
     "completed": "Completed",
     "calendar": "Due dates",
-    "calendarEmpty": "No due dates yet."
+    "calendarEmpty": "No due dates yet.",
+    "welcome": "Here is where your projects stand and what the team has done for you.",
+    "activeHint": "Projects in progress",
+    "completedHint": "Projects finished",
+    "nextDue": "Next due",
+    "noDue": "No due date",
+    "projectsEmptyHint": "Projects the agency adds you to will appear here.",
+    "workLogEmptyHint": "Completed work and files will show up here as the team logs them.",
+    "progressLabel": "Progress of {title}",
+    "attachments": "{count, plural, one {# file} other {# files}}"
   },
   "clientStatus": {
     "active": "Active",
@@ -716,7 +749,10 @@
       "fillAll": "Please fill in all fields",
       "invalidEmail": "Enter a valid email address"
     },
-    "forbidden": "Only administrators can manage employees."
+    "forbidden": "Only administrators can manage employees.",
+    "username": "Username",
+    "usernamePlaceholder": "e.g. anna.kowalska",
+    "usernameHint": "Optional. Lets this person sign in with a username instead of the e-mail. 3-32 characters: a-z, 0-9, \".\", \"_\", \"-\"."
   },
   "clients": {
     "title": "Clients",
@@ -751,7 +787,10 @@
       "nameAndEmailRequired": "Name and email are required"
     },
     "phonePlaceholder": "+1 555 123 4567",
-    "forbidden": "Only administrators can manage clients."
+    "forbidden": "Only administrators can manage clients.",
+    "username": "Username",
+    "usernamePlaceholder": "e.g. bella-vista",
+    "usernameHint": "Optional. Lets this client sign in with a username instead of the e-mail. 3-32 characters: a-z, 0-9, \".\", \"_\", \"-\"."
   },
   "landing": {
     "eyebrow": "Agency workspace",
@@ -915,7 +954,9 @@
     "UNKNOWN_ERROR": "Something went wrong. Please try again.",
     "ACCOUNTING_AMOUNT_REQUIRED": "An entry without an amount cannot be marked as paid.",
     "COMMENT_NOT_FOUND": "Comment not found.",
-    "COMMENT_DELETE_FORBIDDEN": "Only the author, an administrator or a director can delete this comment."
+    "COMMENT_DELETE_FORBIDDEN": "Only the author, an administrator or a director can delete this comment.",
+    "USERNAME_TAKEN": "This username is already taken.",
+    "USERNAME_INVALID": "The username must be {min}-{max} characters: letters a-z, digits, \".\", \"_\" or \"-\"."
   },
   "privacy": {
     "eyebrow": "Legal",

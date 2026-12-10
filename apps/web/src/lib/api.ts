@@ -53,6 +53,7 @@ export interface StaffSummary {
   phone?: string
   avatar?: string | null
   email?: string
+  username?: string
   level?: string
   /** Present only for administrators and accountants. */
   salary?: Salary
@@ -64,6 +65,7 @@ export interface ClientSummary {
   name: string
   company?: string
   email?: string
+  username?: string
   brandColor?: string | null
   role?: string
   phone?: string
@@ -142,6 +144,7 @@ class ApiClient {
 
   async createEmployee(data: {
     email: string
+    username?: string
     name: string
     surname: string
     position: string
@@ -184,6 +187,7 @@ class ApiClient {
   async createClient(data: {
     name: string
     email: string
+    username?: string
     phone?: string
     company?: string
     address?: string
@@ -198,6 +202,7 @@ class ApiClient {
   async updateClient(clientId: string, data: Partial<{
     name: string
     email: string
+    username: string
     phone: string
     company: string
     address: string
@@ -227,6 +232,7 @@ class ApiClient {
     name: string
     surname: string
     email: string
+    username: string
     position: string
     role: string
     level: EmployeeLevel

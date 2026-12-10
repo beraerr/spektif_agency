@@ -27,9 +27,11 @@ const THEMES = [
   { value: 'system', icon: Monitor },
 ] as const
 
-/** The user block at the bottom of the sidebar: avatar, name, role and a menu for theme, language and sign out. */
-export function UserMenu({ userId, name, roleLabel, collapsed }: UserMenuProps) {
-  const t = useTranslations('shell')
+/**
+ * The entries of the user menu (name, theme, language, sign out). Shared by the sidebar user block and the top
+ * bar of the client portal.
+ */
+export function UserMenuItems({ name }: { name: string }) {
   const tSettings = useTranslations('settings')
   const tCommon = useTranslations('common')
   const locale = useLocale()
@@ -42,6 +44,59 @@ export function UserMenu({ userId, name, roleLabel, collapsed }: UserMenuProps) 
     system: tSettings('themes.system'),
   } as const
 
+  return (
+    <>
+      <DropdownMenuLabel className="font-ui">{name}</DropdownMenuLabel>
+      <DropdownMenuSeparator />
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger className="gap-2">
+          <Palette className="size-4" aria-hidden />
+          {tSettings('theme')}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuSubContent>
+            {THEMES.map(({ value, icon: Icon }) => (
+              <DropdownMenuItem key={value} onClick={() => setTheme(value)} className="gap-2">
+                <Icon className="size-4" aria-hidden />
+                {themeLabels[value]}
+                {theme === value ? <Check className="ml-auto size-4" aria-hidden /> : null}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuPortal>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger className="gap-2">
+          <Languages className="size-4" aria-hidden />
+          {tSettings('language')}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuSubContent>
+            {locales.map((code) => (
+              <DropdownMenuItem key={code} onClick={() => switchLocale(code)} className="gap-2">
+                <span className="w-6 text-xs font-semibold uppercase text-foreground-3">{code}</span>
+                {tSettings(`languages.${code}`)}
+                {locale === code ? <Check className="ml-auto size-4" aria-hidden /> : null}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuPortal>
+      </DropdownMenuSub>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        className="gap-2"
+        onClick={() => signOutEverywhere().catch((error: unknown) => console.error('Sign-out failed:', error))}
+      >
+        <LogOut className="size-4" aria-hidden />
+        {tCommon('signOut')}
+      </DropdownMenuItem>
+    </>
+  )
+}
+
+/** The user block at the bottom of the sidebar: avatar, name, role and a menu for theme, language and sign out. */
+export function UserMenu({ userId, name, roleLabel, collapsed }: UserMenuProps) {
+  const t = useTranslations('shell')
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -63,50 +118,7 @@ export function UserMenu({ userId, name, roleLabel, collapsed }: UserMenuProps) 
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent side={collapsed ? 'right' : 'top'} align="start" className="w-56">
-        <DropdownMenuLabel className="font-ui">{name}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger className="gap-2">
-            <Palette className="size-4" aria-hidden />
-            {tSettings('theme')}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuPortal>
-            <DropdownMenuSubContent>
-              {THEMES.map(({ value, icon: Icon }) => (
-                <DropdownMenuItem key={value} onClick={() => setTheme(value)} className="gap-2">
-                  <Icon className="size-4" aria-hidden />
-                  {themeLabels[value]}
-                  {theme === value ? <Check className="ml-auto size-4" aria-hidden /> : null}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuPortal>
-        </DropdownMenuSub>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger className="gap-2">
-            <Languages className="size-4" aria-hidden />
-            {tSettings('language')}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuPortal>
-            <DropdownMenuSubContent>
-              {locales.map((code) => (
-                <DropdownMenuItem key={code} onClick={() => switchLocale(code)} className="gap-2">
-                  <span className="w-6 text-xs font-semibold uppercase text-foreground-3">{code}</span>
-                  {tSettings(`languages.${code}`)}
-                  {locale === code ? <Check className="ml-auto size-4" aria-hidden /> : null}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuPortal>
-        </DropdownMenuSub>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className="gap-2"
-          onClick={() => signOutEverywhere().catch((error: unknown) => console.error('Sign-out failed:', error))}
-        >
-          <LogOut className="size-4" aria-hidden />
-          {tCommon('signOut')}
-        </DropdownMenuItem>
+        <UserMenuItems name={name} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

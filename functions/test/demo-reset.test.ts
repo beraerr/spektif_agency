@@ -9,7 +9,7 @@ import { OrganizationNotEmptyError, seedOrganization, wipeOrganization } from '.
 import { organizationId, projectId } from './helpers';
 
 // The chat helpers use the default app, so this is the default app.
-const app = getApps()[0] ?? initializeApp({ projectId, storageBucket: `${projectId}.appspot.com` });
+const app = getApps().find(existing => existing.name === '[DEFAULT]') ?? initializeApp({ projectId, storageBucket: `${projectId}.appspot.com` });
 const db = getFirestore(app);
 const auth = getAuth(app);
 const storage = getStorage(app);
@@ -116,7 +116,7 @@ describe('seedOrganization', () => {
 
   it('refuses when only the demo Auth users are left over', async () => {
     await wipeOrganization(db, auth, storage, organizationId, []);
-    await auth.createUser({ uid: DEMO_ADMIN.id, email: DEMO_ADMIN.email, password: DEMO_ADMIN.password });
+    await auth.createUser({ uid: DEMO_ADMIN.id, email: DEMO_ADMIN.email, password: 'a-throwaway-test-password' });
     await expect(seedOrganization(db, auth, storage, Date.now(), { ...options, reset: false }))
       .rejects.toBeInstanceOf(OrganizationNotEmptyError);
   });
@@ -137,7 +137,16 @@ describe('seedOrganization', () => {
   it('marks the seeded accounts as demo accounts', async () => {
     const users = await db.collection('users').where('organizationId', '==', organizationId).get();
     expect(users.size).toBe(demoIds.length);
-    expect(users.docs.every(doc => doc.data().isDemoAccount === true)).toBe(true);
+    expect(users.docs.every(doc => doc.data().isDemo === true)).toBe(true);
+  });
+
+  it('marks exactly one entry account per demo role and puts isDemo into the custom claims', async () => {
+    for (const role of ['admin', 'employee', 'accountant', 'client']) {
+      const entries = await db.collection('users').where('isDemo', '==', true).where('demoEntry', '==', role).get();
+      expect(entries.size, role).toBe(1);
+    }
+    const claims = (await auth.getUser(DEMO_ADMIN.id)).customClaims;
+    expect(claims).toMatchObject({ role: 'admin', organizationId, isDemo: true });
   });
 });
 

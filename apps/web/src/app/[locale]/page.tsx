@@ -47,8 +47,6 @@ export default function HomePage() {
   const tAuth = useTranslations('auth')
   const reduceMotion = usePrefersReducedMotion()
 
-  const demoHref = config.demoMode ? '/auth/login#demo' : '/auth/login'
-
   const navItems = [
     { id: 'features', label: tNav('features'), href: '#features' },
     { id: 'login', label: tAuth('login'), href: '/auth/login' },
@@ -56,8 +54,9 @@ export default function HomePage() {
   // "Features" is the active item while that section is in view; on the hero nothing is highlighted.
   const activeSection = useScrollSpy(['features'])
 
+  // overflow-x-clip, not -hidden: `hidden` turns the wrapper into a scroll container (overflow-y becomes auto).
   return (
-    <div className="relative min-h-screen overflow-x-hidden">
+    <div className="relative min-h-screen overflow-x-clip">
       <GridBackdrop />
       <GlassNav items={navItems} activeId={activeSection} />
 
@@ -72,7 +71,13 @@ export default function HomePage() {
             <div className="max-w-2xl">
               <LogoMark size={112} variant="badge" className="mb-8 items-start" />
               <Eyebrow className="mb-4">{t('eyebrow')}</Eyebrow>
-              <h1 className="font-display text-4xl font-semibold leading-[1.05] tracking-tight text-foreground sm:text-5xl md:text-6xl lg:text-[4.25rem]">
+              {/*
+                Regression note: descenders (j, g, p, y, ş, ğ, ç) must never be cut. The display font (Unbounded) has
+                tall metrics, so the line height stays at 1.15 or more, the headline has a little bottom padding, and
+                no ancestor may set overflow hidden/auto/scroll (the hero enter animation only animates opacity and
+                transform). `landing.test.tsx` checks the classes.
+              */}
+              <h1 className="pb-[0.12em] font-display text-4xl font-semibold leading-[1.15] tracking-tight text-foreground sm:text-5xl md:text-6xl lg:text-[4.25rem]">
                 {t('headline')}
               </h1>
               <p className="mt-5 max-w-xl text-base leading-relaxed text-foreground-2 sm:text-lg">
@@ -81,13 +86,15 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="mt-12 grid gap-4 sm:grid-cols-2">
-            <ActionCard
-              eyebrow={t('tryDemo.eyebrow')}
-              title={t('tryDemo.title')}
-              description={t('tryDemo.description')}
-              href={demoHref}
-            />
+          <div className={cn('mt-12 grid gap-4', config.demoMode && 'sm:grid-cols-2')}>
+            {config.demoMode ? (
+              <ActionCard
+                eyebrow={t('tryDemo.eyebrow')}
+                title={t('tryDemo.title')}
+                description={t('tryDemo.description')}
+                href="/demo"
+              />
+            ) : null}
             <ActionCard
               eyebrow={t('signIn.eyebrow')}
               title={t('signIn.title')}

@@ -26,10 +26,11 @@ services:
         NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:?set it in deploy/.env.build}
         NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID: ${NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID:-}
         NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-false}
-        NEXT_PUBLIC_PRODUCT_NAME: ${NEXT_PUBLIC_PRODUCT_NAME:-Spektif}
+        NEXT_PUBLIC_PRODUCT_NAME: ${NEXT_PUBLIC_PRODUCT_NAME:-Spektif Studio}
+        NEXT_PUBLIC_CLIENT_SITE_URL: ${NEXT_PUBLIC_CLIENT_SITE_URL:-https://spektifajans.com/}
         NEXT_PUBLIC_SHOW_CLIENT_CREDIT: ${NEXT_PUBLIC_SHOW_CLIENT_CREDIT:-true}
     env_file:
-      # Runtime secrets only: NEXTAUTH_SECRET, NEXTAUTH_URL, FIREBASE_SERVICE_ACCOUNT_BASE64.
+      # Runtime only: NEXTAUTH_SECRET, NEXTAUTH_URL, FIREBASE_SERVICE_ACCOUNT_BASE64, DEMO_MODE.
       - .env.runtime
     restart: unless-stopped
     # No published port: Caddy reaches the container as spektif-web:3000 over the shared network.

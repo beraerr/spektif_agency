@@ -7,6 +7,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { chipToneStyle } from '@/components/ui/chip'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useFormat } from '@/hooks/use-format'
 import {
@@ -29,6 +30,11 @@ interface MonthCalendarProps {
   /** Draw the colour of the board on every entry (for calendars that mix several boards). */
   showBoardColor?: boolean
   maxVisible?: number
+  /**
+   * `glass` is the look of the client portal: a glass surface and due dates drawn as palette chips (info / danger /
+   * success gradients). `default` keeps the plain look of the staff calendars.
+   */
+  appearance?: 'default' | 'glass'
   /** Extra controls next to the month navigation. */
   toolbar?: ReactNode
   className?: string
@@ -52,17 +58,21 @@ const CARD_STYLES = {
   done: 'bg-green-500/15 text-green-800 dark:text-green-200'
 } as const
 
+/** Palette chip tone of a due date in the `glass` appearance. */
+const GLASS_CARD_TONES = { upcoming: 'info', overdue: 'danger', done: 'success' } as const
+
 const CARD_ICONS = { upcoming: Clock, overdue: AlertCircle, done: CheckCircle2 } as const
 
 /** One entry (card due date or calendar item), a button when it can be clicked. */
 function EntryChip({
-  entry, onSelect, showBoardColor, block = false
+  entry, onSelect, showBoardColor, block = false, glass = false
 }: {
   entry: CalendarEntry
   onSelect?: (entry: CalendarEntry) => void
   showBoardColor: boolean
   /** Larger and with the board name, as in the day panel. */
   block?: boolean
+  glass?: boolean
 }) {
   const t = useTranslations('calendar')
 
@@ -77,7 +87,7 @@ function EntryChip({
     'flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs font-medium',
     block && 'px-3 py-2 text-sm',
     showBoardColor && entry.color && 'border-l-4',
-    style,
+    glass && isCard ? 'font-semibold' : style,
     onSelect && 'transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:brightness-125'
   )
   const content = (
@@ -88,7 +98,8 @@ function EntryChip({
       {block && entry.boardTitle && <span className="shrink-0 text-xs font-normal opacity-70">{entry.boardTitle}</span>}
     </>
   )
-  const colorStyle = showBoardColor && entry.color ? { borderLeftColor: entry.color } : undefined
+  const glassStyle = glass && isCard ? chipToneStyle(GLASS_CARD_TONES[entry.tone]) : undefined
+  const colorStyle = showBoardColor && entry.color ? { ...glassStyle, borderLeftColor: entry.color } : glassStyle
 
   if (!onSelect) {
     return <div className={className} style={colorStyle} title={description}>{content}</div>
@@ -112,8 +123,9 @@ function EntryChip({
 
 /** A month of days with the cards due and the items planned on them. Weeks start on Monday. */
 export function MonthCalendar({
-  entries, onSelectEntry, onAddToDay, showBoardColor = false, maxVisible = DEFAULT_MAX_VISIBLE, toolbar, className
+  entries, onSelectEntry, onAddToDay, showBoardColor = false, maxVisible = DEFAULT_MAX_VISIBLE, appearance = 'default', toolbar, className
 }: MonthCalendarProps) {
+  const glass = appearance === 'glass'
   const t = useTranslations('calendar')
   const format = useFormat()
 
@@ -148,7 +160,13 @@ export function MonthCalendar({
   }
 
   return (
-    <div className={cn('overflow-hidden rounded-lg border border-border bg-background text-foreground', className)}>
+    <div
+      className={cn(
+        'overflow-hidden rounded-lg border border-border text-foreground',
+        glass ? 'border-glass-ring bg-glass-fill shadow-brand backdrop-blur-xl' : 'bg-background',
+        className
+      )}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="flex items-center gap-1">
           <Button type="button" variant="ghost" size="sm" onClick={() => showMonth(-1)} aria-label={t('previousMonth')}>
@@ -225,7 +243,7 @@ export function MonthCalendar({
 
                   <div className="space-y-1">
                     {shown.map(entry => (
-                      <EntryChip key={entry.key} entry={entry} onSelect={onSelectEntry} showBoardColor={showBoardColor} />
+                      <EntryChip key={entry.key} entry={entry} onSelect={onSelectEntry} showBoardColor={showBoardColor} glass={glass} />
                     ))}
                     {hidden > 0 && (
                       <button
@@ -256,7 +274,7 @@ export function MonthCalendar({
           <ul className="space-y-2">
             {panelEntries.map(entry => (
               <li key={entry.key}>
-                <EntryChip entry={entry} onSelect={onSelectEntry ? selectFromPanel : undefined} showBoardColor={showBoardColor} block />
+                <EntryChip entry={entry} onSelect={onSelectEntry ? selectFromPanel : undefined} showBoardColor={showBoardColor} block glass={glass} />
               </li>
             ))}
           </ul>

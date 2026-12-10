@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEMO_BOARDS } from '../src/seed/demo-data';
-import { accounts, call, organizationId, projectId, signIn } from './helpers';
+import { accounts, call, organizationId, projectId, signIn, signInAs } from './helpers';
 
 type Role = keyof typeof accounts;
 
@@ -24,7 +24,7 @@ beforeAll(async () => {
   const seed = await call('seedDatabase', { method: 'POST', body: {} });
   expect(seed.status, seed.text).toBe(200);
   for (const role of Object.keys(accounts) as Role[]) {
-    tokens[role] = (await signIn(accounts[role].email, accounts[role].password)).idToken;
+    tokens[role] = (await signInAs(accounts[role])).idToken;
   }
   expect(boardWithEmployee && boardWithoutEmployee).toBeTruthy();
 });
@@ -164,6 +164,88 @@ describe('admin', () => {
   it('sees every board of the organization', async () => {
     const result = await api('admin', 'getBoards');
     expect((result.body as unknown[]).length).toBe(DEMO_BOARDS.length);
+  });
+});
+
+describe('usernames', () => {
+  const stamp = Date.now();
+  const first = `Fresh.Hire-${stamp}`;
+  const firstStored = first.toLowerCase();
+  const created: string[] = [];
+
+  async function createWithUsername(label: string, username: unknown) {
+    const result = await api('admin', 'createEmployee', {
+      body: { email: `${label}.${stamp}@example.test`, name: label, surname: 'Tester', username }
+    });
+    if (result.status === 200) created.push((result.body as { id: string }).id);
+    return result;
+  }
+
+  afterAll(async () => {
+    for (const id of created) await call('deleteEmployee', { token: tokens.admin, body: { id } });
+  });
+
+  it('stores the username in lower case together with its unique index document', async () => {
+    const result = await createWithUsername('first', first);
+    expect(result.status, result.text).toBe(200);
+    const { id } = result.body as { id: string };
+    expect((await db.collection('users').doc(id).get()).data()?.username).toBe(firstStored);
+    expect((await db.collection('usernames').doc(firstStored).get()).data()).toMatchObject({ uid: id, organizationId });
+  });
+
+  it('refuses a username that is taken, whatever its case, and leaves no half-created account', async () => {
+    const result = await createWithUsername('second', first.toUpperCase());
+    expect(result.status, result.text).toBe(409);
+    expect(result.body).toMatchObject({ error: { code: 'USERNAME_TAKEN' } });
+    const orphan = await db.collection('users').where('email', '==', `second.${stamp}@example.test`).get();
+    expect(orphan.empty).toBe(true);
+  });
+
+  it.each(['ab', 'has space', 'UPPER!', 'x'.repeat(33), 42])('refuses the invalid username %j', async username => {
+    const result = await createWithUsername('invalid', username);
+    expect(result.status, result.text).toBe(400);
+    expect(result.body).toMatchObject({ error: { code: 'USERNAME_INVALID' } });
+  });
+
+  it('moves, clears and releases usernames on update and delete', async () => {
+    const other = await createWithUsername('other', `other-${stamp}`);
+    expect(other.status, other.text).toBe(200);
+    const otherId = (other.body as { id: string }).id;
+
+    const taken = await api('admin', 'updateEmployee', { body: { id: otherId, username: firstStored } });
+    expect(taken.status, taken.text).toBe(409);
+    expect((await db.collection('usernames').doc(`other-${stamp}`).get()).exists).toBe(true);
+
+    const moved = await api('admin', 'updateEmployee', { body: { id: otherId, username: `moved-${stamp}` } });
+    expect(moved.status, moved.text).toBe(200);
+    expect((await db.collection('usernames').doc(`other-${stamp}`).get()).exists).toBe(false);
+    expect((await db.collection('usernames').doc(`moved-${stamp}`).get()).data()?.uid).toBe(otherId);
+
+    const cleared = await api('admin', 'updateEmployee', { body: { id: otherId, username: null } });
+    expect(cleared.status, cleared.text).toBe(200);
+    expect((await db.collection('usernames').doc(`moved-${stamp}`).get()).exists).toBe(false);
+    expect((await db.collection('users').doc(otherId).get()).data()?.username).toBeUndefined();
+
+    const gone = await createWithUsername('gone', `gone-${stamp}`);
+    expect(gone.status, gone.text).toBe(200);
+    const removed = await api('admin', 'deleteEmployee', { body: { id: (gone.body as { id: string }).id } });
+    expect(removed.status, removed.text).toBe(200);
+    expect((await db.collection('usernames').doc(`gone-${stamp}`).get()).exists).toBe(false);
+  });
+
+  it('creates clients with a username the same way', async () => {
+    const result = await api('admin', 'createClient', {
+      body: { name: `Client ${stamp}`, email: `client.${stamp}@example.test`, username: `client-${stamp}` }
+    });
+    expect(result.status, result.text).toBe(201);
+    const { id } = result.body as { id: string };
+    expect((await db.collection('clients').doc(id).get()).data()?.username).toBe(`client-${stamp}`);
+    expect((await db.collection('users').doc(id).get()).data()?.username).toBe(`client-${stamp}`);
+    const duplicate = await api('admin', 'createClient', {
+      body: { name: 'Duplicate', email: `dup.${stamp}@example.test`, username: `client-${stamp}` }
+    });
+    expect(duplicate.status, duplicate.text).toBe(409);
+    await call('deleteClient', { token: tokens.admin, body: { id } });
   });
 });
 

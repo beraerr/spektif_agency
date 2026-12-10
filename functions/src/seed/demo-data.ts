@@ -1,6 +1,6 @@
 /**
  * Demo dataset for a small fictional agency. This is the one place where fixed
- * IDs, emails and passwords are allowed: it IS the demo data. The seed endpoint
+ * IDs and emails are allowed: it IS the demo data. Passwords are not part of it: the seed generates them. The seed endpoint
  * only writes what is declared here.
  *
  * All content is English, all names are fictional, all websites use the
@@ -36,13 +36,17 @@ export interface DemoOrganization {
   baseCurrency: DemoCurrency;
 }
 
+/** Which role card of the public `/demo` page signs in as this account. One account per role. */
+export type DemoEntryRole = 'admin' | 'employee' | 'accountant' | 'client';
+
 export interface DemoStaff {
   id: string;
   name: string;
   surname: string;
   email: string;
-  password: string;
   role: DemoStaffRole;
+  /** Set on the account the demo page signs in as for that role. */
+  demoEntry?: DemoEntryRole;
   position: string;
   level?: DemoLevel;
   team?: string;
@@ -55,7 +59,8 @@ export interface DemoClient {
   name: string;
   industry: string;
   email: string;
-  password: string;
+  /** Set on the account the demo page signs in as for the client role. */
+  demoEntry?: DemoEntryRole;
   brandColor: string;
   website: string;
 }
@@ -193,12 +198,6 @@ export const DEFAULT_DUE_TIME = '17:00';
 export const VIDEO_LINK_BASE = 'https://disk.yandex.com/d/demo-';
 export const DEMO_EMAIL_DOMAIN = 'spektif.com';
 
-export const DEMO_PASSWORDS = {
-  admin: 'admin123',
-  employee: 'employee123',
-  client: 'client123'
-} as const;
-
 export const DEMO_ORGANIZATION: DemoOrganization = { id: 'spektif', name: 'Spektif Agency', baseCurrency: 'EUR' };
 
 const on = (week: number, day: WeekdayName): DemoCalendarDay => ({ week, day });
@@ -248,19 +247,20 @@ function employee(
   level: DemoLevel,
   team: string,
   monthlySalaryEur: number,
-  role: DemoStaffRole = 'EMPLOYEE'
+  role: DemoStaffRole = 'EMPLOYEE',
+  demoEntry?: DemoEntryRole
 ): DemoStaff {
   return {
     id,
     name,
     surname,
     email: `${name}.${surname}@${DEMO_EMAIL_DOMAIN}`.toLowerCase(),
-    password: DEMO_PASSWORDS.employee,
     role,
     position,
     level,
     team,
-    monthlySalaryEur
+    monthlySalaryEur,
+    ...(demoEntry ? { demoEntry } : {})
   };
 }
 
@@ -269,7 +269,7 @@ export const DEMO_ADMIN: DemoStaff = {
   name: 'Alex',
   surname: 'Morgan',
   email: `admin@${DEMO_EMAIL_DOMAIN}`,
-  password: DEMO_PASSWORDS.admin,
+  demoEntry: 'admin',
   role: 'ADMIN',
   position: 'Administrator',
   monthlySalaryEur: 7200
@@ -277,11 +277,11 @@ export const DEMO_ADMIN: DemoStaff = {
 
 export const DEMO_EMPLOYEES: DemoStaff[] = [
   employee(S.elena, 'Elena', 'Novak', 'Operations Director', 'director', 'Management', 7000),
-  employee(S.marcus, 'Marcus', 'Hale', 'Finance Director', 'director', 'Management', 6500, 'ACCOUNTANT'),
+  employee(S.marcus, 'Marcus', 'Hale', 'Finance Director', 'director', 'Management', 6500, 'ACCOUNTANT', 'accountant'),
   employee(S.sofia, 'Sofia', 'Reyes', 'Design Team Manager', 'manager', 'Creative', 5200),
   employee(S.daniel, 'Daniel', 'Brooks', 'Production Team Manager', 'manager', 'Production', 5400),
   employee(S.arjun, 'Arjun', 'Mehta', 'Software Team Manager', 'manager', 'Software', 4800),
-  employee(S.lena, 'Lena', 'Fischer', 'Senior Graphic Designer', 'staff', 'Creative', 4000),
+  employee(S.lena, 'Lena', 'Fischer', 'Senior Graphic Designer', 'staff', 'Creative', 4000, 'EMPLOYEE', 'employee'),
   employee(S.tom, 'Tom', 'Becker', 'Retoucher & Graphic Designer', 'staff', 'Creative', 3100),
   employee(S.ayla, 'Ayla', 'Demir', 'Social Media Designer', 'staff', 'Creative', 2900),
   employee(S.jonas, 'Jonas', 'Weber', 'Lead Videographer', 'staff', 'Production', 4200),
@@ -296,27 +296,27 @@ export const DEMO_EMPLOYEES: DemoStaff[] = [
 export const DEMO_CLIENTS: DemoClient[] = [
   {
     id: C.bella, name: 'Bella Vista Trattoria', industry: 'Restaurant',
-    email: `bellavista@${DEMO_EMAIL_DOMAIN}`, password: DEMO_PASSWORDS.client,
+    email: `bellavista@${DEMO_EMAIL_DOMAIN}`, demoEntry: 'client',
     brandColor: '#B23A48', website: 'https://bellavista.example'
   },
   {
     id: C.glow, name: 'Glow Beauty Studio', industry: 'Beauty center',
-    email: `glowbeauty@${DEMO_EMAIL_DOMAIN}`, password: DEMO_PASSWORDS.client,
+    email: `glowbeauty@${DEMO_EMAIL_DOMAIN}`,
     brandColor: '#E8A0BF', website: 'https://glowbeauty.example'
   },
   {
     id: C.mira, name: 'Mira Lane', industry: 'Singer / artist',
-    email: `miralane@${DEMO_EMAIL_DOMAIN}`, password: DEMO_PASSWORDS.client,
+    email: `miralane@${DEMO_EMAIL_DOMAIN}`,
     brandColor: '#6C4AB6', website: 'https://miralane.example'
   },
   {
     id: C.velora, name: 'Velora Motors', industry: 'Car brand',
-    email: `veloramotors@${DEMO_EMAIL_DOMAIN}`, password: DEMO_PASSWORDS.client,
+    email: `veloramotors@${DEMO_EMAIL_DOMAIN}`,
     brandColor: '#1F3A5F', website: 'https://veloramotors.example'
   },
   {
     id: C.harbor, name: 'Harbor Hotel & Skyline Lounge', industry: 'Hotel with rooftop bar',
-    email: `harborhotel@${DEMO_EMAIL_DOMAIN}`, password: DEMO_PASSWORDS.client,
+    email: `harborhotel@${DEMO_EMAIL_DOMAIN}`,
     brandColor: '#0E7C7B', website: 'https://harborhotel.example'
   }
 ];

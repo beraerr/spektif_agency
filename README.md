@@ -47,8 +47,10 @@ Go to http://localhost:3000/tr and sign in with the credentials below.
 
 ### 5. Login Credentials
 Sign in with the seeded accounts (listed in the seed output and in `functions/src/seed/demo-data.ts`).
-With `NEXT_PUBLIC_DEMO_MODE=true` the login page has "Try the demo" buttons for the Admin, Employee, Accountant and Client roles.
-Passwords live in Firebase Auth only; every API call carries the Firebase ID token as a Bearer token.
+The seeded accounts are demo accounts: they have random passwords nobody knows, so the sign-in form (`/auth/login`, e-mail or username) never accepts them.
+With `NEXT_PUBLIC_DEMO_MODE=true` and `DEMO_MODE=true` (server, see `apps/web/.env.example`) the page `/demo` signs you in as an Admin, Accountant, Employee or Client without a password: the Next.js route `POST /api/demo/session` mints a Firebase custom token for the seeded demo account of that role.
+To try the sign-in form, enter `/demo` as the admin, create an employee (optionally with a username) and use the temporary password shown once after creation.
+Passwords live in Firebase Auth only; every API call carries the Firebase ID token as a Bearer token. Re-run the seed (`curl .../seedDatabase`) after pulling this change: older seeded accounts still have the retired public passwords.
 
 ### 6. Notifications and deadline reminders
 Staff get in-app notifications (bell in the header): added to a card, mentioned or commented on a card, and a reminder the day before a card is due.

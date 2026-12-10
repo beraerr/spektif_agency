@@ -24,6 +24,7 @@ import { ALLOWED_WEB_ORIGINS, DEMO_MODE, ORGANIZATION_TIME_ZONE } from "./params
 import { corsOptions, parseOriginList } from "./cors";
 import { claimsFor, DEFAULT_EMPLOYEE_LEVEL, EMPLOYEE_LEVELS, EmployeeLevel, isOneOf } from "./users";
 import { storageDownloadUrl } from "./storage-urls";
+import { isValidUsername, normalizeUsername, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH, USERNAMES_COLLECTION } from "./usernames";
 
 // Initialize Firebase Admin.
 // The project ID comes from the runtime: the emulator sets GCLOUD_PROJECT from
@@ -62,7 +63,7 @@ type ErrorCode =
   | 'ATTACHMENT_BOARD_MISMATCH' | 'USER_NOT_FOUND' | 'CLIENT_NOT_FOUND' | 'EMPLOYEE_NOT_FOUND'
   | 'ACCOUNTING_ENTRY_NOT_FOUND' | 'CALENDAR_ITEM_NOT_FOUND' | 'CALENDAR_ITEM_FORBIDDEN'
   | 'USER_NOT_IN_ORGANIZATION' | 'CLIENT_NOT_IN_ORGANIZATION' | 'BOARD_MEMBERS_STAFF_ONLY'
-  | 'EMAIL_ALREADY_EXISTS' | 'EMAIL_OR_PASSWORD_INVALID' | 'PASSWORD_TOO_SHORT'
+  | 'EMAIL_ALREADY_EXISTS' | 'EMAIL_OR_PASSWORD_INVALID' | 'PASSWORD_TOO_SHORT' | 'USERNAME_TAKEN' | 'USERNAME_INVALID'
   | 'OWN_ADMIN_ROLE_REMOVAL' | 'OWN_ACCOUNT_DELETION'
   | 'ACCOUNTING_AMOUNT_REQUIRED' | 'ACCOUNTING_ENTRY_REMOVED' | 'ACCOUNTING_CARD_ENTRY_NOT_DELETABLE'
   | 'DIRECT_MESSAGE_SELF' | 'DIRECT_MESSAGE_STAFF_ONLY' | 'CLIENT_CHANNEL_STAFF_ONLY'
@@ -1482,6 +1483,117 @@ function generateTempPassword(): string {
   return randomBytes(9).toString('base64url');
 }
 
+// ----------------------------------------------------------------------------
+// Usernames: `usernames/{username}` -> { uid, organizationId } is the uniqueness index. It is written in the
+// same batch/transaction as the user document, so a username is never half-assigned.
+// ----------------------------------------------------------------------------
+
+/** What a request says about the username: null clears it (or leaves it empty when creating). */
+function parseUsernameInput(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string') {
+    throw new HttpError(400, 'USERNAME_INVALID', 'username must be a string');
+  }
+  const username = normalizeUsername(value);
+  if (username === '') return null;
+  if (!isValidUsername(username)) {
+    throw new HttpError(400, 'USERNAME_INVALID', `username must be ${USERNAME_MIN_LENGTH}-${USERNAME_MAX_LENGTH} characters of a-z, 0-9, ".", "_" or "-"`, {
+      min: USERNAME_MIN_LENGTH,
+      max: USERNAME_MAX_LENGTH
+    });
+  }
+  return username;
+}
+
+function usernameRef(username: string): FirebaseFirestore.DocumentReference {
+  return db.collection(USERNAMES_COLLECTION).doc(username);
+}
+
+function usernameTakenError(): HttpError {
+  return new HttpError(409, 'USERNAME_TAKEN', 'This username is already taken');
+}
+
+/** Firestore reports "document already exists" as gRPC code 6. */
+function isAlreadyExists(error: unknown): boolean {
+  const code = (error as { code?: unknown }).code;
+  return code === 6 || code === 'already-exists';
+}
+
+/** Adds the index document of a new user's username to `batch`; committing fails with ALREADY_EXISTS when it is taken. */
+function addUsernameToBatch(batch: FirebaseFirestore.WriteBatch, username: string, uid: string, organizationId: string): void {
+  batch.create(usernameRef(username), { uid, organizationId, createdAt: new Date() });
+}
+
+/** Commits a batch that may create a username index; a taken username becomes a 409. */
+async function commitUserBatch(batch: FirebaseFirestore.WriteBatch, username: string | null): Promise<void> {
+  try {
+    await batch.commit();
+  } catch (error) {
+    if (username !== null && isAlreadyExists(error)) throw usernameTakenError();
+    throw error;
+  }
+}
+
+/** Fails early (409) when somebody else already owns the username. */
+async function assertUsernameAvailable(username: string, ownerUid: string): Promise<void> {
+  const existing = await usernameRef(username).get();
+  if (existing.exists && existing.data()?.uid !== ownerUid) throw usernameTakenError();
+}
+
+interface UsernameChange {
+  uid: string;
+  organizationId: string;
+  oldUsername: string | null;
+  newUsername: string | null;
+}
+
+/**
+ * Writes `fields` to every document in `refs` and, when `usernameChange` is given, moves the username index in
+ * the same transaction (the old index document is released, the new one must not exist).
+ */
+async function commitUserChanges(
+  refs: FirebaseFirestore.DocumentReference[],
+  fields: Record<string, unknown>,
+  usernameChange: UsernameChange | null
+): Promise<void> {
+  await db.runTransaction(async tx => {
+    if (usernameChange?.newUsername) {
+      const existing = await tx.get(usernameRef(usernameChange.newUsername));
+      if (existing.exists && existing.data()?.uid !== usernameChange.uid) throw usernameTakenError();
+    }
+    const usernameField = usernameChange
+      ? { username: usernameChange.newUsername ?? FieldValue.delete() }
+      : {};
+    for (const ref of refs) {
+      tx.set(ref, { ...fields, ...usernameField }, { merge: true });
+    }
+    if (usernameChange) {
+      if (usernameChange.oldUsername) tx.delete(usernameRef(usernameChange.oldUsername));
+      if (usernameChange.newUsername) {
+        tx.set(usernameRef(usernameChange.newUsername), {
+          uid: usernameChange.uid,
+          organizationId: usernameChange.organizationId,
+          createdAt: new Date()
+        });
+      }
+    }
+  });
+}
+
+/** The change a request asks for, or null when the username stays as it is. */
+async function planUsernameChange(
+  requested: unknown,
+  user: { ref: FirebaseFirestore.DocumentReference; data: FirebaseFirestore.DocumentData },
+  organizationId: string
+): Promise<UsernameChange | null> {
+  if (requested === undefined) return null;
+  const newUsername = parseUsernameInput(requested);
+  const oldUsername = typeof user.data.username === 'string' ? user.data.username : null;
+  if (newUsername === oldUsername) return null;
+  if (newUsername !== null) await assertUsernameAvailable(newUsername, user.ref.id);
+  return { uid: user.ref.id, organizationId, oldUsername, newUsername };
+}
+
 /** Maps Firebase Auth failures of account changes to HTTP errors; anything else is returned unchanged. */
 function toAuthHttpError(error: unknown): unknown {
   const code = (error as { code?: string }).code;
@@ -1570,7 +1682,8 @@ export const getEmployees = endpoint('Get employees', async (_req, res, actor) =
 
 export const createEmployee = endpoint('Create employee', async (req, res, actor) => {
   assertAdmin(actor);
-  const { email, name, surname, position, phone, role, level, salary } = req.body;
+  const { email, name, surname, position, phone, role, level, salary, username: requestedUsername } = req.body;
+  const username = parseUsernameInput(requestedUsername);
   const employee = {
     email: requiredString(email, 'email'),
     name: requiredString(name, 'name'),
@@ -1580,6 +1693,7 @@ export const createEmployee = endpoint('Create employee', async (req, res, actor
     role: role === undefined ? 'EMPLOYEE' : parseStaffRole(role),
     level: level === undefined ? DEFAULT_EMPLOYEE_LEVEL : parseEmployeeLevel(level),
     organizationId: actor.organizationId,
+    ...(username !== null ? { username } : {}),
     ...(salary !== undefined && salary !== null ? { salary: parseSalary(salary) } : {})
   };
 
@@ -1590,12 +1704,13 @@ export const createEmployee = endpoint('Create employee', async (req, res, actor
       // The user document and its activity are written together or not at all.
       const batch = db.batch();
       batch.set(db.collection('users').doc(uidToUse), { ...employee, createdAt: new Date(), updatedAt: new Date() });
+      if (username !== null) addUsernameToBatch(batch, username, uidToUse, actor.organizationId);
       addActivityToBatch(batch, actor, 'employee_added', {
         userName: `${employee.name} ${employee.surname}`,
         position: employee.position,
         role: employee.role
       });
-      await batch.commit();
+      await commitUserBatch(batch, username);
     }
   );
   // Staff channels and accountant board membership are synced by onUserWritten after this commit.
@@ -1606,22 +1721,25 @@ export const createEmployee = endpoint('Create employee', async (req, res, actor
 
 // ----------------------------------------------------------------------------
 // Demo mode (DEMO_MODE=true): the demo accounts are public, so they must not be taken over or removed.
-// Accounts written by the seed carry `isDemoAccount: true`; accounts an admin creates later are ordinary.
+// Accounts written by the seed carry `isDemo: true`; accounts an admin creates later are ordinary.
 // ----------------------------------------------------------------------------
 
 function isDemoAccount(user: FirebaseFirestore.DocumentData): boolean {
-  return user.isDemoAccount === true;
+  return user.isDemo === true;
 }
 
-/** Demo accounts keep their e-mail and password (anyone can sign in with them). */
+/** Demo accounts keep their e-mail, username and password: the public demo depends on them. */
 function assertDemoCredentialsUnchanged(
   user: FirebaseFirestore.DocumentData,
-  changes: { email?: unknown; password?: unknown }
+  changes: { email?: unknown; password?: unknown; username?: unknown }
 ): void {
   if (!DEMO_MODE.value() || !isDemoAccount(user)) return;
   const emailChanged = typeof changes.email === 'string' && changes.email.toLowerCase() !== String(user.email).toLowerCase();
-  if (emailChanged || changes.password !== undefined) {
-    throw new HttpError(403, 'DEMO_ACCOUNT_CREDENTIALS_LOCKED', 'The e-mail and password of demo accounts cannot be changed');
+  // Sending the current username (or none, for an account without one) is not a change.
+  const requestedUsername = typeof changes.username === 'string' ? normalizeUsername(changes.username) : changes.username === null ? '' : undefined;
+  const usernameChanged = requestedUsername !== undefined && requestedUsername !== (typeof user.username === 'string' ? user.username : '');
+  if (emailChanged || changes.password !== undefined || usernameChanged) {
+    throw new HttpError(403, 'DEMO_ACCOUNT_CREDENTIALS_LOCKED', 'The e-mail, username and password of demo accounts cannot be changed');
   }
 }
 
@@ -1639,7 +1757,7 @@ function assertDemoAdminKeepsRole(user: FirebaseFirestore.DocumentData, newRole:
   }
 }
 
-const UPDATABLE_EMPLOYEE_FIELDS = ['name', 'surname', 'email', 'position', 'phone', 'role', 'level', 'password', 'salary'];
+const UPDATABLE_EMPLOYEE_FIELDS = ['name', 'surname', 'email', 'username', 'position', 'phone', 'role', 'level', 'password', 'salary'];
 
 export const updateEmployee = endpoint('Update employee', async (req, res, actor) => {
   assertAdmin(actor);
@@ -1651,6 +1769,7 @@ export const updateEmployee = endpoint('Update employee', async (req, res, actor
     throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported employee field(s): ${unknownFields.join(', ')}`);
   }
   assertDemoCredentialsUnchanged(employee.data, updateData);
+  const usernameChange = await planUsernameChange(updateData.username, employee, actor.organizationId);
 
   const changes: Record<string, unknown> = {};
   for (const field of ['name', 'surname', 'email'] as const) {
@@ -1688,7 +1807,7 @@ export const updateEmployee = endpoint('Update employee', async (req, res, actor
     }
   }
 
-  await employee.ref.update({ ...changes, updatedAt: new Date() });
+  await commitUserChanges([employee.ref], { ...changes, updatedAt: new Date() }, usernameChange);
   if (changes.role !== undefined || changes.level !== undefined) {
     await syncUserClaims(employee.ref.id);
   }
@@ -1705,8 +1824,18 @@ async function disableUser(ref: FirebaseFirestore.DocumentReference, extraRefs: 
   } catch (error) {
     throw toAuthHttpError(error);
   }
-  const marker = { deleted: true, deletedAt: new Date(), updatedAt: new Date() };
-  await Promise.all([ref, ...extraRefs].map(docRef => docRef.set(marker, { merge: true })));
+  // A deleted account gives its username back.
+  const username = (await ref.get()).data()?.username;
+  const marker = {
+    deleted: true,
+    deletedAt: new Date(),
+    updatedAt: new Date(),
+    ...(typeof username === 'string' ? { username: FieldValue.delete() } : {})
+  };
+  const batch = db.batch();
+  for (const docRef of [ref, ...extraRefs]) batch.set(docRef, marker, { merge: true });
+  if (typeof username === 'string') batch.delete(usernameRef(username));
+  await batch.commit();
 }
 
 export const deleteEmployee = endpoint('Delete employee', async (req, res, actor) => {
@@ -1744,8 +1873,9 @@ export const getClients = endpoint('Get clients', async (_req, res, actor) => {
 
 export const createClient = endpoint('Create client', async (req, res, actor) => {
   assertAdmin(actor);
-  const { name, email, phone, company, address, notes } = req.body;
+  const { name, email, phone, company, address, notes, username: requestedUsername } = req.body;
   const clientName = requiredString(name, 'name');
+  const username = parseUsernameInput(requestedUsername);
   const clientData = {
     organizationId: actor.organizationId,
     name: clientName,
@@ -1754,6 +1884,7 @@ export const createClient = endpoint('Create client', async (req, res, actor) =>
     company: optionalString(company, 'company') || clientName,
     address: optionalString(address, 'address'),
     notes: optionalString(notes, 'notes'),
+    ...(username !== null ? { username } : {}),
     role: 'client',
     status: 'active',
     projects: 0,
@@ -1771,15 +1902,16 @@ export const createClient = endpoint('Create client', async (req, res, actor) =>
       const batch = db.batch();
       batch.set(db.collection('clients').doc(uidToUse), { id: uidToUse, ...clientData });
       batch.set(db.collection('users').doc(uidToUse), { id: uidToUse, ...clientData });
+      if (username !== null) addUsernameToBatch(batch, username, uidToUse, actor.organizationId);
       addActivityToBatch(batch, actor, 'client_added', { userName: clientName, company: clientData.company });
-      await batch.commit();
+      await commitUserBatch(batch, username);
     }
   );
   // Client channel is created by onUserWritten after the users/{uid} document is written.
   res.status(201).json({ id: uid, tempPassword, ...clientData });
 });
 
-const UPDATABLE_CLIENT_FIELDS = ['name', 'email', 'phone', 'company', 'address', 'notes', 'status', 'password'];
+const UPDATABLE_CLIENT_FIELDS = ['name', 'email', 'username', 'phone', 'company', 'address', 'notes', 'status', 'password'];
 const CLIENT_STATUSES = ['active', 'inactive'];
 
 export const updateClient = endpoint('Update client', async (req, res, actor) => {
@@ -1792,6 +1924,7 @@ export const updateClient = endpoint('Update client', async (req, res, actor) =>
     throw new HttpError(400, 'VALIDATION_UNSUPPORTED_FIELDS', `Unsupported client field(s): ${unknownFields.join(', ')}`);
   }
   assertDemoCredentialsUnchanged(client.data, updateData);
+  const usernameChange = await planUsernameChange(updateData.username, client, actor.organizationId);
 
   const changes: Record<string, string> = {};
   for (const field of ['name', 'email'] as const) {
@@ -1820,10 +1953,7 @@ export const updateClient = endpoint('Update client', async (req, res, actor) =>
   }
 
   const fields = { ...changes, updatedAt: new Date().toISOString() };
-  await Promise.all([
-    client.ref.update(fields),
-    db.collection('clients').doc(client.ref.id).set(fields, { merge: true })
-  ]);
+  await commitUserChanges([client.ref, db.collection('clients').doc(client.ref.id)], fields, usernameChange);
   // Client channel name follows the users/{uid} write via onUserWritten.
   res.json({ success: true, message: 'Client updated successfully' });
 });

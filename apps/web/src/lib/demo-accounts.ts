@@ -1,19 +1,11 @@
 /**
- * Demo logins offered on the login page when NEXT_PUBLIC_DEMO_MODE=true.
- * They are the accounts created by the emulator seed (functions/src/seed/demo-data.ts);
- * this is the one place in the web app where credentials may be listed.
+ * The four roles of the public demo (`/demo`). Which seeded account a role signs in as is decided by the
+ * server (`demoEntry` marker on the user documents), not here: the web app knows no demo credentials at all.
  */
-export type DemoRole = 'admin' | 'employee' | 'accountant' | 'client'
+export const DEMO_ROLES = ['admin', 'accountant', 'employee', 'client'] as const
 
-export interface DemoAccount {
-  role: DemoRole
-  email: string
-  password: string
+export type DemoRole = (typeof DEMO_ROLES)[number]
+
+export function isDemoRole(value: unknown): value is DemoRole {
+  return typeof value === 'string' && (DEMO_ROLES as readonly string[]).includes(value)
 }
-
-export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
-  { role: 'admin', email: 'admin@spektif.com', password: 'admin123' },
-  { role: 'employee', email: 'lena.fischer@spektif.com', password: 'employee123' },
-  { role: 'accountant', email: 'marcus.hale@spektif.com', password: 'employee123' },
-  { role: 'client', email: 'bellavista@spektif.com', password: 'client123' },
-]

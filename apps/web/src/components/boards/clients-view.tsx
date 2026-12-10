@@ -27,6 +27,7 @@ import type { ClientSummary, StaffSummary } from '@/lib/api'
 interface ClientEditForm {
   name?: string
   email?: string
+  username?: string
   phone?: string
   company?: string
   address?: string
@@ -58,6 +59,7 @@ export function ClientsView({ session }: { session: Session }) {
     setEditForm({
       name: client.name,
       email: client.email,
+      username: client.username ?? '',
       phone: client.phone,
       company: client.company,
       address: client.address,
@@ -211,11 +213,23 @@ export function ClientsView({ session }: { session: Session }) {
                           placeholder={t('email')}
                           className="h-8 text-sm"
                         />
+                        <Input
+                          value={editForm.username || ''}
+                          onChange={(e) => setEditForm({...editForm, username: e.target.value.toLowerCase()})}
+                          placeholder={t('username')}
+                          aria-label={t('username')}
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          className="h-8 text-sm"
+                        />
                       </div>
                     ) : (
                       <>
                         <CardTitle className="text-base">{client.name}</CardTitle>
                         <p className="text-sm text-muted-foreground">{client.email}</p>
+                        {client.username ? (
+                          <p className="text-xs text-muted-foreground">@{client.username}</p>
+                        ) : null}
                       </>
                     )}
                   </div>

@@ -25,30 +25,54 @@
     "calendar": "Kalendarz",
     "features": "Funkcje",
     "menu": "Menu",
-    "primary": "Menu główne"
+    "primary": "Menu główne",
+    "demo": "Demo",
+    "agencySite": "Strona Spektif Group"
   },
   "auth": {
     "login": "Zaloguj się",
     "email": "Email",
     "password": "Hasło",
     "welcome": "Witamy",
-    "invalidCredentials": "Nieprawidłowy email lub hasło",
+    "invalidCredentials": "Nieprawidłowy e-mail, nazwa użytkownika lub hasło",
     "loginDescription": "Zaloguj się na konto {productName}",
-    "demoTitle": "Wypróbuj demo",
-    "demoAdmin": "Administrator",
-    "demoEmployee": "Pracownik",
-    "demoAccountant": "Księgowy",
-    "demoClient": "Klient",
     "registrationClosedTitle": "Rejestracja jest zamknięta w wersji demo",
     "registrationClosedDescription": "Ta wersja demo nie ma publicznej rejestracji. Konta tworzy administrator.",
     "backToLogin": "Wróć do logowania",
     "loginFailed": "Nie udało się zalogować. Spróbuj ponownie.",
     "eyebrow": "Logowanie",
-    "demoEyebrow": "Demo",
-    "demoAdminHint": "Panel administratora, tablice i zespół.",
-    "demoEmployeeHint": "Przypisane tablice i zadania.",
-    "demoAccountantHint": "Widok księgowości i wynagrodzeń.",
-    "demoClientHint": "Portal klienta i śledzenie projektów."
+    "identifier": "E-mail lub nazwa użytkownika",
+    "identifierPlaceholder": "imie@example.com lub nazwa użytkownika",
+    "rateLimited": "Zbyt wiele prób. Spróbuj ponownie za {seconds} s."
+  },
+  "demo": {
+    "eyebrow": "Demo",
+    "title": "Wypróbuj {productName} w dowolnej roli",
+    "intro": "Wybierz rolę, aby obejrzeć gotową przestrzeń roboczą agencji. Bez rejestracji i bez hasła: logujesz się jednym kliknięciem.",
+    "roleEyebrow": "Rola",
+    "enterAs": "Wejdź do dema jako {role}",
+    "resetNote": "Dane demo są resetowane co noc.",
+    "rateLimited": "Zbyt wiele prób. Spróbuj ponownie za {seconds} s.",
+    "unavailable": "Demo jest teraz niedostępne.",
+    "failed": "Nie udało się uruchomić dema. Spróbuj ponownie.",
+    "roles": {
+      "admin": {
+        "title": "Administrator",
+        "hint": "Panel administratora, tablice i zespół."
+      },
+      "accountant": {
+        "title": "Księgowy",
+        "hint": "Widok księgowości i wynagrodzeń."
+      },
+      "employee": {
+        "title": "Pracownik",
+        "hint": "Przypisane tablice i zadania."
+      },
+      "client": {
+        "title": "Klient",
+        "hint": "Portal klienta i śledzenie projektów."
+      }
+    }
   },
   "dashboard": {
     "recentActivity": "Ostatnia aktywność",
@@ -673,7 +697,16 @@
     "title": "Panel klienta",
     "completed": "Ukończone",
     "calendar": "Terminy",
-    "calendarEmpty": "Brak terminów."
+    "calendarEmpty": "Brak terminów.",
+    "welcome": "Tu zobaczysz stan swoich projektów i to, co zespół dla Ciebie zrobił.",
+    "activeHint": "Projekty w toku",
+    "completedHint": "Projekty ukończone",
+    "nextDue": "Najbliższy termin",
+    "noDue": "Brak terminu",
+    "projectsEmptyHint": "Projekty, do których agencja Cię doda, pojawią się tutaj.",
+    "workLogEmptyHint": "Ukończone prace i pliki pojawią się tutaj, gdy zespół je zapisze.",
+    "progressLabel": "Postęp: {title}",
+    "attachments": "{count, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}"
   },
   "clientStatus": {
     "active": "Aktywny",
@@ -716,7 +749,10 @@
       "fillAll": "Wypełnij wszystkie pola",
       "invalidEmail": "Podaj prawidłowy adres e-mail"
     },
-    "forbidden": "Pracownikami mogą zarządzać tylko administratorzy."
+    "forbidden": "Pracownikami mogą zarządzać tylko administratorzy.",
+    "username": "Nazwa użytkownika",
+    "usernamePlaceholder": "np. anna.kowalska",
+    "usernameHint": "Opcjonalnie. Pozwala tej osobie logować się nazwą użytkownika zamiast e-maila. 3-32 znaki: a-z, 0-9, \".\", \"_\", \"-\"."
   },
   "clients": {
     "title": "Klienci",
@@ -751,7 +787,10 @@
       "nameAndEmailRequired": "Nazwa i e-mail są wymagane"
     },
     "phonePlaceholder": "+48 600 123 456",
-    "forbidden": "Klientami mogą zarządzać tylko administratorzy."
+    "forbidden": "Klientami mogą zarządzać tylko administratorzy.",
+    "username": "Nazwa użytkownika",
+    "usernamePlaceholder": "np. bella-vista",
+    "usernameHint": "Opcjonalnie. Pozwala temu klientowi logować się nazwą użytkownika zamiast e-maila. 3-32 znaki: a-z, 0-9, \".\", \"_\", \"-\"."
   },
   "landing": {
     "eyebrow": "Przestrzeń agencji",
@@ -915,7 +954,9 @@
     "UNKNOWN_ERROR": "Coś poszło nie tak. Spróbuj ponownie.",
     "ACCOUNTING_AMOUNT_REQUIRED": "Wpisu bez kwoty nie można oznaczyć jako opłaconego.",
     "COMMENT_NOT_FOUND": "Nie znaleziono komentarza.",
-    "COMMENT_DELETE_FORBIDDEN": "Ten komentarz może usunąć tylko autor, administrator lub dyrektor."
+    "COMMENT_DELETE_FORBIDDEN": "Ten komentarz może usunąć tylko autor, administrator lub dyrektor.",
+    "USERNAME_TAKEN": "Ta nazwa użytkownika jest już zajęta.",
+    "USERNAME_INVALID": "Nazwa użytkownika musi mieć {min}-{max} znaków: litery a-z, cyfry, \".\", \"_\" lub \"-\"."
   },
   "privacy": {
     "eyebrow": "Prawne",

@@ -19,6 +19,11 @@ const TONES = {
 
 export type ChipTone = keyof typeof TONES | 'neutral'
 
+/** The gradient and ink of a state tone, for elements that are not a `Chip` but must look like one (calendar entries). */
+export function chipToneStyle(tone: keyof typeof TONES): { background: string; color: string } {
+  return TONES[tone]
+}
+
 export interface ChipProps extends React.HTMLAttributes<HTMLSpanElement> {
   tone?: ChipTone
   /** A palette pair (e.g. from `paletteFor(id)`) overrides the tone. */

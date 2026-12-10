@@ -134,7 +134,7 @@ async function main() {
     console.log('  Data of other organizations and of other Auth users is not touched.');
   }
   console.log('');
-  console.log(`Then it will create ${accounts.length} Auth users with the demo passwords and write the demo data:`);
+  console.log(`Then it will create ${accounts.length} Auth users with random passwords (nobody knows them; the demo page signs in with custom tokens) and write the demo data:`);
   for (const account of accounts) {
     console.log(`  ${account.email}`);
   }

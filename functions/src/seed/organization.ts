@@ -3,7 +3,7 @@
  * emulator endpoint (`seedDatabase`), the production CLI (`scripts/seed-production.mjs`) and the nightly
  * `resetDemo` all share it. It never reads params or the environment.
  */
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import { Auth } from 'firebase-admin/auth';
 import { FieldValue, Firestore, Timestamp } from 'firebase-admin/firestore';
 import { Storage } from 'firebase-admin/storage';
@@ -26,11 +26,11 @@ export interface SeedOptions {
   reset: boolean;
 }
 
+/** A demo account the seed created. Its password is random and nobody (not even this result) knows it. */
 export interface SeedLogin {
   role: string;
   name: string;
   email: string;
-  password: string;
 }
 
 export interface SeedResult {
@@ -43,6 +43,11 @@ export class OrganizationNotEmptyError extends Error {
   constructor(public readonly organizationId: string) {
     super(`Organization "${organizationId}" already has data; pass reset to wipe and reseed it`);
   }
+}
+
+/** A fresh random password for a demo account. It is handed to Firebase Auth and then dropped: never logged or stored. */
+function randomDemoPassword(): string {
+  return randomBytes(24).toString('base64url');
 }
 
 function accountingEntries(db: Firestore, organizationId: string) {
@@ -98,6 +103,9 @@ export async function wipeOrganization(
       throw new Error(`Could not delete ${result.failureCount} Auth user(s): ${result.errors.map(e => e.error.message).join('; ')}`);
     }
   }
+  // Usernames of the organization's accounts are released with them.
+  const usernames = await db.collection('usernames').where('organizationId', '==', organizationId).get();
+  await Promise.all(usernames.docs.map(doc => doc.ref.delete()));
   for (const collectionName of ['users', 'clients']) {
     const snapshot = await db.collection(collectionName).where('organizationId', '==', organizationId).get();
     // recursiveDelete also removes the notifications under users/{uid}.
@@ -180,12 +188,12 @@ export async function seedOrganization(
   });
 
   for (const user of staff) {
-    const { level, team, monthlySalaryEur, password, ...rest } = user;
+    const { level, team, monthlySalaryEur, demoEntry, ...rest } = user;
     // Passwords live in Firebase Auth only; the uid is the document id.
     await auth.createUser({
       uid: user.id,
       email: user.email,
-      password,
+      password: randomDemoPassword(),
       displayName: `${user.name} ${user.surname}`
     });
     const userDoc = {
@@ -194,8 +202,10 @@ export async function seedOrganization(
       ...(level ? { level } : {}),
       ...(team ? { team } : {}),
       organizationId,
-      // Marks the account as part of the public demo: with DEMO_MODE on, the backend protects it.
-      isDemoAccount: true,
+      // Marks the account as part of the public demo: with DEMO_MODE on, the backend protects it, and the
+      // sign-in form never accepts it (its password is random; the demo page signs in with a custom token).
+      isDemo: true,
+      ...(demoEntry ? { demoEntry } : {}),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     };
@@ -205,11 +215,11 @@ export async function seedOrganization(
   }
 
   for (const client of DEMO_CLIENTS) {
-    const { password, ...clientFields } = client;
+    const { demoEntry, ...clientFields } = client;
     await auth.createUser({
       uid: client.id,
       email: client.email,
-      password,
+      password: randomDemoPassword(),
       displayName: client.name
     });
     const clientDoc = {
@@ -225,7 +235,8 @@ export async function seedOrganization(
       role: 'client',
       deleted: false,
       organizationId,
-      isDemoAccount: true,
+      isDemo: true,
+      ...(demoEntry ? { demoEntry } : {}),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     };
@@ -458,26 +469,26 @@ export async function seedOrganization(
   counts.messages = chat.messages;
 
   const logins = [
-    ...staff.map(user => ({ role: user.role, name: `${user.name} ${user.surname}`, email: user.email, password: user.password })),
-    ...DEMO_CLIENTS.map(client => ({ role: 'client', name: client.name, email: client.email, password: client.password }))
+    ...staff.map(user => ({ role: user.role, name: `${user.name} ${user.surname}`, email: user.email })),
+    ...DEMO_CLIENTS.map(client => ({ role: 'client', name: client.name, email: client.email }))
   ];
   return { counts, logins };
 }
 
 
-/** Human-readable summary of a seed run (counts and the demo logins). */
+/** Human-readable summary of a seed run (counts and the demo accounts; they have no known passwords). */
 export function formatSeedSummary(counts: Record<string, number>, logins: SeedLogin[]): string {
   const countLines = Object.entries(counts).map(([name, value]) => `  ${name.padEnd(18)} ${value}`);
   const loginLines = logins.map(login =>
-    `  ${login.role.padEnd(11)} ${login.name.padEnd(32)} ${login.email.padEnd(34)} ${login.password}`);
+    `  ${login.role.padEnd(11)} ${login.name.padEnd(32)} ${login.email}`);
   return [
     'Seed summary',
     '',
     'Documents written:',
     ...countLines,
     '',
-    'Logins:',
-    `  ${'role'.padEnd(11)} ${'name'.padEnd(32)} ${'email'.padEnd(34)} password`,
+    'Demo accounts (random passwords, sign in through /demo):',
+    `  ${'role'.padEnd(11)} ${'name'.padEnd(32)} email`,
     ...loginLines
   ].join('\n');
 }

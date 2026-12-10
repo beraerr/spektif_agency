@@ -9,10 +9,12 @@ import { apiClient } from '@/lib/api'
 import { toast } from 'sonner'
 import { useTranslations } from 'next-intl'
 import { useErrorMessage } from '@/hooks/use-error-message'
+import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH, USERNAME_PATTERN } from '@/lib/username'
 
 interface CreateClientData {
   name: string
   email: string
+  username: string
   phone?: string
   company?: string
   address?: string
@@ -37,6 +39,7 @@ export function CreateClientModal({
   const [formData, setFormData] = useState<CreateClientData>({
     name: '',
     email: '',
+    username: '',
     phone: '',
     company: '',
     address: '',
@@ -61,6 +64,7 @@ export function CreateClientModal({
       const created = await apiClient.createClient({
         name: formData.name,
         email: formData.email,
+        username: formData.username || undefined,
         phone: formData.phone || undefined,
         company: formData.company || undefined,
         address: formData.address || undefined,
@@ -71,6 +75,7 @@ export function CreateClientModal({
       setFormData({
         name: '',
         email: '',
+        username: '',
         phone: '',
         company: '',
         address: '',
@@ -119,6 +124,25 @@ export function CreateClientModal({
               className="bg-background border-input"
               required
             />
+          </div>
+
+          {/* Username (optional second way to sign in) */}
+          <div className="space-y-2">
+            <Label htmlFor="username">{t('username')}</Label>
+            <Input
+              id="username"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              minLength={USERNAME_MIN_LENGTH}
+              maxLength={USERNAME_MAX_LENGTH}
+              pattern={USERNAME_PATTERN.source}
+              placeholder={t('usernamePlaceholder')}
+              value={formData.username}
+              onChange={(e) => handleInputChange('username', e.target.value.toLowerCase())}
+              className="bg-background border-input"
+            />
+            <p className="text-xs text-muted-foreground">{t('usernameHint')}</p>
           </div>
 
           {/* Phone */}
