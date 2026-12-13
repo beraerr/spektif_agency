@@ -53,7 +53,7 @@ function Indicator() {
 }
 
 /**
- * The floating glass dock of phones and tablets (below 1024 px): a pill at the bottom, safe-area aware, with at most
+ * The floating glass dock of phones (below 768 px): a pill at the bottom, safe-area aware, with at most
  * five entries. The last one can be "More", which opens a sheet with the remaining items and the settings.
  * Pages give their content bottom padding (`DOCK_CLEARANCE`) so nothing hides behind it.
  */
@@ -64,10 +64,11 @@ export function MobileDock({ label, items, activeId, more }: MobileDockProps) {
     <>
       <nav
         aria-label={label}
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] print:hidden lg:hidden"
+        data-mobile-dock
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] print:hidden md:hidden"
       >
         <LayoutGroup id="dock">
-          <ul className="glass-blur pointer-events-auto flex w-full max-w-md items-center justify-between gap-1 rounded-full border border-glass-ring bg-glass-fill p-1.5 shadow-brand">
+          <ul className="shell-dock glass-blur pointer-events-auto flex w-full max-w-md items-center justify-between gap-1 rounded-full border border-glass-ring p-1.5 shadow-brand">
             {items.map(item => {
               const active = item.id === activeId
               const Icon = item.icon
@@ -153,4 +154,4 @@ export function MobileDock({ label, items, activeId, more }: MobileDockProps) {
 }
 
 /** Bottom padding that keeps the last content row clear of the dock (phones and tablets only). */
-export const DOCK_CLEARANCE = 'pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0'
+export const DOCK_CLEARANCE = 'pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0'

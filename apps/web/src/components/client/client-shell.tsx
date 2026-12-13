@@ -50,7 +50,7 @@ export function ClientShell({ children }: { children: ReactNode }) {
               <DropdownMenu>
                 <DropdownMenuTrigger
                   aria-label={tShell('userMenu')}
-                  className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+                  className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
                 >
                   <PersonAvatar id={user.id} name={user.name ?? ''} size="md" />
                 </DropdownMenuTrigger>

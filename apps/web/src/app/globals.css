@@ -59,6 +59,11 @@
     --glass-hover: #0a0e140d;
     --brand-shadow: 0 1px 2px #00000014, 0 16px 48px -20px #00000029;
 
+    /* Soft vertical tint over glass for the staff/client sidebar and a lighter wash for the phone dock. */
+    --shell-sidebar-tint: linear-gradient(180deg, #44a82b14 0%, #2aa9a10f 48%, #350ffd0a 100%);
+    --shell-sidebar-edge: linear-gradient(180deg, #44a82b66 0%, #2aa9a14d 50%, #350ffd40 100%);
+    --shell-dock-tint: linear-gradient(180deg, #44a82b12 0%, #2aa9a10a 100%);
+
     --sidebar-background: 210 25% 96%;
     --sidebar-foreground: 216 33% 6%;
     --header-background: 0 0% 100%;
@@ -156,6 +161,11 @@
     --glass-edge: #f7fdff1a;
     --glass-hover: #f7fdff12;
     --brand-shadow: 0 1px 2px #0009, 0 24px 70px -20px #000000e6;
+
+    /* Deep navy → indigo/green wash over the dark glass fill. */
+    --shell-sidebar-tint: linear-gradient(180deg, #0a1628a6 0%, #12221880 42%, #1a153866 100%);
+    --shell-sidebar-edge: linear-gradient(180deg, #51b03073 0%, #350ffd59 50%, #3fc8c040 100%);
+    --shell-dock-tint: linear-gradient(180deg, #51b03014 0%, #350ffd10 100%);
 
     --sidebar-background: 217 35% 7%;
     --sidebar-foreground: 214 41% 97%;
@@ -397,6 +407,26 @@
 .glass-blur {
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+/*
+ * Staff + client sidebars: glass fill with a soft brand vertical wash and a 1px gradient edge on the right.
+ * Phone dock uses a lighter wash of the same tokens. Active nav markers stay on --gradient-brand.
+ */
+.shell-sidebar {
+  background-color: var(--glass-fill);
+  background-image:
+    var(--shell-sidebar-edge),
+    var(--shell-sidebar-tint);
+  background-size: 1px 100%, auto;
+  background-position: right top, 0 0;
+  background-repeat: no-repeat, no-repeat;
+}
+
+.shell-dock {
+  background-color: var(--glass-fill);
+  background-image: var(--shell-dock-tint);
+  background-repeat: no-repeat;
 }
 
 .glass-card::before,

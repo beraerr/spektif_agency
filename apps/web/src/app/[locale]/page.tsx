@@ -76,7 +76,7 @@ export default function HomePage() {
       <main className="relative z-10">
         <section
           className={cn(
-            'mx-auto flex min-h-[100svh] max-w-5xl flex-col justify-center px-6 pb-16 pt-28 md:pt-32',
+            'mx-auto flex min-h-[100svh] max-w-5xl flex-col justify-center px-6 pb-16 pt-24 sm:pt-28 md:pt-32',
             !reduceMotion && 'animate-hero-enter'
           )}
         >

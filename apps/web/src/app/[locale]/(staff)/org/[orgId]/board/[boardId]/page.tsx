@@ -24,6 +24,7 @@ import { toCardData } from '@/lib/board-cards'
 import { useErrorMessage } from '@/hooks/use-error-message'
 import { toast } from 'sonner'
 import { CardModal } from '@/components/board/card-modal'
+import { BoardViewTabs } from '@/components/board/board-view-tabs'
 import { PageHeader } from '@/components/shell/page-header'
 import { usePeople } from '@/hooks/use-people'
 import {
@@ -217,6 +218,7 @@ export default function BoardPage() {
   if (status !== 'ready' || !board) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
+        <PageHeader title={t('board.untitled')} titleAddon={<BoardViewTabs />} />
         <GlassCard variant="raised" className="flex max-w-sm flex-col items-center gap-3 p-8 text-center">
           {status === 'loading' ? (
             <>
@@ -251,6 +253,7 @@ export default function BoardPage() {
       <PageHeader
         title={board.title || t('board.untitled')}
         breadcrumbs={[{ label: t('shell.nav.boards'), href: `/org/${orgId}/boards` }]}
+        titleAddon={<BoardViewTabs />}
         actions={
           <>
             <DropdownMenu>

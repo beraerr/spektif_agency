@@ -8,8 +8,9 @@ type GridBackdropProps = {
 }
 
 /**
- * Full-bleed field, fixed behind the whole page (so it never ends with the hero when the page scrolls), with a fine perspective grid, intersection markers and soft green glows on the left and the
- * right (large radius, no hard edge; a faint noise layer keeps the gradients free of banding). Pure CSS/SVG — no WebGL. Drift is disabled when the user prefers reduced motion.
+ * Full-bleed field fixed behind the whole page (so the green continues while scrolling). Soft elliptical
+ * radial glows — no hard edges, no tiling seams. Uses a fixed-position layer (not `background-attachment:
+ * fixed`) so iOS Safari keeps the wash in place. Drift is off when the user prefers reduced motion.
  */
 export function GridBackdrop({ className }: GridBackdropProps) {
   const reduceMotion = usePrefersReducedMotion()
@@ -25,24 +26,23 @@ export function GridBackdrop({ className }: GridBackdropProps) {
     >
       <div className="absolute inset-0 bg-surface-sunk" />
 
-      {/* Green light on both sides. Large radius, no hard edge; the colour comes from --grid-glow-green (stronger in dark). */}
+      {/*
+        One oversized lights layer (like AppBackdrop): multiple soft ellipses that blend in the centre.
+        Separate circular divs used to leave a hard vertical seam on narrow phones.
+      */}
       <div
-        className="absolute -left-1/4 top-[-10%] h-[70%] w-[70%] rounded-full"
+        className={cn(
+          'absolute inset-[-20%]',
+          !reduceMotion && 'animate-grid-drift'
+        )}
         style={{
-          background: 'radial-gradient(circle at center, var(--grid-glow-green) 0%, transparent 68%)',
-        }}
-      />
-      <div
-        className="absolute -right-1/4 top-[-5%] h-[70%] w-[70%] rounded-full"
-        style={{
-          background: 'radial-gradient(circle at center, var(--grid-glow-green) 0%, transparent 68%)',
-        }}
-      />
-      <div
-        className="absolute -right-1/5 bottom-[-15%] h-[65%] w-[65%] rounded-full opacity-50"
-        style={{
-          background:
-            'radial-gradient(circle at center, color-mix(in srgb, hsl(var(--brand-indigo)) 28%, transparent) 0%, transparent 70%)',
+          backgroundImage: [
+            'radial-gradient(ellipse 70% 55% at 12% 18%, var(--grid-glow-green) 0%, transparent 72%)',
+            'radial-gradient(ellipse 68% 58% at 88% 22%, var(--grid-glow-green) 0%, transparent 72%)',
+            'radial-gradient(ellipse 90% 50% at 50% 42%, color-mix(in srgb, var(--grid-glow-green) 55%, transparent) 0%, transparent 70%)',
+            'radial-gradient(ellipse 75% 55% at 70% 88%, color-mix(in srgb, hsl(var(--brand-indigo)) 22%, transparent) 0%, transparent 72%)',
+            'radial-gradient(ellipse 80% 50% at 20% 92%, color-mix(in srgb, var(--grid-glow-green) 40%, transparent) 0%, transparent 75%)',
+          ].join(', '),
         }}
       />
 
@@ -98,11 +98,12 @@ export function GridBackdrop({ className }: GridBackdropProps) {
         </svg>
       </div>
 
+      {/* Soften toward the page bottom without cutting the green wash short. */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(to bottom, transparent 50%, hsl(var(--background) / 0.85) 100%)',
+            'linear-gradient(to bottom, transparent 58%, hsl(var(--background) / 0.45) 100%)',
         }}
       />
     </div>

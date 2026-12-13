@@ -149,7 +149,7 @@ export function SidebarContent({ user, collapsed, onToggleCollapsed, onNavigate 
             onClick={onToggleCollapsed}
             aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
             className={cn(
-              'hidden w-full items-center gap-3 rounded-inner px-3 py-2 font-ui text-xs font-medium text-foreground-3 transition-colors hover:bg-glass-hover hover:text-foreground lg:flex',
+              'hidden w-full items-center gap-3 rounded-inner px-3 py-2 font-ui text-xs font-medium text-foreground-3 transition-colors hover:bg-glass-hover hover:text-foreground md:flex',
               collapsed && 'justify-center px-0',
               focusRing
             )}
@@ -173,8 +173,9 @@ export function Sidebar({ className, ...props }: SidebarProps) {
   return (
     <aside
       data-collapsed={props.collapsed ? 'true' : 'false'}
+      data-shell-sidebar
       className={cn(
-        'glass-card glass-blur my-3 ml-3 hidden shrink-0 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block',
+        'shell-sidebar glass-card glass-blur my-3 ml-3 hidden shrink-0 transition-[width] duration-300 ease-out motion-reduce:transition-none md:block',
         props.collapsed ? 'w-[4.5rem]' : 'w-64',
         className
       )}

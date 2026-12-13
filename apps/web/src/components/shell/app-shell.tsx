@@ -16,6 +16,7 @@ import { UserMenuItems } from '@/components/shell/user-menu'
 import { PersonAvatar } from '@/components/brand/person-avatar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { useSidebarCollapsed } from '@/hooks/use-sidebar-state'
 
 function useIsApplePlatform(): boolean {
@@ -39,7 +40,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const tRole = useTranslations('organization.roles')
   const { data: session } = useSession()
   const user = session?.user
-  const [collapsed, setCollapsed] = useSidebarCollapsed(user?.id)
+  const [savedCollapsed, setSavedCollapsed] = useSidebarCollapsed(user?.id)
+  const mdToLg = useMediaQuery('(min-width: 768px) and (max-width: 1023.98px)')
+  const [mdExpanded, setMdExpanded] = useState(false)
+  const collapsed = mdToLg ? !mdExpanded : savedCollapsed
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
@@ -57,6 +61,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
+
+  useEffect(() => {
+    if (!mdToLg) setMdExpanded(false)
+  }, [mdToLg])
 
   const context = useMemo(() => ({ titleSlot, actionsSlot, openPalette }), [titleSlot, actionsSlot, openPalette])
 
@@ -82,7 +90,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="relative z-10 flex h-screen flex-col">
         <DemoBanner />
         <div className="flex min-h-0 flex-1">
-          <Sidebar user={sidebarUser} collapsed={collapsed} onToggleCollapsed={() => setCollapsed(!collapsed)} />
+          <Sidebar
+            user={sidebarUser}
+            collapsed={collapsed}
+            onToggleCollapsed={() => {
+              if (mdToLg) setMdExpanded((open) => !open)
+              else setSavedCollapsed(!savedCollapsed)
+            }}
+          />
 
           <div className="flex min-w-0 flex-1 flex-col">
             <header className="flex h-16 shrink-0 items-center gap-3 px-4 sm:px-6">
@@ -102,11 +117,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </kbd>
               </button>
               <NotificationBell />
-              {/* Below 1024 px there is no sidebar, so the account menu lives in the top bar. */}
+              {/* Below md there is no sidebar, so the account menu lives in the top bar. */}
               <DropdownMenu>
                 <DropdownMenuTrigger
                   aria-label={t('userMenu')}
-                  className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+                  className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
                 >
                   <PersonAvatar id={sidebarUser.id} name={sidebarUser.name} size="md" />
                 </DropdownMenuTrigger>

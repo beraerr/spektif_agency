@@ -109,6 +109,41 @@ describe('landing headline (descender regression)', () => {
   })
 })
 
+describe('landing mobile chrome', () => {
+  it('uses a fixed full-viewport backdrop (iOS-safe) with soft radial washes, not tiled side circles', () => {
+    renderInLocale('en', <HomePage />)
+    const backdrop = document.querySelector('[aria-hidden="true"].fixed.inset-0')
+    expect(backdrop).toBeTruthy()
+    expect(backdrop?.className).toMatch(/\bfixed\b/)
+    expect(backdrop?.className).toMatch(/\binset-0\b/)
+    // Lights live as background-image ellipses on one layer — no absolute left/right circle siblings.
+    const lights = backdrop?.querySelector(':scope > .absolute.inset-\\[-20\\%\\], :scope > [class*="inset-[-20%]"]')
+      ?? Array.from(backdrop?.children ?? []).find((node) =>
+        (node as HTMLElement).style?.backgroundImage?.includes('radial-gradient')
+      )
+    expect(lights).toBeTruthy()
+    expect((lights as HTMLElement).style.backgroundImage).toMatch(/radial-gradient/)
+    expect((lights as HTMLElement).style.backgroundImage).toMatch(/ellipse/)
+  })
+
+  it('shrinks the logo pill and menu below sm so the hero can sit higher', () => {
+    renderInLocale('en', <HomePage />)
+    const header = screen.getByRole('banner')
+    expect(header.className).toMatch(/\bpt-3\b/)
+    expect(header.className).toMatch(/\bsm:pt-4\b/)
+    const home = screen.getByRole('link', { name: 'Spektif Studio home' })
+    // Brand pill: h-10 on phones, h-12 from sm.
+    expect(home.className).toMatch(/\bh-10\b/)
+    expect(home.className).toMatch(/\bsm:h-12\b/)
+    const menu = screen.getByRole('button', { name: 'Menu' })
+    expect(menu.className).toMatch(/\bsize-10\b/)
+    expect(menu.className).toMatch(/\bsm:size-12\b/)
+    const hero = screen.getByRole('heading', { level: 1 }).closest('section')
+    expect(hero?.className).toMatch(/\bpt-24\b/)
+    expect(hero?.className).toMatch(/\bsm:pt-28\b/)
+  })
+})
+
 describe('landing links', () => {
   it.each(LOCALES)('links "Spektif Group" to the agency site in a new tab, safely (%s)', (locale) => {
     renderInLocale(locale, <HomePage />)

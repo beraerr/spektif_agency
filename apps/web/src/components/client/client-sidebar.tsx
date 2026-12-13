@@ -47,7 +47,8 @@ export function ClientSidebar({ userId, userName, roleLabel, onNavigate }: Clien
   return (
     <aside
       aria-label={tShell('primaryNav')}
-      className="hidden h-full w-[16.5rem] shrink-0 flex-col border-r border-hairline bg-glass-fill/80 glass-blur lg:flex"
+      data-shell-sidebar
+      className="shell-sidebar glass-blur hidden h-full w-[16.5rem] shrink-0 flex-col md:flex"
     >
       <div className="flex h-16 shrink-0 items-center gap-2.5 px-4">
         <Link href="/client/dashboard" onClick={onNavigate} className={cn('flex items-center gap-2.5 rounded-inner', focusRing)}>

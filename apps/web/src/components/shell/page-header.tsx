@@ -16,6 +16,8 @@ interface PageHeaderProps {
   title: string
   /** Parents of this page, outermost first; the page itself is the title. */
   breadcrumbs?: Crumb[]
+  /** Sits in the title row (board view tabs). */
+  titleAddon?: ReactNode
   /** Page-specific controls, shown in the top bar before the palette trigger and the bell. */
   actions?: ReactNode
 }
@@ -24,7 +26,7 @@ interface PageHeaderProps {
  * What a page puts into the top bar of the `AppShell`: its title, breadcrumbs and actions.
  * Renders nothing in place; the content appears in the shell's slots.
  */
-export function PageHeader({ title, breadcrumbs = [], actions }: PageHeaderProps) {
+export function PageHeader({ title, breadcrumbs = [], titleAddon, actions }: PageHeaderProps) {
   const t = useTranslations('shell')
   const { titleSlot, actionsSlot } = useShell()
 
@@ -49,7 +51,10 @@ export function PageHeader({ title, breadcrumbs = [], actions }: PageHeaderProps
                   ))}
                 </nav>
               ) : null}
-              <h1 className="type-title truncate text-foreground">{title}</h1>
+              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                <h1 className="type-title min-w-0 truncate text-foreground">{title}</h1>
+                {titleAddon}
+              </div>
             </div>,
             titleSlot
           )

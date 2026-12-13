@@ -16,6 +16,7 @@ import { useCardModal } from '@/hooks/use-card-modal'
 import { useNow } from '@/hooks/use-now'
 import { toCardData } from '@/lib/board-cards'
 import { cardEntries, itemEntries, type CalendarEntry } from '@/lib/calendar'
+import { BoardViewTabs } from '@/components/board/board-view-tabs'
 import { PageHeader } from '@/components/shell/page-header'
 
 /** What the item dialog shows: a new item on a day, or an existing item (looked up live, so it follows changes). */
@@ -62,6 +63,7 @@ export default function BoardCalendarPage() {
   if (status !== 'ready' || !board) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
+        <PageHeader title={tBoard('untitled')} titleAddon={<BoardViewTabs />} />
         <GlassCard variant="raised" className="flex max-w-sm flex-col items-center gap-3 p-8 text-center">
           {status === 'loading' ? (
             <>
@@ -91,6 +93,7 @@ export default function BoardCalendarPage() {
       <PageHeader
         title={board.title || tBoard('untitled')}
         breadcrumbs={[{ label: tShell('nav.boards'), href: `/org/${orgId}/boards` }]}
+        titleAddon={<BoardViewTabs />}
         actions={<Chip>{t('cardsPlanned', { count: cardCount })}</Chip>}
       />
 

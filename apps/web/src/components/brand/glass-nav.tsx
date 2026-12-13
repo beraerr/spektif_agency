@@ -71,14 +71,14 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
   const [open, setOpen] = useState(false)
 
   return (
-    <header className={cn('pointer-events-none fixed inset-x-0 top-0 z-40 px-4 pt-4', className)}>
-      {/* Every item of this row is exactly h-12 and centred on the row, so the pills line up at every breakpoint. */}
-      <div className="pointer-events-auto mx-auto flex h-12 max-w-5xl items-center justify-between gap-3">
+    <header className={cn('pointer-events-none fixed inset-x-0 top-0 z-40 px-3 pt-3 sm:px-4 sm:pt-4', className)}>
+      {/* Row height: 40px below sm, 48px from sm up — pills and the menu button share that height. */}
+      <div className="pointer-events-auto mx-auto flex h-10 max-w-5xl items-center justify-between gap-2 sm:h-12 sm:gap-3">
         <Link
           href="/"
           aria-label={t('homeLink')}
           className={cn(
-            'inline-flex h-12 shrink-0 items-center gap-2.5 self-center rounded-full border border-glass-ring bg-glass-fill px-4 shadow-brand glass-blur',
+            'inline-flex h-10 shrink-0 items-center gap-2 self-center rounded-full border border-glass-ring bg-glass-fill px-3 shadow-brand glass-blur sm:h-12 sm:gap-2.5 sm:px-4',
             focusRing
           )}
         >
@@ -87,9 +87,9 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
             alt=""
             width={32}
             height={32}
-            className="size-8 shrink-0 object-contain"
+            className="size-7 shrink-0 object-contain sm:size-8"
           />
-          <span className="whitespace-nowrap py-1 font-display text-sm font-bold leading-normal tracking-[-0.01em] text-foreground">
+          <span className="whitespace-nowrap py-0.5 font-display text-xs font-bold leading-normal tracking-[-0.01em] text-foreground sm:py-1 sm:text-sm">
             {config.productName}
           </span>
         </Link>
@@ -111,7 +111,7 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
         <button
           type="button"
           className={cn(
-            'inline-flex size-12 shrink-0 items-center justify-center rounded-full border border-glass-ring bg-glass-fill text-foreground shadow-brand glass-blur md:hidden',
+            'inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-glass-ring bg-glass-fill text-foreground shadow-brand glass-blur sm:size-12 md:hidden',
             focusRing
           )}
           aria-expanded={open}
