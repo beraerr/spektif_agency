@@ -32,7 +32,7 @@ interface Notification {
   readAt: Timestamp | null;
 }
 
-const tokens = { admin: '', employee: '', colleague: '' };
+const tokens = { admin: '', employee: '', colleague: '', client: '' };
 const ids = { employee: accounts.employee.id, admin: DEMO_ADMIN.id, colleague: '', outsider: '', client: DEMO_CLIENTS[0].id };
 let boardId = '';
 let todoListId = '';
@@ -86,6 +86,7 @@ beforeAll(async () => {
   tokens.admin = (await signInAs(accounts.admin)).idToken;
   tokens.employee = (await signInAs(accounts.employee)).idToken;
   tokens.colleague = (await signInAs({ id: colleague?.id ?? '' })).idToken;
+  tokens.client = (await signInAs(accounts.client)).idToken;
 
   boardTitle = 'Notification board';
   const board = await call('createBoard', { token: tokens.admin, body: { title: boardTitle } });
@@ -309,6 +310,32 @@ describe('comment notifications', () => {
     expect(notification?.commentPreview).toBe(text.slice(0, NOTIFICATION_COMMENT_PREVIEW_LENGTH));
     expect((await settledNotifications(ids.admin, cardId)).filter(item => item.type !== 'card_member_added')).toEqual([]);
     expect(await notificationsOf(ids.client, cardId)).toEqual([]);
+  });
+
+  it('sends client_comment to staff members when the client comments', async () => {
+    const cardId = await createCard({ title: 'Client feedback' });
+    await addMember(cardId, ids.admin);
+    await addMember(cardId, ids.employee);
+    await addMember(cardId, ids.client);
+    const posted = await call('createComment', {
+      token: tokens.client,
+      body: { cardId, boardId, text: 'Please keep the rose accent' }
+    });
+    expect(posted.status, posted.text).toBe(200);
+    const commentId = (posted.body as { id: string }).id;
+
+    const found = await waitForNotifications(
+      ids.employee,
+      cardId,
+      list => list.some(item => item.type === 'client_comment' && item.commentId === commentId)
+    );
+    expect(found.find(item => item.commentId === commentId)).toMatchObject({
+      type: 'client_comment',
+      actorId: ids.client,
+      cardTitle: 'Client feedback',
+      commentId
+    });
+    expect((await notificationsOf(ids.client, cardId)).filter(item => item.commentId === commentId)).toEqual([]);
   });
 
   it('sends one comment_mention, not two, to a mentioned member and card_comment to the others', async () => {

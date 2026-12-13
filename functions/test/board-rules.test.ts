@@ -58,7 +58,7 @@ async function writeBoard(db: Db, boardId: string, board: Record<string, unknown
     title: 'Shoot day', date: '2026-03-14', type: 'event', completed: false, organizationId: board.organizationId, createdBy: MEMBER.uid
   });
   await db.doc(`boards/${boardId}/cards/${CARD_ID}/comments/${COMMENT_ID}`).set({
-    text: 'Hello', authorId: MEMBER.uid, createdAt: Timestamp.now()
+    text: 'Hello', authorId: MEMBER.uid, createdAt: Timestamp.now(), visibleToClient: false
   });
 }
 
@@ -256,4 +256,107 @@ describe('board rules: writing', () => {
       await assertFails(db().doc(`${itemPath}/${ITEM_ID}`).delete());
     });
   }
+});
+
+describe('board rules: client-visible comments', () => {
+  const CLIENT_CARD = 'client-member-card';
+  const FOREIGN_CARD = 'other-client-card';
+  const ADMIN_CARD = 'admin-card';
+  const VISIBLE = 'visible-comment';
+  const HIDDEN = 'hidden-comment';
+  const FOREIGN_COMMENT = 'foreign-visible';
+  const ADMIN_COMMENT = 'admin-visible';
+
+  beforeAll(async () => {
+    await environment.withSecurityRulesDisabled(async context => {
+      const db = context.firestore();
+      const boardPath = `boards/${BOARDS.open}`;
+      await db.doc(`${boardPath}/cards/${CLIENT_CARD}`).set({
+        title: 'Client card',
+        listId: LIST_ID,
+        position: 1,
+        archived: false,
+        memberIds: [CLIENT.uid, MEMBER.uid],
+        scopes: [],
+        organizationId
+      });
+      await db.doc(`${boardPath}/cards/${CLIENT_CARD}/comments/${VISIBLE}`).set({
+        text: 'Client may see this',
+        authorId: MEMBER.uid,
+        createdAt: Timestamp.now(),
+        visibleToClient: true
+      });
+      await db.doc(`${boardPath}/cards/${CLIENT_CARD}/comments/${HIDDEN}`).set({
+        text: 'Internal only',
+        authorId: MEMBER.uid,
+        createdAt: Timestamp.now(),
+        visibleToClient: false
+      });
+      await db.doc(`${boardPath}/cards/${FOREIGN_CARD}`).set({
+        title: 'Someone else',
+        listId: LIST_ID,
+        position: 2,
+        archived: false,
+        memberIds: [MEMBER.uid],
+        scopes: [],
+        organizationId
+      });
+      await db.doc(`${boardPath}/cards/${FOREIGN_CARD}/comments/${FOREIGN_COMMENT}`).set({
+        text: 'Visible but not your card',
+        authorId: MEMBER.uid,
+        createdAt: Timestamp.now(),
+        visibleToClient: true
+      });
+      await db.doc(`${boardPath}/cards/${ADMIN_CARD}`).set({
+        title: 'Administrative',
+        listId: LIST_ID,
+        position: 3,
+        archived: false,
+        memberIds: [CLIENT.uid, MEMBER.uid],
+        scopes: ['administrative'],
+        organizationId
+      });
+      await db.doc(`${boardPath}/cards/${ADMIN_CARD}/comments/${ADMIN_COMMENT}`).set({
+        text: 'Should stay hidden',
+        authorId: MEMBER.uid,
+        createdAt: Timestamp.now(),
+        visibleToClient: true
+      });
+    });
+  });
+
+  const clientComments = (cardId: string) =>
+    client().collection(`boards/${BOARDS.open}/cards/${cardId}/comments`);
+
+  it('lets a client list and get visible comments on a card they belong to', async () => {
+    const snapshot = await assertSucceeds(
+      clientComments(CLIENT_CARD).where('visibleToClient', '==', true).get()
+    );
+    expect(snapshot.docs.map(doc => doc.id)).toEqual([VISIBLE]);
+    await assertSucceeds(clientComments(CLIENT_CARD).doc(VISIBLE).get());
+  });
+
+  it('denies a client an internal comment and an unfiltered comments query', async () => {
+    await assertFails(clientComments(CLIENT_CARD).doc(HIDDEN).get());
+    await assertFails(clientComments(CLIENT_CARD).orderBy('createdAt').get());
+  });
+
+  it('denies a client comments on a card they are not a member of', async () => {
+    await assertFails(clientComments(FOREIGN_CARD).where('visibleToClient', '==', true).get());
+    await assertFails(clientComments(FOREIGN_CARD).doc(FOREIGN_COMMENT).get());
+  });
+
+  it('denies a client comments on an administrative card even when listed as a member', async () => {
+    await assertFails(clientComments(ADMIN_CARD).where('visibleToClient', '==', true).get());
+    await assertFails(clientComments(ADMIN_CARD).doc(ADMIN_COMMENT).get());
+  });
+
+  it('still lets staff read every comment without the client filter', async () => {
+    await assertSucceeds(
+      member().collection(`boards/${BOARDS.open}/cards/${CLIENT_CARD}/comments`).orderBy('createdAt').get()
+    );
+    await assertSucceeds(
+      member().collection(`boards/${BOARDS.open}/cards/${CLIENT_CARD}/comments`).doc(HIDDEN).get()
+    );
+  });
 });

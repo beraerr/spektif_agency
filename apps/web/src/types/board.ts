@@ -17,6 +17,15 @@ export interface Board {
   pinned?: boolean
   /** Cover image chosen on the dashboard (a URL or a data URL). */
   backgroundUrl?: string
+  /**
+   * Denormalized tile progress, maintained by Cloud Functions from cards/lists.
+   * Prefer these over walking `lists` so the Boards page matches the dashboard without
+   * subscribing to every card.
+   */
+  cardCount?: number
+  doneCount?: number
+  /** ISO due date of the next open card, or null when none. */
+  nextDueAt?: string | null
   _count?: {
     lists: number
   }
@@ -112,6 +121,8 @@ export interface Comment {
   text: string
   /** Ids of the people the text mentions with @Name. */
   mentionIds: string[]
+  /** Whether the client portal may show this comment (client-authored comments are always true). */
+  visibleToClient: boolean
   createdAt: string
   updatedAt: string
   author: {

@@ -2,6 +2,7 @@ import { cache, cacheKeys, cacheTTL } from './cache'
 import type {
   UpcomingDeadline,
   ClientCard,
+  ClientCardDetail,
   ClientInvoice,
   ClientWorkLogEntry,
   PayInvoiceRequest,
@@ -491,6 +492,11 @@ class ApiClient {
     return this.request<ClientCard[]>('/getClientCards')
   }
 
+  async getClientCard(boardId: string, cardId: string): Promise<ClientCardDetail> {
+    const params = new URLSearchParams({ boardId, cardId })
+    return this.request<ClientCardDetail>(`/getClientCard?${params.toString()}`)
+  }
+
   async getClientWorkLog(): Promise<ClientWorkLogEntry[]> {
     return this.request<ClientWorkLogEntry[]>('/getClientWorkLog')
   }
@@ -550,10 +556,22 @@ class ApiClient {
     return this.request<Comment[]>(`/getComments?${params.toString()}`)
   }
 
-  async createComment(cardId: string, boardId: string, text: string, mentionIds: string[] = []): Promise<Comment> {
+  async createComment(
+    cardId: string,
+    boardId: string,
+    text: string,
+    mentionIds: string[] = [],
+    visibleToClient?: boolean
+  ): Promise<Comment> {
     return this.request<Comment>('/createComment', {
       method: 'POST',
-      body: JSON.stringify({ cardId, boardId, text, mentionIds }),
+      body: JSON.stringify({
+        cardId,
+        boardId,
+        text,
+        mentionIds,
+        ...(visibleToClient === undefined ? {} : { visibleToClient }),
+      }),
     })
   }
 

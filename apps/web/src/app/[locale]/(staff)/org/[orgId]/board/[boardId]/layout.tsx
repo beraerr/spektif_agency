@@ -22,8 +22,8 @@ interface NavItem {
 
 /**
  * The frame of a board page. It fills the content area of the shell (the page itself never scrolls; the lists
- * do): the board's cover image under a soft gradient overlay, or, without one, the board's palette gradient
- * very faintly on top of the panel backdrop.
+ * do). A photo background is edge-to-edge `object-cover` with no heavy full-page veil — only local scrims on
+ * chrome that holds text. Without a photo, the board's palette gradient sits faintly on the panel.
  */
 function BoardLayoutContent({ children }: { children: ReactNode }) {
   const pathname = usePathname()
@@ -48,18 +48,21 @@ function BoardLayoutContent({ children }: { children: ReactNode }) {
   ]
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden" data-board-frame>
+    <div
+      className="relative flex h-full min-h-0 flex-col overflow-hidden"
+      data-board-frame
+      data-board-photo={isPhoto ? 'true' : undefined}
+    >
       <div aria-hidden className="pointer-events-none absolute inset-0 z-0">
         <BoardBackgroundCover
           boardId={boardId}
           backgroundUrl={backgroundUrl}
           priority
+          overlay={false}
+          sizes="100vw"
           className="absolute inset-0"
           fillClassName={isPhoto ? undefined : 'opacity-[0.12]'}
         />
-        {isPhoto ? (
-          <div className="absolute inset-0 bg-gradient-to-b from-background/55 via-background/65 to-background/85" />
-        ) : null}
       </div>
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
@@ -68,7 +71,7 @@ function BoardLayoutContent({ children }: { children: ReactNode }) {
         aria-label={t('label')}
         className="relative z-10 flex shrink-0 justify-center px-4 pb-3 pt-1"
       >
-        <ul className="glass-card glass-card--compact flex items-center gap-1 p-1.5">
+        <ul className="glass-card glass-card--compact flex items-center gap-1 bg-background/70 p-1.5 backdrop-blur-md">
           {navItems.map(item => {
             const Icon = item.icon
             return (

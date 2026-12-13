@@ -448,7 +448,8 @@
       "card_member_added": "{actor} sizi {card} kartına ekledi",
       "comment_mention": "{actor} sizden {card} kartında bahsetti",
       "card_comment": "{actor} {card} kartına yorum yaptı",
-      "deadline_tomorrow": "{card} kartının son tarihi yarın"
+      "deadline_tomorrow": "{card} kartının son tarihi yarın",
+      "client_comment": "{actor}, {card} kartına yorum yaptı"
     }
   },
   "accounting": {
@@ -669,7 +670,8 @@
     "deleteCommentConfirm": "Bu yorum silinsin mi?",
     "commentDeleted": "Yorum silindi",
     "commentDeleteFailed": "Yorum silinemedi",
-    "list": "Liste"
+    "list": "Liste",
+    "visibleToClient": "Müşteri görsün"
   },
   "listMenu": {
     "menu": "Liste menüsü",
@@ -712,16 +714,13 @@
     "cancel": "İptal"
   },
   "clientPortal": {
-    "workLog": "İş günlüğü",
     "workLogEmpty": "Henüz kayıtlı bir iş yok",
     "openFullSize": "{name} dosyasını tam boyutta aç",
-    "projects": "Projelerim",
     "projectsEmpty": "Henüz atanmış proje yok",
     "due": "Teslim: {date}",
     "greeting": "Merhaba, {name}",
     "title": "Müşteri paneli",
     "completed": "Tamamlanan",
-    "calendar": "Teslim tarihleri",
     "calendarEmpty": "Henüz teslim tarihi yok.",
     "welcome": "Projelerinizin son durumu ve ekibin sizin için yaptığı işler burada.",
     "activeHint": "Devam eden projeler",
@@ -733,9 +732,11 @@
     "progressLabel": "{title} ilerlemesi",
     "attachments": "{count, plural, one {# dosya} other {# dosya}}",
     "nav": {
-      "overview": "Genel",
-      "payments": "Ödemeler",
+      "overview": "Özet",
+      "projects": "Projeler",
+      "workLog": "İş günlüğü",
       "calendar": "Takvim",
+      "payments": "Ödemeler",
       "messages": "Mesajlar"
     },
     "payments": {
@@ -810,6 +811,19 @@
       "notFoundHint": "Başka bir hesaba ait olabilir veya artık mevcut olmayabilir.",
       "notPaid": "Bu fatura henüz ödenmedi.",
       "payNow": "Şimdi öde"
+    },
+    "card": {
+      "title": "Proje",
+      "loadFailed": "Bu proje yüklenemedi.",
+      "checklist": "Kontrol listesinde {done}/{total}",
+      "members": "Kişiler",
+      "attachments": "Dosyalar",
+      "comments": "Yorumlar",
+      "commentsLoadFailed": "Yorumlar yüklenemedi.",
+      "noComments": "Henüz yorum yok.",
+      "commentPlaceholder": "Yorum yazın…",
+      "sendComment": "Gönder",
+      "commentSent": "Yorum gönderildi"
     }
   },
   "clientStatus": {
@@ -1057,7 +1071,9 @@
     "USERNAME_INVALID": "Kullanıcı adı {min}-{max} karakter olmalı: a-z harfleri, rakamlar, \".\", \"_\" veya \"-\".",
     "INVOICE_NOT_FOUND": "Bu fatura bulunamadı.",
     "INVOICE_AMOUNT_MISSING": "Bu faturanın henüz bir tutarı yok, bu yüzden ödenemez.",
-    "BOARD_BACKGROUND_FORBIDDEN": "Yalnızca yöneticiler pano arka planını değiştirebilir."
+    "BOARD_BACKGROUND_FORBIDDEN": "Yalnızca yöneticiler pano arka planını değiştirebilir.",
+    "CARD_ARCHIVED": "Bu kart arşivlenmiş.",
+    "CARD_NOT_MEMBER": "Bu kartın üyesi değilsiniz."
   },
   "shell": {
     "nav": {

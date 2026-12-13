@@ -243,12 +243,23 @@ export async function notifyCommentCreated(db: Firestore, event: CommentCreatedE
   const authorName = await loadActorName(db, comment.authorId, path);
   if (!authorName) return;
 
-  const recipientIds = Array.from(new Set([...mentionIds, ...memberIds])).filter(id => id !== comment.authorId);
+  const authorDoc = await db.collection('users').doc(comment.authorId).get();
+  const authorRole = authorDoc.exists ? String(authorDoc.data()?.role ?? '').toLowerCase() : '';
+  const fromClient = authorRole === 'client';
+
+  // Client comments notify staff members of the card (not other clients). Staff comments keep the
+  // mention / membership rules. Recipients.accepts already skips non-staff.
+  const recipientIds = fromClient
+    ? memberIds.filter(id => id !== comment.authorId)
+    : Array.from(new Set([...mentionIds, ...memberIds])).filter(id => id !== comment.authorId);
   const eligible = new Recipients(db, event.boardId, board);
   for (const recipientId of recipientIds) {
     if (!await eligible.accepts(recipientId)) continue;
+    const type = fromClient
+      ? 'client_comment'
+      : mentionIds.includes(recipientId) ? 'comment_mention' : 'card_comment';
     await createNotificationOnce(db, recipientId, `${event.id}_${recipientId}`, {
-      type: mentionIds.includes(recipientId) ? 'comment_mention' : 'card_comment',
+      type,
       organizationId: board.organizationId,
       boardId: event.boardId,
       boardTitle: board.title,

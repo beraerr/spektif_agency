@@ -103,7 +103,7 @@ export function LogoMark({
         </div>
       </div>
       {showWordmark ? (
-        <span className="font-display text-2xl font-semibold tracking-tight text-foreground">
+        <span className="font-display text-2xl font-bold tracking-[-0.01em] text-foreground">
           {config.productName}
         </span>
       ) : null}

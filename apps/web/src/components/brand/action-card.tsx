@@ -41,7 +41,7 @@ export function ActionCard({
           aria-hidden
         />
       </div>
-      <Title className="mt-5 block font-display text-xl font-semibold tracking-tight text-foreground md:text-2xl">
+      <Title className="mt-5 block font-display text-xl font-bold leading-[1.12] tracking-[-0.01em] text-foreground md:text-2xl">
         {title}
       </Title>
       <span className="mt-2 line-clamp-2 block text-sm leading-relaxed text-foreground-2 md:text-[0.95rem]">

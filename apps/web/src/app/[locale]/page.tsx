@@ -85,12 +85,11 @@ export default function HomePage() {
               <LogoMark size={112} variant="badge" className="mb-8 items-start" />
               <Eyebrow className="mb-6">{t('eyebrow')}</Eyebrow>
               {/*
-                Regression note: descenders (j, g, p, y, ş, ğ, ç) must never be cut. The display font (Unbounded) has
-                tall metrics, so the line height stays at 1.15 or more, the headline has a little bottom padding, and
-                no ancestor may set overflow hidden/auto/scroll (the hero enter animation only animates opacity and
-                transform). `landing.test.tsx` checks the classes.
+                Regression note: descenders (j, g, p, y, ş, ğ, ç) must never be cut. Archivo Expanded needs a line
+                height around 1.1, slight tracking, and no ancestor may set overflow hidden/auto/scroll (the hero
+                enter animation only animates opacity and transform). `landing.test.tsx` checks the classes.
               */}
-              <h1 className="pb-[0.12em] font-display text-4xl font-semibold leading-[1.15] tracking-tight text-foreground sm:text-5xl md:text-6xl lg:text-[4.25rem]">
+              <h1 className="pb-[0.08em] font-display text-4xl font-bold leading-[1.1] tracking-[-0.01em] text-foreground sm:text-5xl md:text-6xl lg:text-[4.25rem]">
                 {t('headline')}
               </h1>
               <p className="mt-7 max-w-xl text-base leading-relaxed text-foreground-2 sm:text-lg">
@@ -119,7 +118,7 @@ export default function HomePage() {
 
         <section id="features" className="mx-auto max-w-5xl px-6 py-20 md:py-28">
           <Eyebrow className="mb-4">{t('features.eyebrow')}</Eyebrow>
-          <h2 className="font-display max-w-2xl text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
+          <h2 className="font-display max-w-2xl text-3xl font-bold leading-[1.12] tracking-[-0.01em] text-foreground md:text-4xl">
             {t('features.title')}
           </h2>
           <p className="mt-4 max-w-2xl text-foreground-2">{t('features.subtitle')}</p>
@@ -135,7 +134,7 @@ export default function HomePage() {
                   <div className="mb-4 inline-flex size-10 items-center justify-center rounded-full border border-border bg-surface-sunk text-accent-text">
                     <Icon className="size-5" aria-hidden />
                   </div>
-                  <h3 className="font-display text-lg font-semibold text-foreground">
+                  <h3 className="font-display text-lg font-bold tracking-[-0.01em] text-foreground">
                     {t(`features.items.${key}.title`)}
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-foreground-2">
@@ -151,7 +150,7 @@ export default function HomePage() {
       <footer className="relative z-10 border-t border-border bg-surface-sunk/80">
         <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10 md:flex-row md:items-center md:justify-between">
           <div>
-            <p className="font-display text-lg font-semibold text-foreground">{config.productName}</p>
+            <p className="font-display text-lg font-bold tracking-[-0.01em] text-foreground">{config.productName}</p>
             <p className="mt-1 text-sm text-foreground-3">{t('footer.tagline')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-sm">

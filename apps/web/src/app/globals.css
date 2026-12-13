@@ -211,17 +211,17 @@
     @apply border-border;
   }
 
-  /* The self-hosted fonts (src/fonts) come as a latin and a latin-ext face per family; the variables are set on <body>. */
+  /* Self-hosted fonts (src/fonts): one CSS variable per family (latin + latin-ext share the face). */
   body {
-    --font-body: var(--font-body-latin), var(--font-body-latin-ext);
-    --font-ui: var(--font-ui-latin), var(--font-ui-latin-ext);
-    --font-display: var(--font-display-latin), var(--font-display-latin-ext);
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   }
 
+  /* Archivo Expanded: width axis at 125%, weight 700–800 for display titles. */
   .font-display {
     font-family: var(--font-display), var(--font-body), ui-sans-serif, system-ui, sans-serif;
+    font-stretch: 125%;
+    font-weight: 700;
   }
 
   .font-ui {

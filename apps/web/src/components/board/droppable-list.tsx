@@ -155,10 +155,13 @@ export function DroppableList({
 
   return (
     <div ref={setSortableNodeRef} style={style} className="flex max-h-full w-[19rem] shrink-0 flex-col self-start sm:w-80">
-      <GlassCard data-over={highlighted ? 'true' : undefined} className="flex min-h-0 flex-col overflow-hidden">
-        {/* List header: stays in place while the cards scroll */}
+      <GlassCard
+        data-over={highlighted ? 'true' : undefined}
+        className="flex min-h-0 flex-col overflow-hidden bg-background/55 backdrop-blur-md [[data-board-photo=true]_&]:bg-background/40"
+      >
+        {/* List header: local scrim so the title stays readable over a photo background */}
         <div
-          className="flex shrink-0 cursor-grab items-center gap-2 px-3 pb-2 pt-3 active:cursor-grabbing"
+          className="flex shrink-0 cursor-grab items-center gap-2 bg-background/50 px-3 pb-2 pt-3 backdrop-blur-sm active:cursor-grabbing [[data-board-photo=true]_&]:bg-background/65"
           {...attributes}
           {...listeners}
         >

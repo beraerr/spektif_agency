@@ -119,6 +119,7 @@ export interface UpcomingDeadline {
 
 export interface ClientCard {
   cardId: string
+  boardId: string
   title: string
   description: string
   status: CardStatus | null
@@ -127,6 +128,23 @@ export interface ClientCard {
   listIsDone: boolean
   dueDate: string | null
   attachmentCount: number
+}
+
+/** Full client-safe card from `getClientCard` (projects sheet). */
+export interface ClientCardDetail {
+  cardId: string
+  boardId: string
+  title: string
+  description: string
+  status: CardStatus | null
+  boardTitle: string
+  listTitle: string
+  listIsDone: boolean
+  dueDate: string | null
+  checklistDone: number
+  checklistTotal: number
+  attachments: ClientWorkLogAttachment[]
+  members: { id: string; name: string }[]
 }
 
 export interface ClientWorkLogAttachment {

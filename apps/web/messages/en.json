@@ -448,7 +448,8 @@
       "card_member_added": "{actor} added you to {card}",
       "comment_mention": "{actor} mentioned you on {card}",
       "card_comment": "{actor} commented on {card}",
-      "deadline_tomorrow": "{card} is due tomorrow"
+      "deadline_tomorrow": "{card} is due tomorrow",
+      "client_comment": "{actor} commented on {card}"
     }
   },
   "accounting": {
@@ -669,7 +670,8 @@
     "deleteCommentConfirm": "Delete this comment?",
     "commentDeleted": "Comment deleted",
     "commentDeleteFailed": "Could not delete the comment",
-    "list": "List"
+    "list": "List",
+    "visibleToClient": "Visible to client"
   },
   "listMenu": {
     "menu": "List menu",
@@ -712,16 +714,13 @@
     "cancel": "Cancel"
   },
   "clientPortal": {
-    "workLog": "Work log",
     "workLogEmpty": "There is no work logged yet",
     "openFullSize": "Open {name} full size",
-    "projects": "My projects",
     "projectsEmpty": "No projects assigned yet",
     "due": "Due: {date}",
     "greeting": "Hello, {name}",
     "title": "Client portal",
     "completed": "Completed",
-    "calendar": "Due dates",
     "calendarEmpty": "No due dates yet.",
     "welcome": "Here is where your projects stand and what the team has done for you.",
     "activeHint": "Projects in progress",
@@ -734,8 +733,10 @@
     "attachments": "{count, plural, one {# file} other {# files}}",
     "nav": {
       "overview": "Overview",
-      "payments": "Payments",
+      "projects": "Projects",
+      "workLog": "Work log",
       "calendar": "Calendar",
+      "payments": "Payments",
       "messages": "Messages"
     },
     "payments": {
@@ -810,6 +811,19 @@
       "notFoundHint": "It may belong to another account or no longer exist.",
       "notPaid": "This invoice has not been paid yet.",
       "payNow": "Pay now"
+    },
+    "card": {
+      "title": "Project",
+      "loadFailed": "This project could not be loaded.",
+      "checklist": "{done} of {total} checklist items",
+      "members": "People",
+      "attachments": "Files",
+      "comments": "Comments",
+      "commentsLoadFailed": "Comments could not be loaded.",
+      "noComments": "No comments yet.",
+      "commentPlaceholder": "Write a comment…",
+      "sendComment": "Send",
+      "commentSent": "Comment sent"
     }
   },
   "clientStatus": {
@@ -1057,7 +1071,9 @@
     "USERNAME_INVALID": "The username must be {min}-{max} characters: letters a-z, digits, \".\", \"_\" or \"-\".",
     "INVOICE_NOT_FOUND": "This invoice could not be found.",
     "INVOICE_AMOUNT_MISSING": "This invoice has no amount yet, so it cannot be paid.",
-    "BOARD_BACKGROUND_FORBIDDEN": "Only administrators can change a board background."
+    "BOARD_BACKGROUND_FORBIDDEN": "Only administrators can change a board background.",
+    "CARD_ARCHIVED": "This card is archived.",
+    "CARD_NOT_MEMBER": "You are not a member of this card."
   },
   "shell": {
     "nav": {

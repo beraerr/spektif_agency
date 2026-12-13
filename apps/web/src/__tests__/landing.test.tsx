@@ -101,7 +101,8 @@ describe('landing headline (descender regression)', () => {
   it('has room for descenders and is not inside a clipping container', () => {
     renderInLocale('en', <HomePage />)
     const heading = screen.getByRole('heading', { level: 1 })
-    expect(heading.className).toMatch(/leading-\[1\.(1[0-9]*|[2-9][0-9]*)\]/)
+    // 1.08–1.12 (and plain 1.1) — Archivo Expanded descender budget.
+    expect(heading.className).toMatch(/leading-\[1\.(0[8-9]|1|1[0-2])\]/)
     for (let node: HTMLElement | null = heading; node; node = node.parentElement) {
       expect(node.className).not.toMatch(/\boverflow-(hidden|auto|scroll)\b|\boverflow-y-(hidden|auto|scroll)\b/)
     }

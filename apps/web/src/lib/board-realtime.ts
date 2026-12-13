@@ -51,9 +51,20 @@ export function visibleBoardsQuery(user: { id: string; role: string; organizatio
 /** Calendar items of one board, by day (a single-field order, so no composite index is needed). */
 export const calendarItemsQuery = (boardId: string) =>
   query(collection(db, 'boards', boardId, 'calendarItems'), orderBy('date', 'asc'))
-/** Comments of one card, oldest first. */
+/** Comments of one card, oldest first (staff). */
 export const commentsQuery = (boardId: string, cardId: string) =>
   query(collection(db, 'boards', boardId, 'cards', cardId, 'comments'), orderBy('createdAt', 'asc'))
+
+/**
+ * Comments a client may read on a card they belong to. The `visibleToClient == true` equality
+ * is required by firestore.rules for client list queries.
+ */
+export const clientVisibleCommentsQuery = (boardId: string, cardId: string) =>
+  query(
+    collection(db, 'boards', boardId, 'cards', cardId, 'comments'),
+    where('visibleToClient', '==', true),
+    orderBy('createdAt', 'asc')
+  )
 
 // ---------------------------------------------------------------------------
 // Validation helpers: a document that does not have the expected shape is an
@@ -165,6 +176,8 @@ export function parseBoard(snapshot: DocumentSnapshot): BoardDetails {
   if (!data) throw new MalformedDocumentError('the board has no data')
   const createdAt = optionalIso(data, 'createdAt')
   if (createdAt === undefined) throw new MalformedDocumentError('the board has no "createdAt"')
+  const cardCount = data.cardCount
+  const doneCount = data.doneCount
   return {
     id: snapshot.id,
     title: requireString(data, 'title'),
@@ -175,7 +188,10 @@ export function parseBoard(snapshot: DocumentSnapshot): BoardDetails {
     updatedAt: optionalIso(data, 'updatedAt') ?? createdAt,
     members: stringArray(data, 'members'),
     pinned: data.pinned === true,
-    backgroundUrl: optionalString(data, 'backgroundUrl')
+    backgroundUrl: optionalString(data, 'backgroundUrl'),
+    cardCount: typeof cardCount === 'number' && Number.isFinite(cardCount) ? cardCount : undefined,
+    doneCount: typeof doneCount === 'number' && Number.isFinite(doneCount) ? doneCount : undefined,
+    nextDueAt: data.nextDueAt === null ? null : optionalIso(data, 'nextDueAt'),
   }
 }
 
@@ -263,6 +279,7 @@ export function parseComment(snapshot: QueryDocumentSnapshot, cardId: string): C
     authorId,
     text: requireString(data, 'text'),
     mentionIds: parseMentionIds(data.mentionIds),
+    visibleToClient: data.visibleToClient === true,
     createdAt,
     updatedAt: optionalIso(data, 'updatedAt') ?? createdAt,
     // Without an author snapshot the author id is shown with an empty name, like the backend (`serializeComment`).

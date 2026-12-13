@@ -47,7 +47,7 @@ export function DemoEntry() {
     <AuthPageShell activeId="demo" size="wide">
       <div className="mb-6 space-y-2 text-center">
         <Eyebrow>{t('eyebrow')}</Eyebrow>
-        <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground md:text-3xl">
+        <h1 className="font-display text-2xl font-bold leading-[1.12] tracking-[-0.01em] text-foreground md:text-3xl">
           {t('title', { productName: config.productName })}
         </h1>
         <p className="mx-auto max-w-xl text-sm leading-relaxed text-foreground-2">{t('intro')}</p>

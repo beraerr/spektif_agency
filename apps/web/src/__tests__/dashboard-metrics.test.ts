@@ -54,6 +54,19 @@ describe('dashboard metrics', () => {
     expect(boardProgress(boards[0])).toEqual({ done: 1, total: 4 })
   })
 
+  it('prefers denormalized cardCount/doneCount/nextDueAt on the board document', () => {
+    const withSummary: Board = {
+      ...boards[0],
+      cardCount: 33,
+      doneCount: 3,
+      nextDueAt: day(2).toISOString(),
+      lists: [],
+    }
+    expect(boardProgress(withSummary)).toEqual({ done: 3, total: 33 })
+    expect(nextDueDate(withSummary, NOW)?.getTime()).toBe(day(2).getTime())
+    expect(nextDueDate({ ...withSummary, nextDueAt: null }, NOW)).toBeNull()
+  })
+
   it('finds the next due date of an open card that is not in the past', () => {
     expect(nextDueDate(boards[0], NOW)?.getTime()).toBe(day(1).getTime())
     expect(nextDueDate(board([{ cards: [] }]), NOW)).toBeNull()

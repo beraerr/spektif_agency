@@ -448,7 +448,8 @@
       "card_member_added": "{actor}: dodano Cię do karty {card}",
       "comment_mention": "{actor}: wspomniano o Tobie w karcie {card}",
       "card_comment": "{actor}: nowy komentarz w karcie {card}",
-      "deadline_tomorrow": "Termin karty {card} mija jutro"
+      "deadline_tomorrow": "Termin karty {card} mija jutro",
+      "client_comment": "{actor} skomentował(a) kartę {card}"
     }
   },
   "accounting": {
@@ -669,7 +670,8 @@
     "deleteCommentConfirm": "Usunąć ten komentarz?",
     "commentDeleted": "Komentarz usunięty",
     "commentDeleteFailed": "Nie udało się usunąć komentarza",
-    "list": "Lista"
+    "list": "Lista",
+    "visibleToClient": "Widoczne dla klienta"
   },
   "listMenu": {
     "menu": "Menu listy",
@@ -712,16 +714,13 @@
     "cancel": "Anuluj"
   },
   "clientPortal": {
-    "workLog": "Dziennik prac",
     "workLogEmpty": "Brak zarejestrowanych prac",
     "openFullSize": "Otwórz {name} w pełnym rozmiarze",
-    "projects": "Moje projekty",
     "projectsEmpty": "Brak przypisanych projektów",
     "due": "Termin: {date}",
     "greeting": "Cześć, {name}",
     "title": "Panel klienta",
     "completed": "Ukończone",
-    "calendar": "Terminy",
     "calendarEmpty": "Brak terminów.",
     "welcome": "Tu zobaczysz stan swoich projektów i to, co zespół dla Ciebie zrobił.",
     "activeHint": "Projekty w toku",
@@ -734,8 +733,10 @@
     "attachments": "{count, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}",
     "nav": {
       "overview": "Przegląd",
-      "payments": "Płatności",
+      "projects": "Projekty",
+      "workLog": "Dziennik pracy",
       "calendar": "Kalendarz",
+      "payments": "Płatności",
       "messages": "Wiadomości"
     },
     "payments": {
@@ -810,6 +811,19 @@
       "notFoundHint": "Może należeć do innego konta albo już nie istnieje.",
       "notPaid": "Ta faktura nie została jeszcze opłacona.",
       "payNow": "Zapłać teraz"
+    },
+    "card": {
+      "title": "Projekt",
+      "loadFailed": "Nie udało się wczytać tego projektu.",
+      "checklist": "{done} z {total} pozycji listy",
+      "members": "Osoby",
+      "attachments": "Pliki",
+      "comments": "Komentarze",
+      "commentsLoadFailed": "Nie udało się wczytać komentarzy.",
+      "noComments": "Brak komentarzy.",
+      "commentPlaceholder": "Napisz komentarz…",
+      "sendComment": "Wyślij",
+      "commentSent": "Komentarz wysłany"
     }
   },
   "clientStatus": {
@@ -1057,7 +1071,9 @@
     "USERNAME_INVALID": "Nazwa użytkownika musi mieć {min}-{max} znaków: litery a-z, cyfry, \".\", \"_\" lub \"-\".",
     "INVOICE_NOT_FOUND": "Nie znaleziono tej faktury.",
     "INVOICE_AMOUNT_MISSING": "Ta faktura nie ma jeszcze kwoty, więc nie można jej opłacić.",
-    "BOARD_BACKGROUND_FORBIDDEN": "Tylko administratorzy mogą zmieniać tło tablicy."
+    "BOARD_BACKGROUND_FORBIDDEN": "Tylko administratorzy mogą zmieniać tło tablicy.",
+    "CARD_ARCHIVED": "Ta karta jest zarchiwizowana.",
+    "CARD_NOT_MEMBER": "Nie jesteś członkiem tej karty."
   },
   "shell": {
     "nav": {

@@ -53,7 +53,7 @@ export default function LoginPage() {
       <div className="rounded-card border border-glass-ring bg-glass-fill p-6 shadow-brand backdrop-blur-xl md:p-8">
         <div className="mb-6 space-y-2 text-center">
           <Eyebrow>{t('auth.eyebrow')}</Eyebrow>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
+          <h1 className="font-display text-2xl font-bold leading-[1.12] tracking-[-0.01em] text-foreground">
             {t('auth.welcome')}
           </h1>
           <p className="text-sm text-foreground-2">

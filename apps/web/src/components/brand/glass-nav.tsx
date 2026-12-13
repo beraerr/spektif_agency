@@ -89,7 +89,7 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
             height={32}
             className="size-8 shrink-0 object-contain"
           />
-          <span className="whitespace-nowrap py-1 font-display text-sm font-semibold leading-normal tracking-tight text-foreground">
+          <span className="whitespace-nowrap py-1 font-display text-sm font-bold leading-normal tracking-[-0.01em] text-foreground">
             {config.productName}
           </span>
         </Link>

@@ -32,18 +32,21 @@ const SENTENCES: Record<TestLocale, Record<NotificationType, string>> = {
     card_member_added: 'Alex Morgan added you to Launch video',
     comment_mention: 'Alex Morgan mentioned you on Launch video',
     card_comment: 'Alex Morgan commented on Launch video',
+    client_comment: 'Alex Morgan commented on Launch video',
     deadline_tomorrow: 'Launch video is due tomorrow',
   },
   pl: {
     card_member_added: 'Alex Morgan: dodano Cię do karty Launch video',
     comment_mention: 'Alex Morgan: wspomniano o Tobie w karcie Launch video',
     card_comment: 'Alex Morgan: nowy komentarz w karcie Launch video',
+    client_comment: 'Alex Morgan skomentował(a) kartę Launch video',
     deadline_tomorrow: 'Termin karty Launch video mija jutro',
   },
   tr: {
     card_member_added: 'Alex Morgan sizi Launch video kartına ekledi',
     comment_mention: 'Alex Morgan sizden Launch video kartında bahsetti',
     card_comment: 'Alex Morgan Launch video kartına yorum yaptı',
+    client_comment: 'Alex Morgan, Launch video kartına yorum yaptı',
     deadline_tomorrow: 'Launch video kartının son tarihi yarın',
   },
 }

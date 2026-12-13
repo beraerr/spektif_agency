@@ -49,7 +49,7 @@ export function navItemsFor(user: NavUser): NavItem[] {
 const trimmed = (pathname: string): string => (pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname)
 
 /** Length of the longest prefix of the item that `pathname` is on or below (0 = no match). `/org/x/boards` does not match `/org/x/boards-archive`. */
-function matchLength(item: NavItem, pathname: string): number {
+function matchLength(item: { activePrefixes: string[] }, pathname: string): number {
   const path = trimmed(pathname)
   let best = 0
   for (const prefix of item.activePrefixes) {
@@ -85,18 +85,29 @@ export function dockModel<T>(items: readonly T[]): { primary: T[]; more: T[] } {
   return { primary: items.slice(0, DOCK_MAX - 1), more: items.slice(DOCK_MAX - 1) }
 }
 
-/** The client portal is one page with sections; its nav jumps to them. `section` is the element id the scroll spy watches. */
-export type ClientNavId = 'overview' | 'payments' | 'calendar' | 'messages'
+/** Client portal navigation: separate pages under `/client/...`. */
+export type ClientNavId = 'overview' | 'projects' | 'workLog' | 'calendar' | 'payments' | 'messages'
 
 export interface ClientNavItem {
   id: ClientNavId
   href: string
-  section: string | null
+  activePrefixes: string[]
 }
 
 export const CLIENT_NAV_ITEMS: readonly ClientNavItem[] = [
-  { id: 'overview', href: '/client/dashboard', section: null },
-  { id: 'payments', href: '/client/dashboard#payments', section: 'payments' },
-  { id: 'calendar', href: '/client/dashboard#calendar', section: 'calendar' },
-  { id: 'messages', href: '/client/dashboard#messages', section: 'messages' },
+  { id: 'overview', href: '/client/dashboard', activePrefixes: ['/client/dashboard'] },
+  { id: 'projects', href: '/client/projects', activePrefixes: ['/client/projects'] },
+  { id: 'workLog', href: '/client/work-log', activePrefixes: ['/client/work-log'] },
+  { id: 'calendar', href: '/client/calendar', activePrefixes: ['/client/calendar'] },
+  { id: 'payments', href: '/client/payments', activePrefixes: ['/client/payments', '/client/invoices'] },
+  { id: 'messages', href: '/client/chat', activePrefixes: ['/client/chat'] },
 ]
+
+export function activeClientNavId(pathname: string): ClientNavId | null {
+  let best: { id: ClientNavId; length: number } | null = null
+  for (const item of CLIENT_NAV_ITEMS) {
+    const length = matchLength(item, pathname)
+    if (length > 0 && (!best || length > best.length)) best = { id: item.id, length }
+  }
+  return best?.id ?? null
+}

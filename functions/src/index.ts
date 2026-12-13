@@ -15,6 +15,7 @@ import {
 } from "./chat/channels";
 import { canReadBoard, isActiveStaff, NON_CLIENT_ROLES, normalizeRole } from "./access";
 import { isDoneList, isOpenDeadlineCard } from "./deadlines";
+import { refreshBoardSummary } from "./board-summary";
 import { notifyCardMembersAdded, notifyCommentCreated, sendDeadlineReminders } from "./notifications";
 import { DAY_MS, DEMO_STORAGE_TOTAL_LIMIT_BYTES, DEFAULT_DEADLINE_DAYS, MAX_BOARD_BACKGROUND_BYTES, MAX_BOARDS, MAX_COMMENT_MENTIONS, MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH, MAX_CALENDAR_ITEM_TITLE_LENGTH, MAX_DEADLINE_DAYS, BOARD_BACKGROUND_CONTENT_TYPES } from "./shared/limits";
 import { isValidBoardBackgroundValue } from "./shared/board-backgrounds";
@@ -59,7 +60,8 @@ const cors = require('cors')(corsOptions(() => parseOriginList(ALLOWED_WEB_ORIGI
 type ErrorCode =
   | 'AUTH_REQUIRED' | 'AUTH_TOKEN_INVALID' | 'AUTH_UNKNOWN_USER'
   | 'ADMIN_ONLY' | 'STAFF_ONLY' | 'CLIENT_ONLY' | 'ACCOUNTING_FORBIDDEN' | 'BOARD_BACKGROUND_FORBIDDEN'
-  | 'ORGANIZATION_MISMATCH' | 'BOARD_NOT_MEMBER' | 'CLIENT_CANNOT_MODIFY_CARDS' | 'CARD_ADMIN_ONLY'
+  | 'ORGANIZATION_MISMATCH' | 'BOARD_NOT_MEMBER' | 'CARD_NOT_MEMBER' | 'CARD_ARCHIVED'
+  | 'CLIENT_CANNOT_MODIFY_CARDS' | 'CARD_ADMIN_ONLY'
   | 'ORGANIZATION_NOT_FOUND' | 'BOARD_NOT_FOUND' | 'CARD_NOT_FOUND' | 'LIST_NOT_FOUND' | 'ATTACHMENT_NOT_FOUND'
   | 'ATTACHMENT_BOARD_MISMATCH' | 'USER_NOT_FOUND' | 'CLIENT_NOT_FOUND' | 'EMPLOYEE_NOT_FOUND'
   | 'ACCOUNTING_ENTRY_NOT_FOUND' | 'CALENDAR_ITEM_NOT_FOUND' | 'CALENDAR_ITEM_FORBIDDEN'
@@ -178,6 +180,25 @@ async function requireCard(actor: Actor, cardId: unknown, boardId?: unknown) {
     throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found');
   }
   await requireBoard(actor, located.boardId);
+  return { ...located, cardId };
+}
+
+/**
+ * Loads a card for a client who is a member of it (non-administrative, non-archived).
+ * Does not require board membership — clients are not board members.
+ */
+async function requireClientCard(actor: Actor, cardId: unknown, boardId: unknown) {
+  if (actor.role !== 'client') {
+    throw new HttpError(403, 'CLIENT_ONLY', 'Only clients can use this helper');
+  }
+  if (typeof cardId !== 'string' || !cardId || typeof boardId !== 'string' || !boardId) {
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Card ID and Board ID are required');
+  }
+  const located = await locateCard(cardId, boardId);
+  if (!located) {
+    throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found');
+  }
+  assertCanCommentOnCard(actor, located.data);
   return { ...located, cardId };
 }
 
@@ -370,7 +391,8 @@ function canManageAdministrative(actor: Actor): boolean {
 
 /**
  * The single place that decides whether an actor may modify a card. Every
- * card-mutating endpoint calls this with the card as it is stored.
+ * card-mutating endpoint (except commenting) calls this with the card as it is stored.
+ * Clients cannot edit card fields; they may only comment (see assertCanCommentOnCard).
  */
 function assertCanEditCard(actor: Actor, card: FirebaseFirestore.DocumentData): void {
   if (actor.role === 'client') {
@@ -382,6 +404,31 @@ function assertCanEditCard(actor: Actor, card: FirebaseFirestore.DocumentData): 
   if (isAdministrativeCard(card) && !canManageAdministrative(actor)) {
     throw new HttpError(403, 'CARD_ADMIN_ONLY', 'This card is restricted to administrators and directors');
   }
+}
+
+/**
+ * Whether the actor may post a comment on this card. Staff use the same rules as editing;
+ * a client may comment only when they are a member of a non-administrative, non-archived card
+ * in their organization.
+ */
+function assertCanCommentOnCard(actor: Actor, card: FirebaseFirestore.DocumentData): void {
+  if (card.organizationId !== actor.organizationId) {
+    throw new HttpError(403, 'ORGANIZATION_MISMATCH', 'Card belongs to another organization');
+  }
+  if (card.archived === true) {
+    throw new HttpError(403, 'CARD_ARCHIVED', 'This card is archived');
+  }
+  if (actor.role === 'client') {
+    if (isAdministrativeCard(card)) {
+      throw new HttpError(403, 'CARD_ADMIN_ONLY', 'This card is restricted to administrators and directors');
+    }
+    const members: unknown[] = Array.isArray(card.memberIds) ? card.memberIds : [];
+    if (!members.includes(actor.id)) {
+      throw new HttpError(403, 'CARD_NOT_MEMBER', 'You are not a member of this card');
+    }
+    return;
+  }
+  assertCanEditCard(actor, card);
 }
 
 /** Staff of the board's organization; clients are rejected. */
@@ -722,6 +769,10 @@ export const createBoard = endpoint('Create board', async (req, res, actor) => {
     members: Array.from(new Set([actor.id, ...accountantIds])),
     // The live boards list queries `deleted == false`, so the flag is always written.
     deleted: false,
+    // Tile progress (kept in sync by card/list triggers — see board-summary.ts).
+    cardCount: 0,
+    doneCount: 0,
+    nextDueAt: null as Timestamp | null,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp()
   };
@@ -1201,6 +1252,7 @@ function serializeComment(id: string, data: FirebaseFirestore.DocumentData) {
     authorId: data.authorId,
     text: data.text,
     mentionIds: Array.isArray(data.mentionIds) ? data.mentionIds : [],
+    visibleToClient: data.visibleToClient === true,
     createdAt: toIsoString(data.createdAt),
     updatedAt: toIsoString(data.updatedAt),
     author: data.author ?? { id: data.authorId, name: '' }
@@ -1236,10 +1288,21 @@ export const createComment = endpoint('Create comment', async (req, res, actor) 
   if (!cardId || !boardId || typeof text !== 'string' || !text.trim()) {
     throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Card ID, Board ID and text are required');
   }
-  const located = await requireCard(actor, cardId, boardId);
-  assertCanEditCard(actor, located.data);
-  const board = await requireBoard(actor, boardId);
-  const mentionIds = await parseMentionIds(req.body.mentionIds, board.id, board.data);
+  const located = actor.role === 'client'
+    ? await requireClientCard(actor, cardId, boardId)
+    : await requireCard(actor, cardId, boardId);
+  assertCanCommentOnCard(actor, located.data);
+
+  let mentionIds: string[] = [];
+  let visibleToClient: boolean;
+  if (actor.role === 'client') {
+    // Clients cannot mention staff; any mentionIds in the body are ignored.
+    visibleToClient = true;
+  } else {
+    const board = await requireBoard(actor, boardId);
+    mentionIds = await parseMentionIds(req.body.mentionIds, board.id, board.data);
+    visibleToClient = req.body.visibleToClient === true;
+  }
 
   const commentRef = await located.ref.collection('comments').add({
     cardId,
@@ -1247,6 +1310,7 @@ export const createComment = endpoint('Create comment', async (req, res, actor) 
     authorId: actor.id,
     text: text.trim(),
     mentionIds,
+    visibleToClient,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
     author: { id: actor.id, name: actor.name }
@@ -2495,6 +2559,7 @@ export const getClientCards = onRequest(
         const list = lists.get(`${boardId}/${data.listId}`);
         return {
           cardId: doc.id,
+          boardId,
           title: data.title,
           description: data.description || '',
           status: isOneOf(CARD_STATUSES, data.status) ? data.status : null,
@@ -2510,6 +2575,52 @@ export const getClientCards = onRequest(
     } catch (error) {
       return respondWithError(res, 'Get client cards', error);
     }
+  });
+});
+
+/**
+ * Client-safe view of one card the client is a member of: title, description, status/list,
+ * due date, checklist progress counts, attachments, member display names. No accounting fields.
+ */
+export const getClientCard = endpoint('Get client card', async (req, res, actor) => {
+  assertClient(actor);
+  const cardId = req.query.cardId;
+  const boardId = req.query.boardId;
+  const located = await requireClientCard(actor, cardId, boardId);
+  const data = located.data;
+  const boardDoc = await db.collection('boards').doc(located.boardId).get();
+  const listDoc = await db.collection('boards').doc(located.boardId).collection('lists').doc(String(data.listId)).get();
+  const memberIds: string[] = Array.isArray(data.memberIds)
+    ? data.memberIds.filter((id: unknown): id is string => typeof id === 'string')
+    : [];
+  const memberDocs = await Promise.all(memberIds.map(id => db.collection('users').doc(id).get()));
+  const members = memberDocs.map((doc, index) => {
+    const user = doc.data();
+    const name = user
+      ? [user.name, user.surname].filter((part): part is string => typeof part === 'string' && part !== '').join(' ').trim()
+      : '';
+    return { id: memberIds[index], name: name || memberIds[index] };
+  });
+  const checklist = Array.isArray(data.checklist) ? data.checklist : [];
+  const checklistTotal = checklist.length;
+  const checklistDone = checklist.filter(
+    (item: unknown) => typeof item === 'object' && item !== null && (item as { done?: unknown }).done === true
+  ).length;
+
+  res.json({
+    cardId: located.cardId,
+    boardId: located.boardId,
+    title: typeof data.title === 'string' ? data.title : '',
+    description: typeof data.description === 'string' ? data.description : '',
+    status: isOneOf(CARD_STATUSES, data.status) ? data.status : null,
+    boardTitle: typeof boardDoc.data()?.title === 'string' ? boardDoc.data()?.title : '',
+    listTitle: typeof listDoc.data()?.title === 'string' ? listDoc.data()?.title : '',
+    listIsDone: isDoneList(listDoc.data()),
+    dueDate: serializeCard(located.cardId, data).dueDate,
+    checklistDone,
+    checklistTotal,
+    attachments: toClientAttachments(data.attachments),
+    members,
   });
 });
 
@@ -3268,6 +3379,16 @@ export const onCardWritten = onDocumentWritten('boards/{boardId}/cards/{cardId}'
     before: event.data?.before.data(),
     after: event.data?.after.data()
   });
+  // Tile progress on the board document (dashboard + Boards page share these fields).
+  await refreshBoardSummary(db, event.params.boardId);
+});
+
+/**
+ * A list’s `isDone` (or its presence) changed: recompute board tile progress.
+ * Title/position-only updates still recompute; the work is a single board query and is idempotent.
+ */
+export const onListWritten = onDocumentWritten('boards/{boardId}/lists/{listId}', async event => {
+  await refreshBoardSummary(db, event.params.boardId);
 });
 
 /** A comment was written: tell the mentioned users and the members of the card. */

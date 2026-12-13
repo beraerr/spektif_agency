@@ -99,11 +99,16 @@ export interface DemoManualEntry extends DemoMonthDay {
 }
 
 export interface DemoComment {
-  /** Must be a member of the card. */
-  by: StaffId;
+  /** Must be a member of the card (staff or the client on the card). */
+  by: StaffId | ClientId;
   text: string;
-  /** People the text mentions with @Name; each must be on the card. */
+  /** People the text mentions with @Name; each must be on the card. Staff only. */
   mentions?: StaffId[];
+  /**
+   * Whether the client portal shows this comment. Client-authored comments are always
+   * visible; staff comments default to false (internal) unless this is true.
+   */
+  visibleToClient?: boolean;
 }
 
 /** A moment relative to the day the seed runs (1 = tomorrow). Local time "HH:mm" in DEMO_TIME_ZONE. */
@@ -551,7 +556,9 @@ const creativeStudio: DemoBoard = {
           checklist: ['Moodboard', '3 concepts', 'Client review', 'Final files'],
           comments: [
             { by: S.sofia, text: 'Moodboard is approved internally. @Lena Fischer, please start on the three concepts.', mentions: [S.lena] },
-            { by: S.lena, text: 'Two concepts are sketched, the third one is coming tomorrow.' }
+            { by: S.lena, text: 'Two concepts are sketched, the third one is coming tomorrow.', visibleToClient: true },
+            { by: C.glow, text: 'Love the softer direction — can concept 2 keep a bit more rose in the mark?' },
+            { by: S.sofia, text: 'Internal: do not share pricing ideas with the client yet.' }
           ]
         },
         {
@@ -560,7 +567,11 @@ const creativeStudio: DemoBoard = {
           description: 'Yearly social media and content strategy for Velora Motors, built around the EV line. Includes channel mix, content pillars and a quarterly calendar.',
           due: at(1, 'Wed'),
           memberIds: [S.sofia, S.ayla, C.velora],
-          comments: [{ by: S.ayla, text: 'First draft of the content pillars is in the shared folder.' }]
+          comments: [
+            { by: S.ayla, text: 'First draft of the content pillars is in the shared folder.', visibleToClient: true },
+            { by: C.velora, text: 'Pillars look right. Can we add a dealer-event pillar for Q2?' },
+            { by: S.sofia, text: 'Internal note: retainer discussion next week.' }
+          ]
         },
         {
           id: 'pitch-northwind',
@@ -612,8 +623,9 @@ const creativeStudio: DemoBoard = {
           memberIds: [S.jonas, S.chris, S.leo, C.velora],
           status: 'in_progress',
           comments: [
-            { by: S.jonas, text: 'Gear is packed. Chris takes the stage camera, Leo handles detail shots.' },
-            { by: S.leo, text: 'I will upload the first selects the same evening.' }
+            { by: S.jonas, text: 'Gear is packed. Chris takes the stage camera, Leo handles detail shots.', visibleToClient: true },
+            { by: S.leo, text: 'I will upload the first selects the same evening.' },
+            { by: C.velora, text: 'Please also get a wide shot of the reveal moment for the press kit.' }
           ]
         },
         {

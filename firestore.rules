@@ -151,7 +151,16 @@ service cloud.firestore {
         allow create, update, delete: if false;
 
         match /comments/{commentId} {
-          allow get, list: if mayReadBoard(get(boardPath(boardId)).data);
+          // Staff: same as the board. Clients: only comments marked visibleToClient on cards
+          // they belong to (query must include where('visibleToClient','==',true)).
+          allow get, list: if mayReadBoard(get(boardPath(boardId)).data)
+            || (
+              request.auth != null
+              && request.auth.token.role == 'client'
+              && resource.data.visibleToClient == true
+              && request.auth.uid in get(/databases/$(database)/documents/boards/$(boardId)/cards/$(cardId)).data.get('memberIds', [])
+              && !('administrative' in get(/databases/$(database)/documents/boards/$(boardId)/cards/$(cardId)).data.get('scopes', []))
+            );
           allow create, update, delete: if false;
         }
       }

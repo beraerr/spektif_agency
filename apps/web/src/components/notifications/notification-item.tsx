@@ -9,6 +9,7 @@ const ICONS: Record<NotificationType, LucideIcon> = {
   card_member_added: UserPlus,
   comment_mention: AtSign,
   card_comment: MessageSquare,
+  client_comment: MessageSquare,
   deadline_tomorrow: CalendarClock,
 }
 

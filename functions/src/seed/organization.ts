@@ -8,6 +8,7 @@ import { Auth } from 'firebase-admin/auth';
 import { FieldValue, Firestore, Timestamp } from 'firebase-admin/firestore';
 import { Storage } from 'firebase-admin/storage';
 import { claimsFor } from '../users';
+import { refreshBoardSummary } from '../board-summary';
 import { storageDownloadUrl } from '../storage-urls';
 import { writeDemoChat } from './chat';
 import { composeDescription, resolveDemoCalendarDay, resolveDemoDate, resolveTitle, validateDemoData, weekStart } from './compose';
@@ -164,7 +165,10 @@ export async function seedOrganization(
   const today = calendarDayIn(new Date(now), DEMO_TIME_ZONE);
   const seededCards = new Map<string, SeededCard>();
   const bucket = storage.bucket();
-  const userNames = new Map(staff.map(user => [user.id, `${user.name} ${user.surname}`]));
+  const userNames = new Map([
+    ...staff.map(user => [user.id, `${user.name} ${user.surname}`] as const),
+    ...DEMO_CLIENTS.map(client => [client.id, client.name] as const),
+  ]);
   const clientsById = new Map(DEMO_CLIENTS.map(client => [client.id, client]));
 
   const demoAuthIds = [...staff, ...DEMO_CLIENTS].map(user => user.id);
@@ -420,6 +424,9 @@ export async function seedOrganization(
           }
           // Oldest first, a couple of hours apart, the newest one two hours ago.
           const createdAt = Timestamp.fromMillis(now - (comments.length - commentIndex) * 2 * HOUR_MS);
+          const authorIsClient = DEMO_CLIENTS.some(client => client.id === comment.by);
+          // Client comments are always visible; staff comments use the seed flag (default false).
+          const visibleToClient = authorIsClient || comment.visibleToClient === true;
           await cardRef.collection('comments').doc(`comment-${commentIndex + 1}`).set({
             cardId: card.id,
             boardId: board.id,
@@ -427,6 +434,7 @@ export async function seedOrganization(
             authorId: null,
             text: comment.text,
             mentionIds: comment.mentions ?? [],
+            visibleToClient,
             createdAt,
             updatedAt: createdAt,
             author: { id: comment.by, name: authorName }
@@ -443,6 +451,9 @@ export async function seedOrganization(
         });
       }
     }
+
+    // Triggers ignore seed writes, so tile progress is written here explicitly.
+    await refreshBoardSummary(db, board.id, new Date(now));
   }
 
   for (const entry of DEMO_MANUAL_ENTRIES) {

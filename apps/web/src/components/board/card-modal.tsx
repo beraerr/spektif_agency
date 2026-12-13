@@ -133,6 +133,7 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
   const [isEditingDescription, setIsEditingDescription] = useState(false)
   const [newComment, setNewComment] = useState('')
   const [newCommentMentionIds, setNewCommentMentionIds] = useState<string[]>([])
+  const [visibleToClient, setVisibleToClient] = useState(false)
   const [mentionMenuOpen, setMentionMenuOpen] = useState(false)
   // The checklist is stored on the card; every change is saved through onUpdate.
   const checklist = card?.checklist ?? []
@@ -261,6 +262,8 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
 
   const memberIds = card.memberIds || []
   const membersById = new Map(availableMembers.map(member => [member.id, member]))
+  const clientIds = new Set(clients.map((client) => client.id))
+  const hasClientMember = memberIds.some((id) => clientIds.has(id))
   const scopes = card.scopes || []
   const hasAccountingScope = scopes.includes('accounting')
 
@@ -295,9 +298,16 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
 
     try {
       // The backend takes the author from the signed-in user; the comment list updates through its listener
-      await apiClient.createComment(card.id, boardId, newComment.trim(), newCommentMentionIds)
+      await apiClient.createComment(
+        card.id,
+        boardId,
+        newComment.trim(),
+        newCommentMentionIds,
+        hasClientMember ? visibleToClient : undefined
+      )
       setNewComment('')
       setNewCommentMentionIds([])
+      setVisibleToClient(false)
       toast.success(t('commentAdded'))
     } catch (error) {
       console.error('Error adding comment:', error)
@@ -756,6 +766,18 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
                       disabled={readOnly}
                       onMenuOpenChange={setMentionMenuOpen}
                     />
+                    {hasClientMember ? (
+                      <label className="flex items-center gap-2 type-small text-foreground-2">
+                        <input
+                          type="checkbox"
+                          checked={visibleToClient}
+                          onChange={(event) => setVisibleToClient(event.target.checked)}
+                          disabled={readOnly}
+                          className="size-4 rounded border-hairline"
+                        />
+                        {t('visibleToClient')}
+                      </label>
+                    ) : null}
                     <Button size="sm" onClick={handleAddComment} disabled={readOnly || !newComment.trim()}>
                       {t('save')}
                     </Button>

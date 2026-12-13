@@ -3,22 +3,23 @@ const plugin = require("tailwindcss/plugin")
 
 /**
  * Typographic scale. Named `type-*` (not `text-*`) so tailwind-merge never mistakes a size for a colour.
- * Page titles use Unbounded (display), UI text Instrument Sans, long text IBM Plex Sans.
+ * Page titles use Archivo Expanded (display), UI text Instrument Sans, long text IBM Plex Sans.
  */
 const typeScale = plugin(function ({ addUtilities }) {
   const display = "var(--font-display), var(--font-body), ui-sans-serif, system-ui, sans-serif"
   const ui = "var(--font-ui), var(--font-body), ui-sans-serif, system-ui, sans-serif"
   const body = "var(--font-body), ui-sans-serif, system-ui, sans-serif"
+  const displayFace = { fontFamily: display, fontStretch: "125%", fontWeight: "700" }
   addUtilities({
-    ".type-display": { fontFamily: display, fontSize: "clamp(2.25rem, 1.6rem + 2.4vw, 3.5rem)", lineHeight: "1.05", letterSpacing: "-0.025em", fontWeight: "600" },
-    ".type-h1": { fontFamily: display, fontSize: "clamp(1.5rem, 1.2rem + 1vw, 2rem)", lineHeight: "1.15", letterSpacing: "-0.02em", fontWeight: "600" },
-    ".type-title": { fontFamily: display, fontSize: "1.0625rem", lineHeight: "1.3", letterSpacing: "-0.01em", fontWeight: "600" },
+    ".type-display": { ...displayFace, fontSize: "clamp(2.25rem, 1.6rem + 2.4vw, 3.5rem)", lineHeight: "1.1", letterSpacing: "-0.01em" },
+    ".type-h1": { ...displayFace, fontSize: "clamp(1.5rem, 1.2rem + 1vw, 2rem)", lineHeight: "1.12", letterSpacing: "-0.01em" },
+    ".type-title": { ...displayFace, fontSize: "1.0625rem", lineHeight: "1.3", letterSpacing: "-0.01em", fontWeight: "700" },
     ".type-h2": { fontFamily: ui, fontSize: "1.25rem", lineHeight: "1.3", letterSpacing: "-0.01em", fontWeight: "600" },
     ".type-h3": { fontFamily: ui, fontSize: "1rem", lineHeight: "1.4", fontWeight: "600" },
     ".type-body": { fontFamily: body, fontSize: "0.9375rem", lineHeight: "1.6", fontWeight: "400" },
     ".type-small": { fontFamily: body, fontSize: "0.8125rem", lineHeight: "1.5", fontWeight: "400" },
     ".type-eyebrow": { fontFamily: ui, fontSize: "0.6875rem", lineHeight: "1.2", letterSpacing: "0.24em", fontWeight: "500", textTransform: "uppercase" },
-    ".type-stat": { fontFamily: display, fontSize: "clamp(1.75rem, 1.4rem + 1vw, 2.25rem)", lineHeight: "1", letterSpacing: "-0.02em", fontWeight: "600", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+    ".type-stat": { ...displayFace, fontSize: "clamp(1.75rem, 1.4rem + 1vw, 2.25rem)", lineHeight: "1", letterSpacing: "-0.01em", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
   })
 })
 

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, screen, waitFor } from '@testing-library/react'
 import { renderInLocale, TURKISH_ONLY_LETTERS, type TestLocale } from './test-utils'
+import { ShellContext } from '@/components/shell/shell-context'
 import { apiClient } from '@/lib/api'
 import type { ClientCard, ClientInvoice, ClientWorkLogEntry } from '@/types/api'
+import type { ReactElement } from 'react'
 
 vi.mock('next-auth/react', () => ({
   useSession: () => ({
@@ -41,6 +43,7 @@ const dueThisMonth = new Date(today.getFullYear(), today.getMonth(), 15, 10, 0).
 
 const project: ClientCard = {
   cardId: 'card-1',
+  boardId: 'board-1',
   title: 'Launch campaign',
   description: 'Prepare the launch',
   status: 'in_progress',
@@ -114,11 +117,19 @@ function visibleText(): string {
   return document.body.textContent ?? ''
 }
 
+function withShell(ui: ReactElement) {
+  return (
+    <ShellContext.Provider value={{ titleSlot: null, actionsSlot: null, openPalette: () => undefined }}>
+      {ui}
+    </ShellContext.Provider>
+  )
+}
+
 describe.each(LOCALES)('rendering in %s', locale => {
-  it('client dashboard shows no Turkish', async () => {
-    renderInLocale(locale, <ClientDashboardPage />)
-    // The project list and the due-date calendar both show the project.
-    await waitFor(() => expect(screen.getAllByText('Launch campaign').length).toBeGreaterThanOrEqual(2))
+  it('client overview shows no Turkish', async () => {
+    renderInLocale(locale, withShell(<ClientDashboardPage />))
+    // Overview KPIs surface the next-due project title.
+    await waitFor(() => expect(screen.getByText('Launch campaign')).toBeTruthy())
     expect(visibleText()).not.toMatch(TURKISH_ONLY_LETTERS)
   })
 

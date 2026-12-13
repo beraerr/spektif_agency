@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { activeNavId, DOCK_MAX, dockModel, navItemsFor } from '@/lib/nav'
+import {
+  activeClientNavId,
+  activeNavId,
+  CLIENT_NAV_ITEMS,
+  DOCK_MAX,
+  dockModel,
+  navItemsFor,
+} from '@/lib/nav'
 
 const ORG = 'org-1'
 
@@ -76,5 +83,40 @@ describe('dockModel', () => {
     const employee = dockModel(navItemsFor({ role: 'employee', organizationId: ORG }))
     expect(employee.more).toEqual([])
     expect(employee.primary).toHaveLength(4)
+  })
+})
+
+describe('client portal nav', () => {
+  it('lists the separate portal pages', () => {
+    expect(CLIENT_NAV_ITEMS.map((item) => item.id)).toEqual([
+      'overview',
+      'projects',
+      'workLog',
+      'calendar',
+      'payments',
+      'messages',
+    ])
+  })
+
+  it('marks the active page and invoice sub-routes', () => {
+    expect(activeClientNavId('/client/dashboard')).toBe('overview')
+    expect(activeClientNavId('/client/projects')).toBe('projects')
+    expect(activeClientNavId('/client/work-log')).toBe('workLog')
+    expect(activeClientNavId('/client/calendar')).toBe('calendar')
+    expect(activeClientNavId('/client/payments')).toBe('payments')
+    expect(activeClientNavId('/client/invoices/inv-1/pay')).toBe('payments')
+    expect(activeClientNavId('/client/chat')).toBe('messages')
+    expect(activeClientNavId('/client')).toBeNull()
+  })
+
+  it('puts overview through payments in the dock and messages under More', () => {
+    const dock = dockModel(CLIENT_NAV_ITEMS)
+    expect(dock.primary.map((item) => item.id)).toEqual([
+      'overview',
+      'projects',
+      'workLog',
+      'calendar',
+    ])
+    expect(dock.more.map((item) => item.id)).toEqual(['payments', 'messages'])
   })
 })

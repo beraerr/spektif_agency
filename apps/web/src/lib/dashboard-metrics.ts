@@ -73,8 +73,15 @@ export interface BoardProgress {
   total: number
 }
 
-/** Cards in done lists against all non-archived cards of the board. */
+/**
+ * Cards in done lists against all non-archived cards of the board.
+ * Prefers denormalized `cardCount` / `doneCount` on the board document (kept by Cloud Functions)
+ * so tiles stay correct without list/card listeners.
+ */
 export function boardProgress(board: Board): BoardProgress {
+  if (typeof board.cardCount === 'number' && typeof board.doneCount === 'number') {
+    return { done: board.doneCount, total: board.cardCount }
+  }
   let done = 0
   let total = 0
   for (const list of board.lists) {
@@ -85,8 +92,17 @@ export function boardProgress(board: Board): BoardProgress {
   return { done, total }
 }
 
-/** The earliest due date of an open card that is not in the past, or null. */
+/**
+ * The earliest due date of an open card that is not in the past, or null.
+ * Prefers denormalized `nextDueAt` when present (including explicit null).
+ */
 export function nextDueDate(board: Board, now: Date): Date | null {
+  if (board.nextDueAt !== undefined) {
+    if (board.nextDueAt === null) return null
+    const due = new Date(board.nextDueAt)
+    if (Number.isNaN(due.getTime()) || due.getTime() < now.getTime()) return null
+    return due
+  }
   let next: Date | null = null
   for (const list of board.lists) {
     if (list.isDone === true) continue
