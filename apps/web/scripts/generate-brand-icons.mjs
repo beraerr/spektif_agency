@@ -1,18 +1,21 @@
 #!/usr/bin/env node
 /**
- * Generates favicon and app icons from apps/web/public/brand/spektif_logo_2.jpg.
- * Original brand files are never modified.
+ * Generates favicon and app icons from apps/web/public/brand/spektif-s-512.png
+ * (transparent S mark). Original brand files are never modified.
+ *
+ * - PNG favicons keep transparency.
+ * - apple-icon / apple-touch-icon sit on a soft brand-green background (iOS has no transparency).
  *
  * Usage: node scripts/generate-brand-icons.mjs
- * Requires: Python 3 with Pillow (`pip install pillow`), or ImageMagick `convert`.
+ * Requires: Python 3 with Pillow (`pip install pillow`).
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, unlinkSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const source = path.join(root, 'public/brand/spektif_logo_2.jpg')
+const source = path.join(root, 'public/brand/spektif-s-512.png')
 const iconsDir = path.join(root, 'public/icons')
 const appDir = path.join(root, 'src/app')
 
@@ -30,68 +33,54 @@ from pathlib import Path
 src = Path(${JSON.stringify(source)})
 icons = Path(${JSON.stringify(iconsDir)})
 app = Path(${JSON.stringify(appDir)})
-img = Image.open(src).convert("RGBA")
-w, h = img.size
+mark = Image.open(src).convert("RGBA")
 
-# Find the dark rounded square (the app mark) by its pixels instead of guessing
-# proportions: dark pixels in the upper part of the image (the wordmark below is
-# also dark, so stop at the first fully light row under the square).
-gray = img.convert("L")
-px = gray.load()
-NON_BACKGROUND = 200  # "not background": the square is dark with a green mark, the page is white
-dark_rows = [sum(1 for x in range(w) if px[x, y] < NON_BACKGROUND) > w * 0.25 for y in range(h)]
-# The square is the longest run of consecutive "mostly dark" rows (the wordmark
-# below it and any thin border lines are much shorter runs).
-best, run_start = (0, -1, -1), None
-for y, dark in enumerate(dark_rows + [False]):
-    if dark and run_start is None:
-        run_start = y
-    elif not dark and run_start is not None:
-        if y - run_start > best[0]:
-            best = (y - run_start, run_start, y - 1)
-        run_start = None
-if best[0] == 0:
-    raise SystemExit("Could not find the dark logo square in the source image")
-_, top, bottom = best
-height = bottom - top + 1
-cols = [x for x in range(w) if sum(1 for y in range(top, bottom + 1) if px[x, y] < NON_BACKGROUND) > height * 0.5]
-left, right = cols[0], cols[-1]
-side = max(right - left + 1, bottom - top + 1)
-cx, cy = (left + right + 1) // 2, (top + bottom + 1) // 2
-box = (cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side)
-icon = img.crop(box)
+# Soft brand green behind the mark for iOS (no transparency support).
+APPLE_BG = (223, 245, 224, 255)  # soft mint near brand primary
 
-# Make everything outside the rounded square transparent.
-from PIL import ImageDraw
-SCALE = 4
-mask = Image.new("L", (side * SCALE, side * SCALE), 0)
-ImageDraw.Draw(mask).rounded_rectangle(
-    (0, 0, side * SCALE - 1, side * SCALE - 1), radius=int(side * SCALE * 0.2), fill=255
-)
-icon.putalpha(mask.resize((side, side), Image.Resampling.LANCZOS))
+def resize_mark(size: int) -> Image.Image:
+    return mark.resize((size, size), Image.Resampling.LANCZOS)
 
-icon.resize((512, 512), Image.Resampling.LANCZOS).save(icons / "icon-source.png")
+def on_background(size: int, bg) -> Image.Image:
+    canvas = Image.new("RGBA", (size, size), bg)
+    # Leave a little padding so the S does not touch the edges.
+    pad = max(2, size // 12)
+    inner = size - pad * 2
+    layer = resize_mark(inner)
+    canvas.alpha_composite(layer, (pad, pad))
+    return canvas
+
+# Transparent PNG favicons / PWA icons
 for name, size in {
     "favicon-16.png": 16,
     "favicon-32.png": 32,
     "icon-192.png": 192,
     "icon-512.png": 512,
-    "apple-touch-icon.png": 180,
 }.items():
-    icon.resize((size, size), Image.Resampling.LANCZOS).save(icons / name)
+    resize_mark(size).save(icons / name)
 
-icon.resize((32, 32), Image.Resampling.LANCZOS).save(app / "icon.png")
-icon.resize((180, 180), Image.Resampling.LANCZOS).save(app / "apple-icon.png")
-icon.resize((32, 32), Image.Resampling.LANCZOS).save(
-    app / "favicon.ico", format="ICO", sizes=[(16, 16), (32, 32)]
-)
-print("Brand icons written to public/icons and src/app")
+# iOS: soft brand plate
+on_background(180, APPLE_BG).save(icons / "apple-touch-icon.png")
+on_background(180, APPLE_BG).save(app / "apple-icon.png")
+
+# App Router icon (transparent) + multi-size ICO
+resize_mark(32).save(app / "icon.png")
+resize_mark(32).save(app / "favicon.ico", format="ICO", sizes=[(16, 16), (32, 32)])
+
+print("Brand icons written to public/icons and src/app from spektif-s-512.png")
 `
 
 const result = spawnSync('python3', ['-c', py], { encoding: 'utf8' })
 if (result.status !== 0) {
   console.error(result.stderr || result.stdout || 'Failed to generate icons')
-  console.error('Install Pillow (`pip install pillow`) and re-run, or generate manually from public/brand/spektif_logo_2.jpg')
+  console.error('Install Pillow (`pip install pillow`) and re-run')
   process.exit(result.status ?? 1)
 }
 process.stdout.write(result.stdout)
+
+// Old crop pipeline wrote icon-source.png; remove it if still present.
+const legacySource = path.join(iconsDir, 'icon-source.png')
+if (existsSync(legacySource)) {
+  unlinkSync(legacySource)
+  console.log('Removed unused public/icons/icon-source.png')
+}

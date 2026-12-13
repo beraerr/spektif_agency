@@ -60,6 +60,13 @@ export function contrastRows(): ContrastRow[] {
     row('Muted text on card', contrastRatio(colour(t, 'foreground-3'), card))
     row('Accent text (eyebrow) on background', contrastRatio(colour(t, 'accent-text'), background))
 
+    // Sidebar / dock glass over a mid-tone board photo (approx. #6b7280): icons/labels must stay AA.
+    const shellFill = parseRgba(t.get('shell-glass-fill') ?? '')
+    const photoApprox = hexToRgb('#6b7280')
+    const shellComposite = over(shellFill.rgb, shellFill.alpha, photoApprox)
+    row('Body text on shell glass over mid photo', contrastRatio(colour(t, 'foreground'), shellComposite))
+    row('Secondary text on shell glass over mid photo', contrastRatio(colour(t, 'foreground-2'), shellComposite))
+
     const primaryInk = colour(t, 'primary-foreground')
     row('Primary button text on gradient start', contrastRatio(primaryInk, colour(t, 'brand-from')))
     row('Primary button text on gradient end', contrastRatio(primaryInk, colour(t, 'brand-to')))
@@ -84,4 +91,13 @@ export function glassOverBackground(theme: Theme): Rgb {
   if (fill === undefined) throw new Error('Token --glass-fill is not defined')
   const alpha = parseInt(fill.slice(7, 9), 16) / 255
   return over(hexToRgb(fill.slice(0, 7)), alpha, colour(t, 'background'))
+}
+
+function parseRgba(value: string): { rgb: Rgb; alpha: number } {
+  const match = value.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i)
+  if (!match) throw new Error(`Expected rgba() colour, got: ${value}`)
+  return {
+    rgb: [Number(match[1]), Number(match[2]), Number(match[3])],
+    alpha: match[4] === undefined ? 1 : Number(match[4]),
+  }
 }

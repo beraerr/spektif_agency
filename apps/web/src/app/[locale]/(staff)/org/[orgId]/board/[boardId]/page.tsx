@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
+import dynamic from 'next/dynamic'
 import { useParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
@@ -23,9 +24,12 @@ import { useCardModal } from '@/hooks/use-card-modal'
 import { toCardData } from '@/lib/board-cards'
 import { useErrorMessage } from '@/hooks/use-error-message'
 import { toast } from 'sonner'
-import { CardModal } from '@/components/board/card-modal'
-import { BoardViewTabs } from '@/components/board/board-view-tabs'
 import { PageHeader } from '@/components/shell/page-header'
+
+const CardModal = dynamic(
+  () => import('@/components/board/card-modal').then(mod => ({ default: mod.CardModal })),
+  { ssr: false }
+)
 import { usePeople } from '@/hooks/use-people'
 import {
   DropdownMenu,
@@ -218,7 +222,7 @@ export default function BoardPage() {
   if (status !== 'ready' || !board) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <PageHeader title={t('board.untitled')} titleAddon={<BoardViewTabs />} />
+        <PageHeader title={t('board.untitled')} />
         <GlassCard variant="raised" className="flex max-w-sm flex-col items-center gap-3 p-8 text-center">
           {status === 'loading' ? (
             <>
@@ -253,24 +257,31 @@ export default function BoardPage() {
       <PageHeader
         title={board.title || t('board.untitled')}
         breadcrumbs={[{ label: t('shell.nav.boards'), href: `/org/${orgId}/boards` }]}
-        titleAddon={<BoardViewTabs />}
         actions={
           <>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" aria-label={t('board.members.open', { count: boardMemberIds.length })}>
-                  <span className="-space-x-2 flex">
-                    {boardMemberIds.slice(0, 3).map(memberId => (
-                      <PersonAvatar
-                        key={memberId}
-                        id={memberId}
-                        name={peopleById.get(memberId)?.name ?? '?'}
-                        size="sm"
-                        className="size-6"
-                      />
-                    ))}
-                  </span>
-                  {boardMemberIds.length === 0 && <Users aria-hidden />}
+                  {boardMemberIds.length === 0 ? (
+                    <Users aria-hidden />
+                  ) : (
+                    <span className="flex items-center -space-x-2">
+                      {boardMemberIds.slice(0, 3).map(memberId => (
+                        <PersonAvatar
+                          key={memberId}
+                          id={memberId}
+                          name={peopleById.get(memberId)?.name ?? '?'}
+                          size="xs"
+                          className="ring-2 ring-background"
+                        />
+                      ))}
+                      {boardMemberIds.length > 3 ? (
+                        <span className="relative z-[1] inline-flex size-6 items-center justify-center rounded-full bg-glass-fill font-ui text-[0.625rem] font-semibold text-foreground-2 ring-2 ring-background">
+                          +{boardMemberIds.length - 3}
+                        </span>
+                      ) : null}
+                    </span>
+                  )}
                   <span className="hidden sm:inline">{t('board.members.title')}</span>
                   <span className="font-ui text-xs tabular-nums text-foreground-3">{boardMemberIds.length}</span>
                 </Button>

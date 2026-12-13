@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { config } from '@/lib/config'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { ThemeSwitcher } from '@/components/theme-switcher'
-import { BRAND_ICON } from '@/lib/brand-assets'
+import { BRAND_MARK } from '@/lib/brand-assets'
 
 export type GlassNavItem = {
   id: string
@@ -83,10 +83,10 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
           )}
         >
           <Image
-            src={BRAND_ICON}
+            src={BRAND_MARK[64]}
             alt=""
-            width={32}
-            height={32}
+            width={64}
+            height={64}
             className="size-7 shrink-0 object-contain sm:size-8"
           />
           <span className="whitespace-nowrap py-0.5 font-display text-xs font-bold leading-normal tracking-[-0.01em] text-foreground sm:py-1 sm:text-sm">

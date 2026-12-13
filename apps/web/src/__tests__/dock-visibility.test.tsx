@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { LayoutDashboard } from 'lucide-react'
-import { BoardViewTabs } from '@/components/board/board-view-tabs'
 import { MobileDock } from '@/components/shell/mobile-dock'
 import { PageHeader } from '@/components/shell/page-header'
 import { ShellContext } from '@/components/shell/shell-context'
@@ -37,9 +36,6 @@ vi.mock('@/contexts/board-background-context', () => ({
 vi.mock('@/components/boards/board-background-cover', () => ({
   BoardBackgroundCover: () => null,
 }))
-vi.mock('@/lib/chat', () => ({
-  boardChannelId: (boardId: string) => `board-${boardId}`,
-}))
 vi.mock('@/lib/firebase', () => ({ db: {}, auth: {} }))
 
 afterEach(cleanup)
@@ -49,8 +45,7 @@ const intl = (ui: React.ReactElement) =>
 
 /**
  * Tailwind `md:` (768px) is CSS media queries — jsdom does not evaluate them by window width.
- * These tests lock the classes: sidebar from md up, dock only below md, no second board bottom bar,
- * board view tabs in the header.
+ * These tests lock the classes: sidebar from md up, dock only below md, no board view switcher.
  */
 describe('dock vs sidebar breakpoints', () => {
   it('hides the phone dock from md up (tablet and desktop use the sidebar)', () => {
@@ -103,22 +98,20 @@ describe('dock vs sidebar breakpoints', () => {
     expect(document.querySelectorAll('nav')).toHaveLength(0)
   })
 
-  it('puts board view tabs in the header, not at the bottom', () => {
+  it('does not put board view tabs in the header', () => {
     const titleSlot = document.createElement('div')
     const actionsSlot = document.createElement('div')
     document.body.append(titleSlot, actionsSlot)
     intl(
       <ShellContext.Provider value={{ titleSlot, actionsSlot, openPalette: () => undefined }}>
-        <PageHeader title="Creative" titleAddon={<BoardViewTabs />} />
+        <PageHeader title="Creative" />
       </ShellContext.Provider>
     )
-    const tabs = titleSlot.querySelector('[data-board-view-tabs]')
-    expect(tabs).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Board' }).getAttribute('aria-current')).toBe('page')
-    expect(screen.getByRole('link', { name: 'Calendar' }).getAttribute('href')).toBe('/org/org-1/board/board-1/calendar')
-    expect(screen.getByRole('link', { name: 'Chat' }).getAttribute('href')).toBe('/org/org-1/board/board-1/chat')
-    expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
-    expect(document.querySelector('[data-board-shortcuts]')).toBeNull()
+    expect(titleSlot.querySelector('[data-board-view-tabs]')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Board' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Calendar' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Chat' })).toBeNull()
+    expect(titleSlot.textContent).toContain('Creative')
     titleSlot.remove()
     actionsSlot.remove()
   })

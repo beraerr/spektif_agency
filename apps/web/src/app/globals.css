@@ -59,10 +59,13 @@
     --glass-hover: #0a0e140d;
     --brand-shadow: 0 1px 2px #00000014, 0 16px 48px -20px #00000029;
 
+    /* Shell chrome over board photos: translucent (~0.45 keeps AA labels over mid-tone photos). */
+    --shell-glass-fill: rgba(255, 255, 255, 0.45);
     /* Soft vertical tint over glass for the staff/client sidebar and a lighter wash for the phone dock. */
-    --shell-sidebar-tint: linear-gradient(180deg, #44a82b14 0%, #2aa9a10f 48%, #350ffd0a 100%);
-    --shell-sidebar-edge: linear-gradient(180deg, #44a82b66 0%, #2aa9a14d 50%, #350ffd40 100%);
-    --shell-dock-tint: linear-gradient(180deg, #44a82b12 0%, #2aa9a10a 100%);
+    --shell-sidebar-tint: linear-gradient(180deg, #44a82b0f 0%, #2aa9a10a 48%, #350ffd06 100%);
+    --shell-sidebar-edge: linear-gradient(180deg, #44a82b59 0%, #2aa9a140 50%, #350ffd33 100%);
+    --shell-dock-tint: linear-gradient(180deg, #44a82b0e 0%, #2aa9a008 100%);
+    --shell-icon-scrim: linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 100%);
 
     --sidebar-background: 210 25% 96%;
     --sidebar-foreground: 216 33% 6%;
@@ -162,10 +165,12 @@
     --glass-hover: #f7fdff12;
     --brand-shadow: 0 1px 2px #0009, 0 24px 70px -20px #000000e6;
 
-    /* Deep navy → indigo/green wash over the dark glass fill. */
-    --shell-sidebar-tint: linear-gradient(180deg, #0a1628a6 0%, #12221880 42%, #1a153866 100%);
-    --shell-sidebar-edge: linear-gradient(180deg, #51b03073 0%, #350ffd59 50%, #3fc8c040 100%);
-    --shell-dock-tint: linear-gradient(180deg, #51b03014 0%, #350ffd10 100%);
+    --shell-glass-fill: rgba(5, 7, 11, 0.35);
+    /* Lighter navy → indigo/green wash so the board photo still reads through. */
+    --shell-sidebar-tint: linear-gradient(180deg, #0a162866 0%, #1222184d 42%, #1a153840 100%);
+    --shell-sidebar-edge: linear-gradient(180deg, #51b03066 0%, #350ffd4d 50%, #3fc8c033 100%);
+    --shell-dock-tint: linear-gradient(180deg, #51b03012 0%, #350ffd0c 100%);
+    --shell-icon-scrim: linear-gradient(90deg, rgba(5, 7, 11, 0.4) 0%, rgba(5, 7, 11, 0) 100%);
 
     --sidebar-background: 217 35% 7%;
     --sidebar-foreground: 214 41% 97%;
@@ -277,14 +282,13 @@
   box-shadow: var(--card-hover-shadow);
 }
 
+/* Unused by current UI; kept as a non-blur fill token helper (cards never blur). */
 .glass-surface {
   background: var(--glass-fill);
   border: 1px solid var(--glass-ring);
   box-shadow:
     inset 0 1px 0 var(--glass-edge),
     var(--brand-shadow);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
 }
 
 ::-webkit-scrollbar {
@@ -410,23 +414,38 @@
 }
 
 /*
- * Staff + client sidebars: glass fill with a soft brand vertical wash and a 1px gradient edge on the right.
- * Phone dock uses a lighter wash of the same tokens. Active nav markers stay on --gradient-brand.
+ * Staff + client sidebars: transparent glass over board photos, soft brand wash, hairline edge.
+ * Phone dock uses the same fill. Blur stays on `.glass-blur` (shell chrome is allowed to blur).
  */
 .shell-sidebar {
-  background-color: var(--glass-fill);
+  position: relative;
+  isolation: isolate;
+  background-color: var(--shell-glass-fill);
   background-image:
     var(--shell-sidebar-edge),
     var(--shell-sidebar-tint);
   background-size: 1px 100%, auto;
   background-position: right top, 0 0;
   background-repeat: no-repeat, no-repeat;
+  box-shadow: inset 0 0 0 1px var(--glass-ring);
+}
+
+/* Soft scrim behind the icon rail (collapsed) so icons stay AA over a busy board photo. */
+.shell-sidebar[data-collapsed='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--shell-icon-scrim);
+  border-radius: inherit;
+  z-index: 0;
 }
 
 .shell-dock {
-  background-color: var(--glass-fill);
+  background-color: var(--shell-glass-fill);
   background-image: var(--shell-dock-tint);
   background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 1px var(--glass-ring);
 }
 
 .glass-card::before,

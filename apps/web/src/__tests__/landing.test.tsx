@@ -34,6 +34,7 @@ vi.mock('@/hooks/use-prefers-reduced-motion', () => ({
   usePrefersReducedMotion: () => true,
 }))
 
+
 afterEach(() => {
   cleanup()
 })

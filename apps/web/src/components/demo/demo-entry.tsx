@@ -44,7 +44,7 @@ export function DemoEntry() {
   }
 
   return (
-    <AuthPageShell activeId="demo" size="wide">
+    <AuthPageShell activeId={null} size="wide">
       <div className="mb-6 space-y-2 text-center">
         <Eyebrow>{t('eyebrow')}</Eyebrow>
         <h1 className="font-display text-2xl font-bold leading-[1.12] tracking-[-0.01em] text-foreground md:text-3xl">

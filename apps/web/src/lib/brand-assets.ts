@@ -1,5 +1,19 @@
-/** Paths under `/public` for Spektif brand files. Source JPGs stay untouched. */
+/** Paths under `/public` for Spektif brand files. */
+
+/** Full circular badge used on the landing / auth hero (`LogoMark` variant="badge"). */
 export const BRAND_LOGO_BADGE = '/brand/spektif_logo_1.jpg'
-export const BRAND_LOGO_STACK = '/brand/spektif_logo_2.jpg'
-/** Cropped app icon derived from `spektif_logo_2.jpg` (see `scripts/generate-brand-icons.mjs`). */
-export const BRAND_ICON = '/icons/icon-source.png'
+
+/**
+ * Transparent S mark sizes. Prefer the 2× file for the display size
+ * (e.g. show at 32px CSS with `spektif-s-64.png` via next/image width/height 64).
+ */
+export const BRAND_MARK = {
+  32: '/brand/spektif-s-32.png',
+  64: '/brand/spektif-s-64.png',
+  128: '/brand/spektif-s-128.png',
+  256: '/brand/spektif-s-256.png',
+  512: '/brand/spektif-s-512.png',
+} as const
+
+/** Default transparent S for nav / sidebar (display ~32px, retina 64). */
+export const BRAND_ICON = BRAND_MARK[64]

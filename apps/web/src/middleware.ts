@@ -33,18 +33,30 @@ export default async function middleware(request: NextRequest) {
   const locale = localeFromPathname(request.nextUrl.pathname)
   const path = `/${rest.join('/')}`
 
-  if (hasLocale && PROTECTED_PREFIXES.some(prefix => startsWithSegment(path, prefix))) {
-    const token = await getToken({ req: request, secret })
-    if (!token) {
-      return redirectTo(request, loginPath(), locale)
+  if (hasLocale) {
+    // Signed-in visitors who open Sign in skip the form and go straight to their home.
+    if (startsWithSegment(path, '/auth/login')) {
+      const token = await getToken({ req: request, secret })
+      const role = typeof token?.role === 'string' ? token.role : null
+      if (role) {
+        return redirectTo(request, homePath(role), locale)
+      }
     }
 
-    const isClient = token.role.toLowerCase().trim() === 'client'
-    if (isClient && STAFF_ONLY_PREFIXES.some(prefix => startsWithSegment(path, prefix))) {
-      return redirectTo(request, homePath(token.role), locale)
-    }
-    if (!isClient && startsWithSegment(path, '/client')) {
-      return redirectTo(request, homePath(token.role), locale)
+    if (PROTECTED_PREFIXES.some(prefix => startsWithSegment(path, prefix))) {
+      const token = await getToken({ req: request, secret })
+      if (!token) {
+        return redirectTo(request, loginPath(), locale)
+      }
+
+      const role = typeof token.role === 'string' ? token.role : ''
+      const isClient = role.toLowerCase().trim() === 'client'
+      if (isClient && STAFF_ONLY_PREFIXES.some(prefix => startsWithSegment(path, prefix))) {
+        return redirectTo(request, homePath(role), locale)
+      }
+      if (!isClient && startsWithSegment(path, '/client')) {
+        return redirectTo(request, homePath(role), locale)
+      }
     }
   }
 

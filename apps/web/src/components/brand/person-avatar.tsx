@@ -3,9 +3,11 @@ import { initialsOf } from '@/lib/people'
 import { INK, gradientOf, paletteFor } from '@/lib/palette'
 
 const SIZES = {
-  sm: 'size-7 text-[0.6875rem]',
-  md: 'size-9 text-xs',
-  lg: 'size-11 text-sm',
+  /** Fits inside a size="sm" outline pill (board members stack). */
+  xs: 'size-6 text-[0.625rem] border border-background',
+  sm: 'size-7 text-[0.6875rem] border-2 border-background',
+  md: 'size-9 text-xs border-2 border-background',
+  lg: 'size-11 text-sm border-2 border-background',
 } as const
 
 interface PersonAvatarProps {
@@ -30,7 +32,7 @@ export function PersonAvatar({ id, name, size = 'md', className, title }: Person
     >
       <span
         className={cn(
-          'inline-flex items-center justify-center rounded-full border-2 border-background font-ui font-semibold',
+          'inline-flex items-center justify-center rounded-full font-ui font-semibold',
           SIZES[size]
         )}
         style={{ background: gradientOf(pair), color: INK[pair.ink] }}

@@ -47,6 +47,7 @@ export default function HomePage() {
   const tAuth = useTranslations('auth')
   const reduceMotion = usePrefersReducedMotion()
 
+  // Public nav is always Features + Sign in (signed-in visitors who click Sign in are redirected by middleware).
   const navItems = [
     { id: 'features', label: tNav('features'), href: '#features' },
     { id: 'login', label: tAuth('login'), href: '/auth/login' },

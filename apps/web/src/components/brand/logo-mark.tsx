@@ -13,7 +13,7 @@ type LogoMarkProps = {
   alt?: string
   /** When false, only the mark is shown (no product name). */
   showWordmark?: boolean
-  /** `icon` is the cropped S mark; `badge` is the full circular brand badge. */
+  /** `icon` is the transparent S mark; `badge` is the full circular brand badge. */
   variant?: 'icon' | 'badge'
 }
 

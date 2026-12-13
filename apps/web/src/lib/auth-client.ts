@@ -131,8 +131,18 @@ function clearBoardCaches(): void {
     .forEach(key => localStorage.removeItem(key))
 }
 
-/** Signs out of Firebase and NextAuth and goes to the login page. */
-export async function signOutEverywhere(): Promise<void> {
+export interface SignOutEverywhereOptions {
+  /**
+   * When true (default), navigate to the login page after clearing both sessions.
+   * Pass false on public routes so a stale Firebase/NextAuth mismatch can be cleared
+   * without kicking the visitor off the landing/demo/auth pages.
+   */
+  redirect?: boolean
+}
+
+/** Signs out of Firebase and NextAuth. Optionally navigates to the login page. */
+export async function signOutEverywhere(options: SignOutEverywhereOptions = {}): Promise<void> {
+  const redirect = options.redirect !== false
   if (signOutInProgress) return
   signOutInProgress = true
   try {
@@ -141,6 +151,7 @@ export async function signOutEverywhere(): Promise<void> {
   } finally {
     signOutInProgress = false
   }
+  if (!redirect) return
   const locale = localeFromPathname(window.location.pathname)
   window.location.assign(getPathname({ href: loginPath(), locale }))
 }

@@ -13,7 +13,6 @@
     "features": "Funkcje",
     "menu": "Menu",
     "primary": "Menu główne",
-    "demo": "Demo",
     "homeLink": "Strona główna Spektif Studio"
   },
   "auth": {
@@ -278,12 +277,6 @@
     "addCard": "Dodaj kartę",
     "addList": "Dodaj listę",
     "moveFailed": "Nie udało się przenieść karty",
-    "nav": {
-      "board": "Tablica",
-      "calendar": "Kalendarz",
-      "chat": "Czat",
-      "label": "Nawigacja tablicy"
-    },
     "loading": "Ładowanie tablicy...",
     "loadFailed": "Nie udało się załadować tablicy",
     "retry": "Spróbuj ponownie",
@@ -325,7 +318,6 @@
   },
   "calendar": {
     "today": "Dzisiaj",
-    "cardsPlanned": "{count, plural, one {# zaplanowana karta} few {# zaplanowane karty} many {# zaplanowanych kart} other {# zaplanowanej karty}}",
     "more": "+{count}",
     "loading": "Ładowanie kalendarza...",
     "previousMonth": "Poprzedni miesiąc",
@@ -357,7 +349,6 @@
     "deleteConfirm": "Usunąć ten wpis z kalendarza? Tej operacji nie można cofnąć.",
     "readOnlyHint": "Ten wpis może zmieniać tylko jego autor, administrator lub dyrektor.",
     "saveFailed": "Nie udało się zapisać wpisu w kalendarzu.",
-    "itemsLoadFailed": "Nie udało się wczytać wpisów kalendarza.",
     "organizationTitle": "Kalendarz",
     "organizationDescription": "Terminy kart i wpisy kalendarza ze wszystkich Twoich tablic",
     "forbidden": "Nie masz dostępu do tego kalendarza.",

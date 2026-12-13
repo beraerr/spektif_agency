@@ -1,6 +1,7 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useTranslations } from 'next-intl'
 import { useFormat } from '@/hooks/use-format'
 import { Link } from '@/lib/navigation'
@@ -28,8 +29,12 @@ import {
   type MonthRef,
   type Period
 } from '@/lib/accounting'
-import { IncomeExpenseChart } from '@/components/accounting/income-expense-chart'
 import { incomeExpenseSeries } from '@/lib/accounting-chart'
+
+const IncomeExpenseChart = dynamic(
+  () => import('@/components/accounting/income-expense-chart').then(mod => ({ default: mod.IncomeExpenseChart })),
+  { ssr: false, loading: () => <div className="h-64 animate-pulse rounded-card bg-glass-fill" /> }
+)
 import { EntryDialog, type ManualEntryValues } from '@/components/accounting/entry-dialog'
 import type { AccountingEntry, AccountingType, PayrollEmployee } from '@/types/api'
 import { CURRENCIES, type Currency } from '@/types/board'

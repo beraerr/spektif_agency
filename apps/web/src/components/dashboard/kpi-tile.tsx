@@ -1,11 +1,17 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import dynamic from 'next/dynamic'
 import type { LucideIcon } from 'lucide-react'
 import { CountUp } from '@/components/ui/count-up'
 import { GlassCard } from '@/components/ui/glass-card'
-import { Sparkline, type SparkPoint } from '@/components/ui/sparkline'
+import type { SparkPoint } from '@/components/ui/sparkline'
 import { cn } from '@/lib/utils'
+
+const Sparkline = dynamic(
+  () => import('@/components/ui/sparkline').then(mod => ({ default: mod.Sparkline })),
+  { ssr: false }
+)
 
 export type KpiTone = 'brand' | 'cool' | 'warm'
 

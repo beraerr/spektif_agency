@@ -1,14 +1,19 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import dynamic from 'next/dynamic'
 import { useSession } from 'next-auth/react'
 import { Command as CommandIcon, Search } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { AppBackdrop } from '@/components/brand/app-backdrop'
 import { DemoBanner } from '@/components/demo-banner'
 import { NotificationBell } from '@/components/notifications/notification-bell'
-import { CommandPalette } from '@/components/shell/command-palette'
 import { ShellContext } from '@/components/shell/shell-context'
+
+const CommandPalette = dynamic(
+  () => import('@/components/shell/command-palette').then(mod => ({ default: mod.CommandPalette })),
+  { ssr: false }
+)
 import { DOCK_CLEARANCE } from '@/components/shell/mobile-dock'
 import { Sidebar, type SidebarUser } from '@/components/shell/sidebar'
 import { StaffDock } from '@/components/shell/staff-dock'

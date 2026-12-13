@@ -13,7 +13,6 @@
     "features": "Features",
     "menu": "Menu",
     "primary": "Primary",
-    "demo": "Demo",
     "homeLink": "Spektif Studio home"
   },
   "auth": {
@@ -278,12 +277,6 @@
     "addCard": "Add card",
     "addList": "Add list",
     "moveFailed": "Could not move the card",
-    "nav": {
-      "board": "Board",
-      "calendar": "Calendar",
-      "chat": "Chat",
-      "label": "Board navigation"
-    },
     "loading": "Loading board...",
     "loadFailed": "Could not load the board",
     "retry": "Try again",
@@ -325,7 +318,6 @@
   },
   "calendar": {
     "today": "Today",
-    "cardsPlanned": "{count, plural, one {# card planned} other {# cards planned}}",
     "more": "+{count}",
     "loading": "Loading the calendar...",
     "previousMonth": "Previous month",
@@ -357,7 +349,6 @@
     "deleteConfirm": "Delete this calendar item? This cannot be undone.",
     "readOnlyHint": "Only the creator, an administrator or a director can change this item.",
     "saveFailed": "The calendar item could not be saved.",
-    "itemsLoadFailed": "The calendar items could not be loaded.",
     "organizationTitle": "Calendar",
     "organizationDescription": "Card due dates and calendar items of all your boards",
     "forbidden": "You do not have access to this calendar.",

@@ -5,24 +5,22 @@ import { useTranslations } from 'next-intl'
 import { GlassNav, type GlassNavItem } from '@/components/brand/glass-nav'
 import { GridBackdrop } from '@/components/brand/grid-backdrop'
 import { LogoMark } from '@/components/brand/logo-mark'
-import { config } from '@/lib/config'
 import { cn } from '@/lib/utils'
 
 type AuthPageShellProps = {
-  /** The nav item of the current page. */
-  activeId: 'login' | 'demo'
+  /** The nav item of the current page (`login`), or none on `/demo`. */
+  activeId: 'login' | null
   children: ReactNode
   /** Width of the content column. */
   size?: 'narrow' | 'wide'
 }
 
-/** The page frame of the sign-in page and the demo page: same backdrop, same nav, same centred logo. */
+/** The page frame of the sign-in page and the demo page: same backdrop, same nav (Features + Sign in), same centred logo. */
 export function AuthPageShell({ activeId, children, size = 'narrow' }: AuthPageShellProps) {
   const t = useTranslations()
 
   const items: GlassNavItem[] = [
     { id: 'features', label: t('nav.features'), href: '/#features' },
-    ...(config.demoMode ? [{ id: 'demo', label: t('nav.demo'), href: '/demo' }] : []),
     { id: 'login', label: t('auth.login'), href: '/auth/login' },
   ]
 

@@ -10,7 +10,7 @@ import { BoardBackgroundProvider, useBoardBackgroundContext } from '@/contexts/b
  * The frame of a board page. It fills the content area of the shell (the page itself never scrolls; the lists
  * do). A photo background is edge-to-edge `object-cover` with no heavy full-page veil — only local scrims on
  * chrome that holds text. Without a photo, the board's palette gradient sits faintly on the panel.
- * Board / Calendar / Chat live in the header (`BoardViewTabs`), not in a second bottom bar.
+ * Board calendar and chat live under the org calendar / chat routes (old board URLs redirect).
  */
 function BoardLayoutContent({ children }: { children: ReactNode }) {
   const { boardId } = useParams<{ boardId: string }>()

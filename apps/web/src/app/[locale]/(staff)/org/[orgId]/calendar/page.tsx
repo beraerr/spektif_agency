@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { useParams } from 'next/navigation'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { useParams, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
 import { Loader2 } from 'lucide-react'
@@ -16,7 +16,7 @@ import { useLiveBoards } from '@/contexts/live-boards-context'
 import { useCalendarItems } from '@/hooks/use-calendar-items'
 import { useNow } from '@/hooks/use-now'
 import { cardEntries, itemEntries, type CalendarEntry } from '@/lib/calendar'
-import { useRouter } from '@/lib/navigation'
+import { usePathname, useRouter } from '@/lib/navigation'
 import { boardPath } from '@/lib/routes'
 import { gradientOf, paletteFor } from '@/lib/palette'
 import { cn } from '@/lib/utils'
@@ -24,20 +24,47 @@ import { cn } from '@/lib/utils'
 /** What the item dialog shows: a new item on a day, or an existing item (looked up live, so it follows changes). */
 type DialogState = { kind: 'new'; day: string } | { kind: 'item'; boardId: string; itemId: string }
 
-export default function OrganizationCalendarPage() {
+function OrganizationCalendarPage() {
   const params = useParams()
   const orgId = params.orgId as string
   const t = useTranslations('calendar')
   const tBoard = useTranslations('board')
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const { data: session, status: sessionStatus } = useSession()
   const { boards, status, retry } = useLiveBoards({ withContent: true })
   const now = useNow()
 
-  // Empty = every board.
-  const [selectedBoardIds, setSelectedBoardIds] = useState<string[]>([])
+  // Empty = every board. Seeded from `?board=` when present (board calendar redirects).
+  const [selectedBoardIds, setSelectedBoardIds] = useState<string[]>(() => {
+    const fromQuery = searchParams.get('board')
+    return fromQuery ? [fromQuery] : []
+  })
   const [onlyMyCards, setOnlyMyCards] = useState(false)
   const [dialog, setDialog] = useState<DialogState | null>(null)
+
+  const writeBoardQuery = useCallback(
+    (ids: string[]) => {
+      const next = new URLSearchParams(searchParams.toString())
+      if (ids.length === 1) {
+        next.set('board', ids[0])
+      } else {
+        next.delete('board')
+      }
+      const query = next.toString()
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    },
+    [pathname, router, searchParams]
+  )
+
+  useEffect(() => {
+    const fromQuery = searchParams.get('board')
+    if (!fromQuery) return
+    setSelectedBoardIds(current =>
+      current.length === 1 && current[0] === fromQuery ? current : [fromQuery]
+    )
+  }, [searchParams])
 
   const userId = session?.user?.id
   const role = (session?.user?.role ?? '').toLowerCase()
@@ -71,12 +98,17 @@ export default function OrganizationCalendarPage() {
   const unavailableBoards = boards.filter(board => board.contentStatus === 'unavailable')
   const failedItemBoards = boards.filter(board => calendarItems.failedBoardIds.includes(board.id))
 
+  const applyBoardFilter = (next: string[]) => {
+    const normalized = next.length === boards.length ? [] : next
+    setSelectedBoardIds(normalized)
+    writeBoardQuery(normalized)
+  }
+
   const toggleBoard = (boardId: string) => {
-    setSelectedBoardIds(current => {
-      const next = current.includes(boardId) ? current.filter(id => id !== boardId) : [...current, boardId]
-      // Every board picked is the same as "all".
-      return next.length === boards.length ? [] : next
-    })
+    const next = selectedBoardIds.includes(boardId)
+      ? selectedBoardIds.filter(id => id !== boardId)
+      : [...selectedBoardIds, boardId]
+    applyBoardFilter(next)
   }
 
   const selectEntry = (entry: CalendarEntry) => {
@@ -148,7 +180,7 @@ export default function OrganizationCalendarPage() {
                   size="sm"
                   variant={selectedBoardIds.length === 0 ? 'default' : 'outline'}
                   aria-pressed={selectedBoardIds.length === 0}
-                  onClick={() => setSelectedBoardIds([])}
+                  onClick={() => applyBoardFilter([])}
                 >
                   {t('allBoards')}
                 </Button>
@@ -215,5 +247,13 @@ export default function OrganizationCalendarPage() {
         boards={shownBoards.map(board => ({ id: board.id, title: board.title }))}
       />
     </div>
+  )
+}
+
+export default function OrganizationCalendarPageWithSearchParams() {
+  return (
+    <Suspense fallback={null}>
+      <OrganizationCalendarPage />
+    </Suspense>
   )
 }

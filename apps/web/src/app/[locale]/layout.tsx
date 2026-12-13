@@ -10,6 +10,7 @@ import { config } from '@/lib/config'
 import { Toaster } from 'sonner'
 import { fontVariableClasses } from '@/fonts'
 import { MotionProvider } from '@/components/providers/motion-provider'
+import { NavTimingReporter } from '@/components/dev/nav-timing-reporter'
 
 export async function generateMetadata({ params: { locale } }: { params: { locale: string } }): Promise<Metadata> {
   const t = await getTranslations({ locale, namespace: 'metadata' })
@@ -54,6 +55,7 @@ export default async function LocaleLayout({
                 <div className="min-h-screen bg-background text-foreground">
                   {children}
                   <Toaster richColors />
+                  <NavTimingReporter />
                 </div>
               </MotionProvider>
             </NextIntlClientProvider>
