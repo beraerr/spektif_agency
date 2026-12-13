@@ -95,7 +95,7 @@ export function SidebarContent({ user, collapsed, onToggleCollapsed, onNavigate 
     <div className="relative z-[1] flex h-full min-h-0 flex-col">
       <div className={cn('flex h-16 shrink-0 items-center gap-3 px-4', collapsed && 'justify-center px-2')}>
         <Link href={items[0]?.href ?? '/'} onClick={onNavigate} className={cn('flex items-center gap-2.5 rounded-inner', focusRing)}>
-          <Image src={BRAND_MARK[64]} alt="" width={64} height={64} className="size-8 shrink-0 object-contain" />
+          <Image src={BRAND_MARK[64]} alt="" width={56} height={56} className="size-7 shrink-0 object-contain" />
           {collapsed ? <span className="sr-only">{config.productName}</span> : (
             <span className="whitespace-nowrap font-display text-sm font-bold tracking-[-0.01em] text-foreground">{config.productName}</span>
           )}
@@ -175,7 +175,7 @@ export function Sidebar({ className, ...props }: SidebarProps) {
       data-collapsed={props.collapsed ? 'true' : 'false'}
       data-shell-sidebar
       className={cn(
-        'shell-sidebar glass-blur my-3 ml-3 hidden shrink-0 overflow-hidden rounded-card transition-[width] duration-300 ease-out motion-reduce:transition-none md:block',
+        'shell-sidebar glass-blur hidden h-full shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none md:block',
         props.collapsed ? 'w-[4.5rem]' : 'w-64',
         className
       )}

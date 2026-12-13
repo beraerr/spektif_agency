@@ -48,11 +48,11 @@ export function ClientSidebar({ userId, userName, roleLabel, onNavigate }: Clien
     <aside
       aria-label={tShell('primaryNav')}
       data-shell-sidebar
-      className="shell-sidebar glass-blur relative hidden h-full w-[16.5rem] shrink-0 flex-col overflow-hidden md:flex"
+      className="shell-sidebar glass-blur relative hidden h-full w-[16.5rem] shrink-0 flex-col overflow-hidden rounded-none md:flex"
     >
       <div className="flex h-16 shrink-0 items-center gap-2.5 px-4">
         <Link href="/client/dashboard" onClick={onNavigate} className={cn('flex items-center gap-2.5 rounded-inner', focusRing)}>
-          <Image src={BRAND_MARK[64]} alt="" width={64} height={64} className="size-8 shrink-0 object-contain" />
+          <Image src={BRAND_MARK[64]} alt="" width={56} height={56} className="size-7 shrink-0 object-contain" />
           <span className="font-display text-sm font-bold tracking-[-0.01em] text-foreground">{config.productName}</span>
         </Link>
       </div>

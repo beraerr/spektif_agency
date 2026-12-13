@@ -15,8 +15,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { cn } from '@/lib/utils'
 
 /**
- * Client portal frame: same structure as the staff AppShell — backdrop, desktop sidebar,
- * top bar with PageHeader slots, phone dock. Pages provide title/actions via PageHeader.
+ * Client portal frame: same structure as the staff AppShell — full-viewport backdrop, edge-to-edge
+ * glass sidebar, matching glass top bar, phone dock.
  */
 export function ClientShell({ children }: { children: ReactNode }) {
   const tShell = useTranslations('shell')
@@ -25,43 +25,49 @@ export function ClientShell({ children }: { children: ReactNode }) {
   const user = session?.user
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
+  const [backdropSlot, setBackdropSlot] = useState<HTMLElement | null>(null)
   const context = useMemo(
-    () => ({ titleSlot, actionsSlot, openPalette: () => undefined }),
-    [titleSlot, actionsSlot]
+    () => ({ titleSlot, actionsSlot, backdropSlot, openPalette: () => undefined }),
+    [titleSlot, actionsSlot, backdropSlot]
   )
 
   if (!user) return null
 
   return (
     <ShellContext.Provider value={context}>
-      <div className="print:hidden"><AppBackdrop /></div>
-      <div className="relative z-10 flex h-screen flex-col">
-        <div className="print:hidden"><DemoBanner /></div>
-        <div className="flex min-h-0 flex-1">
-          <ClientSidebar
-            userId={user.id}
-            userName={user.name ?? ''}
-            roleLabel={tRole('client')}
-          />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <header className="flex h-16 shrink-0 items-center gap-3 px-4 sm:px-6 print:hidden">
-              <div ref={setTitleSlot} className="min-w-0 flex-1" />
-              <div ref={setActionsSlot} className="flex shrink-0 items-center gap-2" />
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  aria-label={tShell('userMenu')}
-                  className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
-                >
-                  <PersonAvatar id={user.id} name={user.name ?? ''} size="md" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <UserMenuItems name={user.name ?? ''} />
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </header>
-            <main id="main" className={cn('min-h-0 flex-1 overflow-y-auto', DOCK_CLEARANCE)}>
-              {children}
-            </main>
+      <div className="relative h-screen overflow-hidden">
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-0 print:hidden">
+          <AppBackdrop />
+          <div ref={setBackdropSlot} data-shell-backdrop className="absolute inset-0" />
+        </div>
+        <div className="relative z-10 flex h-full flex-col">
+          <div className="print:hidden"><DemoBanner /></div>
+          <div className="flex min-h-0 flex-1">
+            <ClientSidebar
+              userId={user.id}
+              userName={user.name ?? ''}
+              roleLabel={tRole('client')}
+            />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <header className="shell-topbar glass-blur flex h-16 shrink-0 items-center gap-3 px-4 sm:px-6 print:hidden">
+                <div ref={setTitleSlot} className="min-w-0 flex-1" />
+                <div ref={setActionsSlot} className="flex shrink-0 items-center gap-2" />
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    aria-label={tShell('userMenu')}
+                    className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+                  >
+                    <PersonAvatar id={user.id} name={user.name ?? ''} size="md" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    <UserMenuItems name={user.name ?? ''} />
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </header>
+              <main id="main" className={cn('min-h-0 flex-1 overflow-y-auto bg-transparent', DOCK_CLEARANCE)}>
+                {children}
+              </main>
+            </div>
           </div>
         </div>
       </div>

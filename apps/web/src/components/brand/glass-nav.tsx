@@ -73,37 +73,38 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
   return (
     <header className={cn('pointer-events-none fixed inset-x-0 top-0 z-40 px-3 pt-3 sm:px-4 sm:pt-4', className)}>
       {/* Row height: 40px below sm, 48px from sm up — pills and the menu button share that height. */}
+      {/* Brand pill and Features/Sign-in pill share the same height (h-10 / sm:h-12). */}
       <div className="pointer-events-auto mx-auto flex h-10 max-w-5xl items-center justify-between gap-2 sm:h-12 sm:gap-3">
         <Link
           href="/"
           aria-label={t('homeLink')}
           className={cn(
-            'inline-flex h-10 shrink-0 items-center gap-2 self-center rounded-full border border-glass-ring bg-glass-fill px-3 shadow-brand glass-blur sm:h-12 sm:gap-2.5 sm:px-4',
+            'inline-flex h-10 shrink-0 items-center gap-1.5 self-center rounded-full border border-glass-ring bg-glass-fill px-2.5 shadow-brand glass-blur sm:h-12 sm:gap-2 sm:px-3',
             focusRing
           )}
         >
           <Image
             src={BRAND_MARK[64]}
             alt=""
-            width={64}
-            height={64}
-            className="size-7 shrink-0 object-contain sm:size-8"
+            width={48}
+            height={48}
+            className="size-6 shrink-0 object-contain sm:size-6"
           />
-          <span className="whitespace-nowrap py-0.5 font-display text-xs font-bold leading-normal tracking-[-0.01em] text-foreground sm:py-1 sm:text-sm">
+          <span className="whitespace-nowrap font-display text-xs font-bold leading-none tracking-[-0.01em] text-foreground sm:text-sm">
             {config.productName}
           </span>
         </Link>
 
         <nav
           aria-label={t('primary')}
-          className="hidden h-12 items-center gap-1 rounded-full border border-glass-ring bg-glass-fill px-1.5 shadow-brand glass-blur md:flex"
+          className="hidden h-10 items-center gap-1 rounded-full border border-glass-ring bg-glass-fill px-1.5 shadow-brand glass-blur sm:h-12 md:flex"
         >
           {items.map((item) => (
             <NavLink key={item.id} item={item} active={item.id === activeId} />
           ))}
         </nav>
 
-        <div className="hidden h-12 items-center gap-2 md:flex">
+        <div className="hidden h-10 items-center gap-2 sm:h-12 md:flex">
           <LanguageSwitcher />
           <ThemeSwitcher />
         </div>

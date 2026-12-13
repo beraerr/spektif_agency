@@ -130,7 +130,8 @@ describe('public nav (Features + Sign in)', () => {
     const home = screen.getByRole('link', { name: /home/i })
     const mark = home.querySelector('[data-src]')
     expect(mark?.getAttribute('data-src')).toBe(BRAND_MARK[64])
-    expect(mark?.getAttribute('data-width')).toBe('64')
+    expect(mark?.getAttribute('data-width')).toBe('48')
+    expect(mark?.className).toMatch(/\bsize-6\b/)
   })
 })
 

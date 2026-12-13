@@ -59,13 +59,14 @@
     --glass-hover: #0a0e140d;
     --brand-shadow: 0 1px 2px #00000014, 0 16px 48px -20px #00000029;
 
-    /* Shell chrome over board photos: translucent (~0.45 keeps AA labels over mid-tone photos). */
+    /* Shell chrome over board photos: ~40% white glass + left scrim for AA over dark presets. */
     --shell-glass-fill: rgba(255, 255, 255, 0.45);
-    /* Soft vertical tint over glass for the staff/client sidebar and a lighter wash for the phone dock. */
-    --shell-sidebar-tint: linear-gradient(180deg, #44a82b0f 0%, #2aa9a10a 48%, #350ffd06 100%);
-    --shell-sidebar-edge: linear-gradient(180deg, #44a82b59 0%, #2aa9a140 50%, #350ffd33 100%);
+    /* Soft vertical brand wash (green → teal) and hairline edge for the sidebar. */
+    --shell-sidebar-tint: linear-gradient(180deg, #44a82b14 0%, #2aa9a112 55%, #2aa9a108 100%);
+    --shell-sidebar-edge: linear-gradient(180deg, #44a82b66 0%, #2aa9a14d 50%, #2aa9a133 100%);
     --shell-dock-tint: linear-gradient(180deg, #44a82b0e 0%, #2aa9a008 100%);
-    --shell-icon-scrim: linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 100%);
+    --shell-icon-scrim: linear-gradient(90deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.12) 55%, rgba(255, 255, 255, 0) 100%);
+    --shell-scrim-alpha: 0.45;
 
     --sidebar-background: 210 25% 96%;
     --sidebar-foreground: 216 33% 6%;
@@ -165,12 +166,13 @@
     --glass-hover: #f7fdff12;
     --brand-shadow: 0 1px 2px #0009, 0 24px 70px -20px #000000e6;
 
-    --shell-glass-fill: rgba(5, 7, 11, 0.35);
-    /* Lighter navy → indigo/green wash so the board photo still reads through. */
-    --shell-sidebar-tint: linear-gradient(180deg, #0a162866 0%, #1222184d 42%, #1a153840 100%);
-    --shell-sidebar-edge: linear-gradient(180deg, #51b03066 0%, #350ffd4d 50%, #3fc8c033 100%);
-    --shell-dock-tint: linear-gradient(180deg, #51b03012 0%, #350ffd0c 100%);
-    --shell-icon-scrim: linear-gradient(90deg, rgba(5, 7, 11, 0.4) 0%, rgba(5, 7, 11, 0) 100%);
+    --shell-glass-fill: rgba(5, 7, 11, 0.45);
+    /* Soft green → teal wash over dark glass. */
+    --shell-sidebar-tint: linear-gradient(180deg, #12221866 0%, #0f2a284d 50%, #0a162840 100%);
+    --shell-sidebar-edge: linear-gradient(180deg, #51b03066 0%, #2aa9a14d 50%, #3fc8c033 100%);
+    --shell-dock-tint: linear-gradient(180deg, #51b03012 0%, #2aa9a10c 100%);
+    --shell-icon-scrim: linear-gradient(90deg, rgba(5, 7, 11, 0.55) 0%, rgba(5, 7, 11, 0.16) 55%, rgba(5, 7, 11, 0) 100%);
+    --shell-scrim-alpha: 0.45;
 
     --sidebar-background: 217 35% 7%;
     --sidebar-foreground: 214 41% 97%;
@@ -414,12 +416,13 @@
 }
 
 /*
- * Staff + client sidebars: transparent glass over board photos, soft brand wash, hairline edge.
- * Phone dock uses the same fill. Blur stays on `.glass-blur` (shell chrome is allowed to blur).
+ * Staff + client sidebars: edge-to-edge glass over the page backdrop (no floating card, no outer radius).
+ * Soft brand wash + 1px gradient edge on the right. Blur via `.glass-blur`.
  */
 .shell-sidebar {
   position: relative;
   isolation: isolate;
+  border-radius: 0;
   background-color: var(--shell-glass-fill);
   background-image:
     var(--shell-sidebar-edge),
@@ -427,18 +430,23 @@
   background-size: 1px 100%, auto;
   background-position: right top, 0 0;
   background-repeat: no-repeat, no-repeat;
-  box-shadow: inset 0 0 0 1px var(--glass-ring);
 }
 
-/* Soft scrim behind the icon rail (collapsed) so icons stay AA over a busy board photo. */
-.shell-sidebar[data-collapsed='true']::before {
+/* Soft left scrim so icons/labels stay AA over busy photos (collapsed and expanded). */
+.shell-sidebar::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
   background: var(--shell-icon-scrim);
-  border-radius: inherit;
   z-index: 0;
+}
+
+/* Top bar: same glass language as the sidebar, continuous across the content column. */
+.shell-topbar {
+  background-color: var(--shell-glass-fill);
+  background-image: var(--shell-sidebar-tint);
+  background-repeat: no-repeat;
 }
 
 .shell-dock {

@@ -33,10 +33,9 @@ function useIsApplePlatform(): boolean {
 }
 
 /**
- * The frame of every signed-in staff page: backdrop, demo notice, glass sidebar (a floating dock on phones), a top bar with
- * the page's title and actions, the bell and the command palette (Ctrl/Cmd+K).
+ * The frame of every signed-in staff page: one full-viewport backdrop, edge-to-edge glass sidebar,
+ * matching glass top bar, phone dock, and the command palette (Ctrl/Cmd+K).
  */
-/** Physical key names shown in the shortcut hint; they are the same in every language. */
 const CONTROL_KEY_LABEL = 'Ctrl'
 const PALETTE_KEY_LABEL = 'K'
 
@@ -52,6 +51,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
+  const [backdropSlot, setBackdropSlot] = useState<HTMLElement | null>(null)
+  const [boardBackdropActive, setBoardBackdropActive] = useState(false)
   const apple = useIsApplePlatform()
 
   const openPalette = useCallback(() => setPaletteOpen(true), [])
@@ -71,7 +72,23 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!mdToLg) setMdExpanded(false)
   }, [mdToLg])
 
-  const context = useMemo(() => ({ titleSlot, actionsSlot, openPalette }), [titleSlot, actionsSlot, openPalette])
+  // Board pages portal a cover into backdropSlot; hide the default AppBackdrop while that slot has content.
+  useEffect(() => {
+    if (!backdropSlot) {
+      setBoardBackdropActive(false)
+      return
+    }
+    const sync = () => setBoardBackdropActive(backdropSlot.childElementCount > 0)
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(backdropSlot, { childList: true })
+    return () => observer.disconnect()
+  }, [backdropSlot])
+
+  const context = useMemo(
+    () => ({ titleSlot, actionsSlot, backdropSlot, openPalette }),
+    [titleSlot, actionsSlot, backdropSlot, openPalette]
+  )
 
   if (!user?.organizationId) return null
 
@@ -91,53 +108,58 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <ShellContext.Provider value={context}>
-      <AppBackdrop />
-      <div className="relative z-10 flex h-screen flex-col">
-        <DemoBanner />
-        <div className="flex min-h-0 flex-1">
-          <Sidebar
-            user={sidebarUser}
-            collapsed={collapsed}
-            onToggleCollapsed={() => {
-              if (mdToLg) setMdExpanded((open) => !open)
-              else setSavedCollapsed(!savedCollapsed)
-            }}
-          />
+      <div className="relative h-screen overflow-hidden">
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-0">
+          {!boardBackdropActive ? <AppBackdrop /> : null}
+          <div ref={setBackdropSlot} data-shell-backdrop className="absolute inset-0" />
+        </div>
 
-          <div className="flex min-w-0 flex-1 flex-col">
-            <header className="flex h-16 shrink-0 items-center gap-3 px-4 sm:px-6">
-              <div ref={setTitleSlot} className="min-w-0 flex-1" />
-              <div ref={setActionsSlot} className="flex shrink-0 items-center gap-2" />
-              <button
-                type="button"
-                onClick={openPalette}
-                aria-label={t('palette.open')}
-                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-inner border border-hairline bg-glass-fill px-3 font-ui text-sm text-foreground-3 transition-colors hover:bg-glass-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Search className="size-4" aria-hidden />
-                <span className="hidden md:inline">{t('palette.trigger')}</span>
-                <kbd className="hidden items-center gap-0.5 rounded-md border border-hairline px-1.5 py-0.5 font-ui text-[0.6875rem] text-foreground-3 md:inline-flex">
-                  {apple ? <CommandIcon className="size-3" aria-hidden /> : <span>{CONTROL_KEY_LABEL}</span>}
-                  <span>{PALETTE_KEY_LABEL}</span>
-                </kbd>
-              </button>
-              <NotificationBell />
-              {/* Below md there is no sidebar, so the account menu lives in the top bar. */}
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  aria-label={t('userMenu')}
-                  className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+        <div className="relative z-10 flex h-full flex-col">
+          <DemoBanner />
+          <div className="flex min-h-0 flex-1">
+            <Sidebar
+              user={sidebarUser}
+              collapsed={collapsed}
+              onToggleCollapsed={() => {
+                if (mdToLg) setMdExpanded((open) => !open)
+                else setSavedCollapsed(!savedCollapsed)
+              }}
+            />
+
+            <div className="flex min-w-0 flex-1 flex-col">
+              <header className="shell-topbar glass-blur flex h-16 shrink-0 items-center gap-3 px-4 sm:px-6">
+                <div ref={setTitleSlot} className="min-w-0 flex-1" />
+                <div ref={setActionsSlot} className="flex shrink-0 items-center gap-2" />
+                <button
+                  type="button"
+                  onClick={openPalette}
+                  aria-label={t('palette.open')}
+                  className="inline-flex h-10 shrink-0 items-center gap-2 rounded-inner border border-hairline bg-glass-fill/60 px-3 font-ui text-sm text-foreground-3 transition-colors hover:bg-glass-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <PersonAvatar id={sidebarUser.id} name={sidebarUser.name} size="md" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <UserMenuItems name={sidebarUser.name} />
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </header>
-            <main id="main" className={cn('min-h-0 flex-1 overflow-y-auto', DOCK_CLEARANCE)}>
-              {children}
-            </main>
+                  <Search className="size-4" aria-hidden />
+                  <span className="hidden md:inline">{t('palette.trigger')}</span>
+                  <kbd className="hidden items-center gap-0.5 rounded-md border border-hairline px-1.5 py-0.5 font-ui text-[0.6875rem] text-foreground-3 md:inline-flex">
+                    {apple ? <CommandIcon className="size-3" aria-hidden /> : <span>{CONTROL_KEY_LABEL}</span>}
+                    <span>{PALETTE_KEY_LABEL}</span>
+                  </kbd>
+                </button>
+                <NotificationBell />
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    aria-label={t('userMenu')}
+                    className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+                  >
+                    <PersonAvatar id={sidebarUser.id} name={sidebarUser.name} size="md" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    <UserMenuItems name={sidebarUser.name} />
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </header>
+              <main id="main" className={cn('min-h-0 flex-1 overflow-y-auto bg-transparent', DOCK_CLEARANCE)}>
+                {children}
+              </main>
+            </div>
           </div>
         </div>
       </div>

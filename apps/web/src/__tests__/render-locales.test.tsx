@@ -119,7 +119,7 @@ function visibleText(): string {
 
 function withShell(ui: ReactElement) {
   return (
-    <ShellContext.Provider value={{ titleSlot: null, actionsSlot: null, openPalette: () => undefined }}>
+    <ShellContext.Provider value={{ titleSlot: null, actionsSlot: null, backdropSlot: null, openPalette: () => undefined }}>
       {ui}
     </ShellContext.Provider>
   )

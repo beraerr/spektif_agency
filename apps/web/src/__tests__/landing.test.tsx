@@ -133,12 +133,16 @@ describe('landing mobile chrome', () => {
     expect(header.className).toMatch(/\bpt-3\b/)
     expect(header.className).toMatch(/\bsm:pt-4\b/)
     const home = screen.getByRole('link', { name: 'Spektif Studio home' })
-    // Brand pill: h-10 on phones, h-12 from sm.
+    // Brand pill matches Features/Sign-in height: h-10 on phones, h-12 from sm.
     expect(home.className).toMatch(/\bh-10\b/)
     expect(home.className).toMatch(/\bsm:h-12\b/)
+    expect(home.className).toMatch(/\bpx-2\.5\b/)
     const menu = screen.getByRole('button', { name: 'Menu' })
     expect(menu.className).toMatch(/\bsize-10\b/)
     expect(menu.className).toMatch(/\bsm:size-12\b/)
+    const nav = screen.getByRole('navigation', { name: 'Primary' })
+    expect(nav.className).toMatch(/\bh-10\b/)
+    expect(nav.className).toMatch(/\bsm:h-12\b/)
     const hero = screen.getByRole('heading', { level: 1 }).closest('section')
     expect(hero?.className).toMatch(/\bpt-24\b/)
     expect(hero?.className).toMatch(/\bsm:pt-28\b/)

@@ -83,7 +83,7 @@ export default function HomePage() {
         >
           <div className="flex flex-col items-start gap-8 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl">
-              <LogoMark size={112} variant="badge" className="mb-8 items-start" />
+              <LogoMark size={112} className="mb-8 items-start" />
               <Eyebrow className="mb-6">{t('eyebrow')}</Eyebrow>
               {/*
                 Regression note: descenders (j, g, p, y, ş, ğ, ç) must never be cut. Archivo Expanded needs a line

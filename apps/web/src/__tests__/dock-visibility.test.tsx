@@ -74,6 +74,10 @@ describe('dock vs sidebar breakpoints', () => {
     expect(sidebar?.className).toMatch(/\bhidden\b/)
     expect(sidebar?.className).toMatch(/\bmd:block\b/)
     expect(sidebar?.className).toMatch(/\bshell-sidebar\b/)
+    expect(sidebar?.className).toMatch(/\bh-full\b/)
+    expect(sidebar?.className).not.toMatch(/\bmy-3\b/)
+    expect(sidebar?.className).not.toMatch(/\bml-3\b/)
+    expect(sidebar?.className).not.toMatch(/\brounded-card\b/)
   })
 
   it('shows the client sidebar from md up', () => {
@@ -83,6 +87,7 @@ describe('dock vs sidebar breakpoints', () => {
     expect(sidebar?.className).toMatch(/\bhidden\b/)
     expect(sidebar?.className).toMatch(/\bmd:flex\b/)
     expect(sidebar?.className).toMatch(/\bshell-sidebar\b/)
+    expect(sidebar?.className).toMatch(/\bh-full\b/)
   })
 
   it('does not render a board bottom shortcut bar', async () => {
@@ -103,7 +108,7 @@ describe('dock vs sidebar breakpoints', () => {
     const actionsSlot = document.createElement('div')
     document.body.append(titleSlot, actionsSlot)
     intl(
-      <ShellContext.Provider value={{ titleSlot, actionsSlot, openPalette: () => undefined }}>
+      <ShellContext.Provider value={{ titleSlot, actionsSlot, backdropSlot: null, openPalette: () => undefined }}>
         <PageHeader title="Creative" />
       </ShellContext.Provider>
     )

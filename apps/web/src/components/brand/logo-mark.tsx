@@ -3,7 +3,7 @@
 import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { BRAND_ICON, BRAND_LOGO_BADGE } from '@/lib/brand-assets'
+import { BRAND_MARK } from '@/lib/brand-assets'
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion'
 import { config } from '@/lib/config'
 
@@ -13,14 +13,12 @@ type LogoMarkProps = {
   alt?: string
   /** When false, only the mark is shown (no product name). */
   showWordmark?: boolean
-  /** `icon` is the transparent S mark; `badge` is the full circular brand badge. */
-  variant?: 'icon' | 'badge'
 }
 
 const MAX_TILT_DEG = 10
 
 /**
- * Brand mark with a gentle pointer-following 3D tilt and soft glow.
+ * Transparent Spektif S with a gentle pointer-following 3D tilt and soft glow.
  * Tilt is skipped on touch devices and when reduced motion is preferred.
  */
 export function LogoMark({
@@ -28,15 +26,15 @@ export function LogoMark({
   size = 88,
   alt,
   showWordmark = false,
-  variant = 'icon',
 }: LogoMarkProps) {
   const reduceMotion = usePrefersReducedMotion()
   const [canTilt, setCanTilt] = useState(false)
   const [tilt, setTilt] = useState({ x: 0, y: 0 })
   const frame = useRef<number | null>(null)
   const resolvedAlt = alt ?? config.productName
-  const src = variant === 'badge' ? BRAND_LOGO_BADGE : BRAND_ICON
-  const rounded = variant === 'badge' ? 'rounded-full' : 'rounded-[22%]'
+  // Pick a source at least 2× the display size when available.
+  const src =
+    size <= 32 ? BRAND_MARK[64] : size <= 64 ? BRAND_MARK[128] : size <= 128 ? BRAND_MARK[256] : BRAND_MARK[512]
 
   useEffect(() => {
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)')
@@ -84,21 +82,21 @@ export function LogoMark({
         onMouseLeave={onLeave}
       >
         <div
-          className={`h-full w-full ${rounded} transition-transform duration-150 ease-out`}
+          className="h-full w-full transition-transform duration-150 ease-out"
           style={{
             transform: canTilt
               ? `rotateX(${tilt.x.toFixed(2)}deg) rotateY(${tilt.y.toFixed(2)}deg)`
               : undefined,
-            boxShadow: `0 0 0 1px var(--glass-edge), 0 0 36px var(--accent-glow)`,
+            filter: 'drop-shadow(0 0 28px var(--accent-glow))',
           }}
         >
           <Image
             src={src}
             alt={resolvedAlt}
-            width={size}
-            height={size}
+            width={size * 2}
+            height={size * 2}
             priority
-            className={`h-full w-full ${rounded} object-contain`}
+            className="h-full w-full object-contain"
           />
         </div>
       </div>

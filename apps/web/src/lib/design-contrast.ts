@@ -60,12 +60,15 @@ export function contrastRows(): ContrastRow[] {
     row('Muted text on card', contrastRatio(colour(t, 'foreground-3'), card))
     row('Accent text (eyebrow) on background', contrastRatio(colour(t, 'accent-text'), background))
 
-    // Sidebar / dock glass over a mid-tone board photo (approx. #6b7280): icons/labels must stay AA.
+    // Sidebar glass + left scrim over each built-in board cover (WebP average colours).
     const shellFill = parseRgba(t.get('shell-glass-fill') ?? '')
-    const photoApprox = hexToRgb('#6b7280')
-    const shellComposite = over(shellFill.rgb, shellFill.alpha, photoApprox)
-    row('Body text on shell glass over mid photo', contrastRatio(colour(t, 'foreground'), shellComposite))
-    row('Secondary text on shell glass over mid photo', contrastRatio(colour(t, 'foreground-2'), shellComposite))
+    const scrimAlpha = Number(t.get('shell-scrim-alpha') ?? '0')
+    for (const [presetId, approx] of BOARD_PRESET_AVERAGES) {
+      const glassed = over(shellFill.rgb, shellFill.alpha, approx)
+      const composite = scrimAlpha > 0 ? over(shellFill.rgb, scrimAlpha, glassed) : glassed
+      row(`Body text on shell glass over ${presetId}`, contrastRatio(colour(t, 'foreground'), composite))
+      row(`Secondary text on shell glass over ${presetId}`, contrastRatio(colour(t, 'foreground-2'), composite))
+    }
 
     const primaryInk = colour(t, 'primary-foreground')
     row('Primary button text on gradient start', contrastRatio(primaryInk, colour(t, 'brand-from')))
@@ -101,3 +104,16 @@ function parseRgba(value: string): { rgb: Rgb; alpha: number } {
     alpha: match[4] === undefined ? 1 : Number(match[4]),
   }
 }
+
+/**
+ * Average RGB of each `/public/backgrounds/<id>.webp` (32×32 downsample). Keep in sync when
+ * presets change; regenerate with a one-liner Pillow script if the assets are replaced.
+ */
+const BOARD_PRESET_AVERAGES: ReadonlyArray<readonly [string, Rgb]> = [
+  ['aurora-green', [37, 74, 91]],
+  ['indigo-night', [49, 68, 148]],
+  ['ember-dusk', [113, 54, 87]],
+  ['mint-morning', [201, 232, 236]],
+  ['landscape', [122, 149, 156]],
+  ['software', [4, 29, 10]],
+]
