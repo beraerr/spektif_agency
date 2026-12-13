@@ -9,6 +9,7 @@ export default defineConfig({
       '@spektif/shared/limits': path.resolve(__dirname, '../../packages/shared/src/limits.ts'),
       '@spektif/shared/calendar': path.resolve(__dirname, '../../packages/shared/src/calendar.ts'),
       '@spektif/shared/notifications': path.resolve(__dirname, '../../packages/shared/src/notifications.ts'),
+      '@spektif/shared/board-backgrounds': path.resolve(__dirname, '../../packages/shared/src/board-backgrounds.ts'),
       '@spektif/shared': path.resolve(__dirname, '../../packages/shared/src/index.ts'),
       '@': path.resolve(__dirname, 'src'),
     },

@@ -6,6 +6,7 @@ import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
 import { useSession } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
+import { BoardTileMenu } from '@/components/boards/board-tile-menu'
 import { EmptyState } from '@/components/brand/empty-state'
 import { BoardTile } from '@/components/dashboard/board-tile'
 import { Button } from '@/components/ui/button'
@@ -92,6 +93,11 @@ export function BoardsGrid({ title, limit, canPin, emptyDescription }: BoardsGri
                   now={now}
                   onTogglePin={canPin ? togglePin : undefined}
                   pinBusy={pinning === board.id}
+                  cornerAction={
+                    session?.user.role === 'admin' || session?.user.role === 'employee' || session?.user.role === 'accountant'
+                      ? <BoardTileMenu board={board} organizationId={organizationId} />
+                      : null
+                  }
                 />
               </motion.li>
             ))}

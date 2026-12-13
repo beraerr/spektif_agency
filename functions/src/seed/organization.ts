@@ -257,6 +257,7 @@ export async function seedOrganization(
       color: board.color,
       members: board.memberIds,
       deleted: false,
+      ...(board.background ? { backgroundUrl: board.background } : {}),
       // Boards are listed newest first; keep the declared order.
       createdAt: Timestamp.fromMillis(now - boardIndex * 1000),
       updatedAt: FieldValue.serverTimestamp()

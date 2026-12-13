@@ -195,25 +195,19 @@
       "title": "Henüz board yok",
       "description": "İlk board'unuzu oluşturarak başlayın"
     },
-    "templatesTitle": "Board şablonları",
     "templatesDescription": "Projelerinizi organize etmek için mevcut board'larınız",
     "settings": {
-      "title": "Board ayarları",
-      "chooseBackground": "Arka plan seç",
-      "uploadPhoto": "Kendi fotoğrafını yükle",
-      "removeBackground": "Arka planı kaldır",
-      "members": "Board üyeleri",
-      "addMember": "Üye ekle...",
       "pin": "Board'u sabitle",
       "unpin": "Sabitlemeyi kaldır",
-      "delete": "Board'u sil"
+      "delete": "Board'u sil",
+      "menu": "Pano menüsü",
+      "open": "Aç",
+      "rename": "Yeniden adlandır"
     },
     "messages": {
       "loadFailed": "Board'lar yüklenemedi",
       "created": "Board oluşturuldu",
       "createFailed": "Board oluşturulamadı",
-      "backgroundSaved": "Arka plan kaydedildi",
-      "backgroundSaveFailed": "Arka plan kaydedilemedi",
       "pinned": "Board sabitlendi",
       "unpinned": "Board sabitlemesi kaldırıldı",
       "pinFailed": "Board sabitlenemedi",
@@ -222,8 +216,8 @@
       "memberAddFailed": "Üye eklenemedi",
       "memberRemoved": "Üye board'dan çıkarıldı",
       "memberRemoveFailed": "Üye çıkarılamadı",
-      "deleteConfirm": "Bu board silinsin mi? Bu işlem geri alınamaz.",
-      "deleted": "Board silindi"
+      "deleted": "Board silindi",
+      "renamed": "Pano yeniden adlandırıldı"
     },
     "workspaceTitle": "Çalışma alanı board'ları",
     "loading": "Board'lar yükleniyor...",
@@ -231,7 +225,54 @@
     "unavailable": "Kullanılamıyor",
     "retry": "Tekrar dene",
     "unknownMember": "Bilinmeyen kullanıcı",
-    "membersLoadFailed": "Pano üyeleri yüklenemedi"
+    "membersLoadFailed": "Pano üyeleri yüklenemedi",
+    "renameDialog": {
+      "title": "Panoyu yeniden adlandır",
+      "description": "Bu pano için yeni bir ad seçin.",
+      "label": "Ad",
+      "cancel": "İptal",
+      "save": "Kaydet"
+    },
+    "deleteDialog": {
+      "title": "Pano silinsin mi?",
+      "description": "“{title}” ve üzerindeki her şey silinecek. Bu geri alınamaz.",
+      "cancel": "İptal",
+      "confirm": "Sil"
+    },
+    "background": {
+      "change": "Arka planı değiştir",
+      "title": "Pano arka planı",
+      "description": "Hazır bir görsel, bir degradé veya kendi fotoğrafınızı seçin.",
+      "presetHeading": "Hazır görseller",
+      "gradientHeading": "Degradeler",
+      "upload": "Yükle",
+      "uploadButton": "Görsel yükle",
+      "uploading": "Yükleniyor… %{progress}",
+      "uploadHint": "JPEG, PNG veya WebP, en fazla {maxMb} MB.",
+      "tooLarge": "Bu görsel çok büyük (en fazla {maxMb} MB).",
+      "badType": "JPEG, PNG veya WebP kullanın.",
+      "remove": "Arka planı kaldır",
+      "close": "Kapat",
+      "saved": "Arka plan kaydedildi",
+      "presetLabels": {
+        "aurora-green": "Yeşil aurora",
+        "indigo-night": "Indigo gece",
+        "ember-dusk": "Köz alacakaranlık",
+        "mint-morning": "Nane sabahı",
+        "landscape": "Manzara",
+        "software": "Yazılım"
+      },
+      "gradientLabels": {
+        "mint": "Nane",
+        "ice": "Buz",
+        "amber": "Kehribar",
+        "rose": "Gül",
+        "indigo": "Indigo",
+        "plum": "Erik",
+        "ocean": "Okyanus",
+        "ember": "Köz"
+      }
+    }
   },
   "board": {
     "addCard": "Kart ekle",
@@ -1020,7 +1061,8 @@
     "USERNAME_TAKEN": "Bu kullanıcı adı zaten alınmış.",
     "USERNAME_INVALID": "Kullanıcı adı {min}-{max} karakter olmalı: a-z harfleri, rakamlar, \".\", \"_\" veya \"-\".",
     "INVOICE_NOT_FOUND": "Bu fatura bulunamadı.",
-    "INVOICE_AMOUNT_MISSING": "Bu faturanın henüz bir tutarı yok, bu yüzden ödenemez."
+    "INVOICE_AMOUNT_MISSING": "Bu faturanın henüz bir tutarı yok, bu yüzden ödenemez.",
+    "BOARD_BACKGROUND_FORBIDDEN": "Yalnızca yöneticiler pano arka planını değiştirebilir."
   },
   "privacy": {
     "eyebrow": "Yasal",

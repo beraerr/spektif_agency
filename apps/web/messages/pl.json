@@ -195,25 +195,19 @@
       "title": "Brak tablic",
       "description": "Zacznij od utworzenia pierwszej tablicy"
     },
-    "templatesTitle": "Szablony tablic",
     "templatesDescription": "Twoje istniejące tablice do organizowania projektów",
     "settings": {
-      "title": "Ustawienia tablicy",
-      "chooseBackground": "Wybierz tło",
-      "uploadPhoto": "Prześlij własne zdjęcie",
-      "removeBackground": "Usuń tło",
-      "members": "Członkowie tablicy",
-      "addMember": "Dodaj członka...",
       "pin": "Przypnij tablicę",
       "unpin": "Odepnij",
-      "delete": "Usuń tablicę"
+      "delete": "Usuń tablicę",
+      "menu": "Menu tablicy",
+      "open": "Otwórz",
+      "rename": "Zmień nazwę"
     },
     "messages": {
       "loadFailed": "Nie udało się załadować tablic",
       "created": "Tablica została utworzona",
       "createFailed": "Nie udało się utworzyć tablicy",
-      "backgroundSaved": "Tło zostało zapisane",
-      "backgroundSaveFailed": "Nie udało się zapisać tła",
       "pinned": "Tablica została przypięta",
       "unpinned": "Tablica została odpięta",
       "pinFailed": "Nie udało się przypiąć tablicy",
@@ -222,8 +216,8 @@
       "memberAddFailed": "Nie udało się dodać członka",
       "memberRemoved": "Członek został usunięty z tablicy",
       "memberRemoveFailed": "Nie udało się usunąć członka",
-      "deleteConfirm": "Usunąć tę tablicę? Tej operacji nie można cofnąć.",
-      "deleted": "Tablica została usunięta"
+      "deleted": "Tablica została usunięta",
+      "renamed": "Zmieniono nazwę tablicy"
     },
     "workspaceTitle": "Tablice przestrzeni roboczej",
     "loading": "Ładowanie tablic...",
@@ -231,7 +225,54 @@
     "unavailable": "Niedostępna",
     "retry": "Spróbuj ponownie",
     "unknownMember": "Nieznany użytkownik",
-    "membersLoadFailed": "Nie udało się wczytać członków tablicy"
+    "membersLoadFailed": "Nie udało się wczytać członków tablicy",
+    "renameDialog": {
+      "title": "Zmień nazwę tablicy",
+      "description": "Wybierz nową nazwę dla tej tablicy.",
+      "label": "Nazwa",
+      "cancel": "Anuluj",
+      "save": "Zapisz"
+    },
+    "deleteDialog": {
+      "title": "Usunąć tablicę?",
+      "description": "„{title}” i wszystko na niej zostanie usunięte. Tej operacji nie można cofnąć.",
+      "cancel": "Anuluj",
+      "confirm": "Usuń"
+    },
+    "background": {
+      "change": "Zmień tło",
+      "title": "Tło tablicy",
+      "description": "Wybierz gotowy motyw, gradient albo prześlij własne zdjęcie.",
+      "presetHeading": "Motywy",
+      "gradientHeading": "Gradienty",
+      "upload": "Prześlij",
+      "uploadButton": "Prześlij obraz",
+      "uploading": "Przesyłanie… {progress}%",
+      "uploadHint": "JPEG, PNG lub WebP, do {maxMb} MB.",
+      "tooLarge": "Ten obraz jest za duży (maks. {maxMb} MB).",
+      "badType": "Użyj obrazu JPEG, PNG lub WebP.",
+      "remove": "Usuń tło",
+      "close": "Zamknij",
+      "saved": "Zapisano tło",
+      "presetLabels": {
+        "aurora-green": "Zielona zorza",
+        "indigo-night": "Indygo noc",
+        "ember-dusk": "Żarowy zmierzch",
+        "mint-morning": "Miętowy poranek",
+        "landscape": "Krajobraz",
+        "software": "Oprogramowanie"
+      },
+      "gradientLabels": {
+        "mint": "Mięta",
+        "ice": "Lód",
+        "amber": "Bursztyn",
+        "rose": "Róż",
+        "indigo": "Indygo",
+        "plum": "Śliwka",
+        "ocean": "Ocean",
+        "ember": "Żar"
+      }
+    }
   },
   "board": {
     "addCard": "Dodaj kartę",
@@ -1020,7 +1061,8 @@
     "USERNAME_TAKEN": "Ta nazwa użytkownika jest już zajęta.",
     "USERNAME_INVALID": "Nazwa użytkownika musi mieć {min}-{max} znaków: litery a-z, cyfry, \".\", \"_\" lub \"-\".",
     "INVOICE_NOT_FOUND": "Nie znaleziono tej faktury.",
-    "INVOICE_AMOUNT_MISSING": "Ta faktura nie ma jeszcze kwoty, więc nie można jej opłacić."
+    "INVOICE_AMOUNT_MISSING": "Ta faktura nie ma jeszcze kwoty, więc nie można jej opłacić.",
+    "BOARD_BACKGROUND_FORBIDDEN": "Tylko administratorzy mogą zmieniać tło tablicy."
   },
   "privacy": {
     "eyebrow": "Prawne",

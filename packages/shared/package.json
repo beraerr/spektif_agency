@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./limits": "./src/limits.ts",
     "./calendar": "./src/calendar.ts",
-    "./notifications": "./src/notifications.ts"
+    "./notifications": "./src/notifications.ts",
+    "./board-backgrounds": "./src/board-backgrounds.ts"
   },
   "files": [
     "src"

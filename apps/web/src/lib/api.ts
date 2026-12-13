@@ -455,6 +455,16 @@ class ApiClient {
     })
   }
 
+  async prepareBoardBackgroundUpload(
+    boardId: string,
+    body: { size: number; contentType: string }
+  ): Promise<{ objectPath: string; maxBytes: number }> {
+    return this.request('/prepareBoardBackgroundUpload', {
+      method: 'POST',
+      body: JSON.stringify({ boardId, ...body }),
+    })
+  }
+
   // Card Members
   async addCardMember(cardId: string, boardId: string, userId: string) {
     return this.request('/addCardMember', {

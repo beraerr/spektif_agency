@@ -16,7 +16,8 @@ import {
 import { canReadBoard, isActiveStaff, NON_CLIENT_ROLES, normalizeRole } from "./access";
 import { isDoneList, isOpenDeadlineCard } from "./deadlines";
 import { notifyCardMembersAdded, notifyCommentCreated, sendDeadlineReminders } from "./notifications";
-import { DAY_MS, DEMO_STORAGE_TOTAL_LIMIT_BYTES, DEFAULT_DEADLINE_DAYS, MAX_BOARDS, MAX_COMMENT_MENTIONS, MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH, MAX_CALENDAR_ITEM_TITLE_LENGTH, MAX_DEADLINE_DAYS } from "./shared/limits";
+import { DAY_MS, DEMO_STORAGE_TOTAL_LIMIT_BYTES, DEFAULT_DEADLINE_DAYS, MAX_BOARD_BACKGROUND_BYTES, MAX_BOARDS, MAX_COMMENT_MENTIONS, MAX_CALENDAR_ITEM_DESCRIPTION_LENGTH, MAX_CALENDAR_ITEM_TITLE_LENGTH, MAX_DEADLINE_DAYS, BOARD_BACKGROUND_CONTENT_TYPES } from "./shared/limits";
+import { isValidBoardBackgroundValue } from "./shared/board-backgrounds";
 import { CALENDAR_ITEM_TYPES, CalendarItemType, isCalendarDay } from "./shared/calendar";
 import { formatSeedSummary, seedOrganization } from "./seed/organization";
 import { runDemoReset } from "./demo-reset";
@@ -57,7 +58,7 @@ const cors = require('cors')(corsOptions(() => parseOriginList(ALLOWED_WEB_ORIGI
  */
 type ErrorCode =
   | 'AUTH_REQUIRED' | 'AUTH_TOKEN_INVALID' | 'AUTH_UNKNOWN_USER'
-  | 'ADMIN_ONLY' | 'STAFF_ONLY' | 'CLIENT_ONLY' | 'ACCOUNTING_FORBIDDEN'
+  | 'ADMIN_ONLY' | 'STAFF_ONLY' | 'CLIENT_ONLY' | 'ACCOUNTING_FORBIDDEN' | 'BOARD_BACKGROUND_FORBIDDEN'
   | 'ORGANIZATION_MISMATCH' | 'BOARD_NOT_MEMBER' | 'CLIENT_CANNOT_MODIFY_CARDS' | 'CARD_ADMIN_ONLY'
   | 'ORGANIZATION_NOT_FOUND' | 'BOARD_NOT_FOUND' | 'CARD_NOT_FOUND' | 'LIST_NOT_FOUND' | 'ATTACHMENT_NOT_FOUND'
   | 'ATTACHMENT_BOARD_MISMATCH' | 'USER_NOT_FOUND' | 'CLIENT_NOT_FOUND' | 'EMPLOYEE_NOT_FOUND'
@@ -2252,13 +2253,21 @@ export const reorderLists = endpoint('Reorder lists', async (req, res, actor) =>
 });
 
 export const updateBoardBackground = endpoint('Update board background', async (req, res, actor) => {
+  // Only administrators may change a board cover; directors, accountants and employees are refused.
+  if (actor.role !== 'admin') {
+    throw new HttpError(403, 'BOARD_BACKGROUND_FORBIDDEN', 'Only administrators can change a board background');
+  }
   const { boardId, backgroundUrl } = req.body;
   if (typeof boardId !== 'string' || !boardId) {
     throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Board ID is required');
   }
-  // null removes the background; a non-empty string sets it.
-  if (backgroundUrl !== null && (typeof backgroundUrl !== 'string' || !backgroundUrl)) {
-    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'backgroundUrl must be a non-empty string, or null to remove it');
+  // null removes the background; a preset, a palette gradient or an https URL sets it.
+  if (!isValidBoardBackgroundValue(backgroundUrl)) {
+    throw new HttpError(
+      400,
+      'VALIDATION_INVALID_FIELD',
+      'backgroundUrl must be null, preset:<id>, gradient:<id>, or an http(s) URL'
+    );
   }
   const board = await requireBoard(actor, boardId);
   await board.ref.update({
@@ -2266,6 +2275,37 @@ export const updateBoardBackground = endpoint('Update board background', async (
     updatedAt: FieldValue.serverTimestamp()
   });
   res.json({ success: true });
+});
+
+/**
+ * Confirms that the calling administrator may upload a board-background image of `size` bytes
+ * (demo storage cap). The browser uploads to Storage itself afterwards.
+ */
+export const prepareBoardBackgroundUpload = endpoint('Prepare board background upload', async (req, res, actor) => {
+  if (actor.role !== 'admin') {
+    throw new HttpError(403, 'BOARD_BACKGROUND_FORBIDDEN', 'Only administrators can change a board background');
+  }
+  const { boardId, size, contentType } = req.body;
+  if (typeof boardId !== 'string' || !boardId) {
+    throw new HttpError(400, 'VALIDATION_REQUIRED_FIELD', 'Board ID is required');
+  }
+  if (typeof size !== 'number' || !Number.isFinite(size) || size <= 0) {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', 'size must be a positive number of bytes');
+  }
+  if (size > MAX_BOARD_BACKGROUND_BYTES) {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `File must be at most ${MAX_BOARD_BACKGROUND_BYTES} bytes`, {
+      maxBytes: MAX_BOARD_BACKGROUND_BYTES
+    });
+  }
+  if (typeof contentType !== 'string' || !(BOARD_BACKGROUND_CONTENT_TYPES as readonly string[]).includes(contentType)) {
+    throw new HttpError(400, 'VALIDATION_INVALID_FIELD', `contentType must be one of: ${BOARD_BACKGROUND_CONTENT_TYPES.join(', ')}`);
+  }
+  await requireBoard(actor, boardId);
+  if (DEMO_MODE.value()) {
+    await assertDemoStorageHasRoom(actor.organizationId, size);
+  }
+  const objectPath = `organizations/${actor.organizationId}/board-backgrounds/${boardId}/${randomUUID()}`;
+  res.json({ objectPath, maxBytes: MAX_BOARD_BACKGROUND_BYTES });
 });
 
 // ============================================================================

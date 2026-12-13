@@ -10,6 +10,7 @@ import {
   Loader2,
   Lock,
   Archive,
+  ImageIcon,
   Plus,
   Users,
   X
@@ -33,6 +34,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { BoardBackgroundDialog } from '@/components/boards/board-background-dialog'
+import { useBoardBackgroundContext } from '@/contexts/board-background-context'
+import { useSession } from 'next-auth/react'
 import { paletteFor } from '@/lib/palette'
 import type { PeopleById } from '@/hooks/use-staff-names'
 
@@ -42,6 +46,9 @@ export default function BoardPage() {
   const orgId = params.orgId as string
   const t = useTranslations()
   const errorMessage = useErrorMessage()
+  const { data: session } = useSession()
+  const { backgroundUrl, syncBackground } = useBoardBackgroundContext()
+  const [backgroundOpen, setBackgroundOpen] = useState(false)
 
   // The board is live: changes made in this or any other window arrive through Firestore listeners.
   const {
@@ -315,6 +322,18 @@ export default function BoardPage() {
               </DropdownMenuContent>
             </DropdownMenu>
 
+            {session?.user.role === 'admin' ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setBackgroundOpen(true)}
+                aria-label={t('boards.background.change')}
+              >
+                <ImageIcon aria-hidden />
+                <span className="hidden sm:inline">{t('boards.background.change')}</span>
+              </Button>
+            ) : null}
+
             <Button
               variant="outline"
               size="sm"
@@ -359,6 +378,15 @@ export default function BoardPage() {
         list={openCardList ? { title: openCardList.title, isDone: openCardList.isDone === true } : undefined}
       />
 
+      {session?.user.role === 'admin' ? (
+        <BoardBackgroundDialog
+          open={backgroundOpen}
+          onOpenChange={setBackgroundOpen}
+          boardId={boardId}
+          current={backgroundUrl}
+          onSaved={(next) => { syncBackground(next) }}
+        />
+      ) : null}
       <ArchivedCardsDialog
         isOpen={isArchivedDialogOpen}
         onClose={() => setIsArchivedDialogOpen(false)}

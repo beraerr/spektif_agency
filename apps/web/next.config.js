@@ -19,10 +19,12 @@ const nextConfig = {
     instrumentationHook: true,
   },
   images: {
-    domains: [
-      'images.unsplash.com',
-      'avatars.githubusercontent.com',
-      'lh3.googleusercontent.com',
+    remotePatterns: [
+      { protocol: 'https', hostname: 'firebasestorage.googleapis.com' },
+      { protocol: 'https', hostname: 'storage.googleapis.com' },
+      { protocol: 'http', hostname: 'localhost', port: '9199' },
+      { protocol: 'http', hostname: '127.0.0.1', port: '9199' },
+      { protocol: 'http', hostname: '127.0.0.1', port: '19199' },
     ],
   },
   env: {

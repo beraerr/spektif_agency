@@ -1,7 +1,33 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Uploads go through the `uploadFile` function (Admin SDK); downloads use token URLs.
+    // Card attachments still go through the `uploadFile` Cloud Function (Admin SDK).
+    // Board backgrounds are uploaded by the browser to this prefix; only administrators of
+    // the organization may write, and every staff member of the organization may read.
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function inOrganization(orgId) {
+      return signedIn() && request.auth.token.organizationId == orgId;
+    }
+
+    function isOrgAdmin(orgId) {
+      return inOrganization(orgId) && request.auth.token.role == 'admin';
+    }
+
+    function isBoardBackgroundImage() {
+      return request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp']
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    match /organizations/{orgId}/board-backgrounds/{boardId}/{fileName} {
+      allow read: if inOrganization(orgId);
+      allow create, update: if isOrgAdmin(orgId) && isBoardBackgroundImage();
+      allow delete: if isOrgAdmin(orgId);
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

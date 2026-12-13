@@ -1,12 +1,15 @@
 'use client'
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { apiClient } from '@/lib/api'
 
 interface BoardBackgroundContextType {
-  background: string
+  backgroundUrl: string | null
   loading: boolean
-  updateBackground: (backgroundUrl: string) => Promise<void>
+  /** Writes through the API and updates local state. */
+  updateBackground: (backgroundUrl: string | null) => Promise<void>
+  /** Updates local state only (the dialog already persisted the value). */
+  syncBackground: (backgroundUrl: string | null) => void
   refetch: () => Promise<void>
 }
 
@@ -18,7 +21,7 @@ interface BoardBackgroundProviderProps {
 }
 
 export function BoardBackgroundProvider({ children, boardId }: BoardBackgroundProviderProps) {
-  const [background, setBackground] = useState<string>('')
+  const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
   const fetchBackground = useCallback(async () => {
@@ -30,36 +33,37 @@ export function BoardBackgroundProvider({ children, boardId }: BoardBackgroundPr
     try {
       setLoading(true)
       const boardData = await apiClient.getBoard(boardId)
-      if (boardData.backgroundUrl) {
-        setBackground(boardData.backgroundUrl)
-      }
+      setBackgroundUrl(boardData.backgroundUrl ?? null)
     } catch (error) {
-      console.error('Error loading background:', error)
+      console.error(`[backgrounds] Could not load cover of board ${boardId}:`, error)
     } finally {
       setLoading(false)
     }
   }, [boardId])
 
   useEffect(() => {
-    fetchBackground()
+    void fetchBackground()
   }, [fetchBackground])
 
-  const updateBackground = useCallback(async (backgroundUrl: string) => {
+  const updateBackground = useCallback(async (next: string | null) => {
+    const previous = backgroundUrl
+    setBackgroundUrl(next)
     try {
-      // Update UI immediately
-      setBackground(backgroundUrl)
-      
-      // Save to database
-      await apiClient.updateBoardBackground(boardId, backgroundUrl)
+      await apiClient.updateBoardBackground(boardId, next)
     } catch (error) {
-      console.error('Error updating background:', error)
+      setBackgroundUrl(previous)
+      console.error(`[backgrounds] Could not update cover of board ${boardId}:`, error)
       throw error
     }
-  }, [boardId])
+  }, [boardId, backgroundUrl])
+
+  const syncBackground = useCallback((next: string | null) => {
+    setBackgroundUrl(next)
+  }, [])
 
   const value = useMemo(
-    () => ({ background, loading, updateBackground, refetch: fetchBackground }),
-    [background, loading, updateBackground, fetchBackground]
+    () => ({ backgroundUrl, loading, updateBackground, syncBackground, refetch: fetchBackground }),
+    [backgroundUrl, loading, updateBackground, syncBackground, fetchBackground]
   )
 
   return (
@@ -77,8 +81,6 @@ export function useBoardBackgroundContext() {
   return context
 }
 
-// Optional hook that doesn't throw if not in context
 export function useBoardBackgroundOptional() {
   return useContext(BoardBackgroundContext)
 }
-

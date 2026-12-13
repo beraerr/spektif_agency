@@ -193,6 +193,8 @@ export interface DemoBoard {
   description: string;
   color: string;
   memberIds: StaffId[];
+  /** Built-in cover: a `preset:<id>` value from shared/board-backgrounds. */
+  background?: string;
   lists: DemoList[];
   calendarItems: DemoCalendarItem[];
 }
@@ -531,6 +533,7 @@ const harborWork = workLogList(C.harbor, [
 const creativeStudio: DemoBoard = {
   id: 'creative-studio',
   title: 'Creative Studio',
+  background: 'preset:aurora-green',
   description: 'Design, photo and video work for all clients',
   color: '#8B5CF6',
   memberIds: [S.admin, S.elena, S.marcus, S.sofia, S.daniel, S.lena, S.tom, S.ayla, S.jonas, S.chris, S.leo, S.nina],
@@ -707,6 +710,7 @@ const monthlyMaintenance = (lastMonthPaidWith: DemoCardPayment): DemoCardEntry[]
 const softwareDevelopment: DemoBoard = {
   id: 'software-development',
   title: 'Software Development',
+  background: 'preset:software',
   description: 'Websites, apps and maintenance for clients',
   color: '#3B82F6',
   memberIds: [S.admin, S.elena, S.marcus, S.arjun, S.emma, S.ryan, S.mila],
@@ -859,6 +863,7 @@ function reportList(id: string, title: string, manager: StaffId, reports: { last
 const management: DemoBoard = {
   id: 'management',
   title: 'Management',
+  background: 'preset:landscape',
   description: 'Leadership meetings, team reports and accounting',
   color: '#10B981',
   memberIds: [S.admin, S.elena, S.marcus, S.sofia, S.daniel, S.arjun],

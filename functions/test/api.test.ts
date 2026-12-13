@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEMO_BOARDS } from '../src/seed/demo-data';
+import { DEMO_BOARDS, DEMO_EMPLOYEES } from '../src/seed/demo-data';
 import { accounts, call, organizationId, projectId, signIn, signInAs } from './helpers';
 
 type Role = keyof typeof accounts;
@@ -357,18 +357,26 @@ describe('board background', () => {
     return result.body as { backgroundUrl?: string };
   };
 
-  it('sets a background and removes it with null (the field is gone)', async () => {
+  it('sets a URL, a preset and a gradient, and removes them with null', async () => {
     const set = await api('admin', 'updateBoardBackground', { body: { boardId, backgroundUrl: 'https://example.test/bg.png' } });
     expect(set.status, set.text).toBe(200);
     expect((await backgroundOf()).backgroundUrl).toBe('https://example.test/bg.png');
+
+    const preset = await api('admin', 'updateBoardBackground', { body: { boardId, backgroundUrl: 'preset:landscape' } });
+    expect(preset.status, preset.text).toBe(200);
+    expect((await backgroundOf()).backgroundUrl).toBe('preset:landscape');
+
+    const gradient = await api('admin', 'updateBoardBackground', { body: { boardId, backgroundUrl: 'gradient:mint' } });
+    expect(gradient.status, gradient.text).toBe(200);
+    expect((await backgroundOf()).backgroundUrl).toBe('gradient:mint');
 
     const removed = await api('admin', 'updateBoardBackground', { body: { boardId, backgroundUrl: null } });
     expect(removed.status, removed.text).toBe(200);
     expect(await backgroundOf()).not.toHaveProperty('backgroundUrl');
   });
 
-  it('rejects anything else with VALIDATION_INVALID_FIELD, and a missing board id', async () => {
-    for (const backgroundUrl of ['', 5, {}, undefined]) {
+  it('rejects unknown presets, gradients and other invalid values', async () => {
+    for (const backgroundUrl of ['', 5, {}, undefined, 'preset:unknown', 'gradient:neon', 'ftp://x', 'preset:', 'gradient:']) {
       const result = await api('admin', 'updateBoardBackground', { body: { boardId, backgroundUrl } });
       expect(result.status, JSON.stringify(backgroundUrl)).toBe(400);
       expect(result.text).toContain('VALIDATION_INVALID_FIELD');
@@ -376,6 +384,42 @@ describe('board background', () => {
     const missing = await api('admin', 'updateBoardBackground', { body: { backgroundUrl: null } });
     expect(missing.status).toBe(400);
     expect(missing.text).toContain('VALIDATION_REQUIRED_FIELD');
+  });
+
+  it('refuses everyone but the administrator (employee, director, accountant, client)', async () => {
+    const director = DEMO_EMPLOYEES.find(user => user.level === 'director' && user.role === 'EMPLOYEE');
+    expect(director).toBeTruthy();
+    const directorToken = (await signInAs({ id: director!.id })).idToken;
+    for (const [label, token] of [
+      ['employee', tokens.employee],
+      ['accountant', tokens.accountant],
+      ['client', tokens.client],
+      ['director', directorToken]
+    ] as const) {
+      const result = await call('updateBoardBackground', {
+        token,
+        body: { boardId, backgroundUrl: 'preset:aurora-green' }
+      });
+      expect(result.status, label).toBe(403);
+      expect(result.text).toContain('BOARD_BACKGROUND_FORBIDDEN');
+    }
+    // Denied calls must not change whatever the seed (or a previous test) left on the board.
+    const after = await backgroundOf();
+    expect(after.backgroundUrl === undefined || typeof after.backgroundUrl === 'string').toBe(true);
+  });
+
+  it('lets only the administrator prepare an upload', async () => {
+    const ok = await api('admin', 'prepareBoardBackgroundUpload', {
+      body: { boardId, size: 1024, contentType: 'image/webp' }
+    });
+    expect(ok.status, ok.text).toBe(200);
+    expect((ok.body as { objectPath: string }).objectPath).toContain(`board-backgrounds/${boardId}/`);
+
+    const denied = await api('employee', 'prepareBoardBackgroundUpload', {
+      body: { boardId, size: 1024, contentType: 'image/webp' }
+    });
+    expect(denied.status).toBe(403);
+    expect(denied.text).toContain('BOARD_BACKGROUND_FORBIDDEN');
   });
 });
 

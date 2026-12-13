@@ -195,25 +195,19 @@
       "title": "No boards yet",
       "description": "Start by creating your first board"
     },
-    "templatesTitle": "Board templates",
     "templatesDescription": "Your existing boards for organizing your projects",
     "settings": {
-      "title": "Board settings",
-      "chooseBackground": "Choose a background",
-      "uploadPhoto": "Upload your own photo",
-      "removeBackground": "Remove background",
-      "members": "Board members",
-      "addMember": "Add member...",
       "pin": "Pin board",
       "unpin": "Unpin",
-      "delete": "Delete board"
+      "delete": "Delete board",
+      "menu": "Board menu",
+      "open": "Open",
+      "rename": "Rename"
     },
     "messages": {
       "loadFailed": "Could not load the boards",
       "created": "Board created",
       "createFailed": "Could not create the board",
-      "backgroundSaved": "Background saved",
-      "backgroundSaveFailed": "Could not save the background",
       "pinned": "Board pinned",
       "unpinned": "Board unpinned",
       "pinFailed": "Could not pin the board",
@@ -222,8 +216,8 @@
       "memberAddFailed": "Could not add the member",
       "memberRemoved": "Member removed from the board",
       "memberRemoveFailed": "Could not remove the member",
-      "deleteConfirm": "Delete this board? This cannot be undone.",
-      "deleted": "Board deleted"
+      "deleted": "Board deleted",
+      "renamed": "Board renamed"
     },
     "workspaceTitle": "Workspace boards",
     "loading": "Loading boards...",
@@ -231,7 +225,54 @@
     "unavailable": "Unavailable",
     "retry": "Try again",
     "unknownMember": "Unknown user",
-    "membersLoadFailed": "Could not load the board members"
+    "membersLoadFailed": "Could not load the board members",
+    "renameDialog": {
+      "title": "Rename board",
+      "description": "Choose a new name for this board.",
+      "label": "Name",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "deleteDialog": {
+      "title": "Delete board?",
+      "description": "“{title}” and everything on it will be deleted. This cannot be undone.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
+    },
+    "background": {
+      "change": "Change background",
+      "title": "Board background",
+      "description": "Pick a preset, a gradient, or upload your own photo.",
+      "presetHeading": "Presets",
+      "gradientHeading": "Gradients",
+      "upload": "Upload",
+      "uploadButton": "Upload an image",
+      "uploading": "Uploading… {progress}%",
+      "uploadHint": "JPEG, PNG or WebP, up to {maxMb} MB.",
+      "tooLarge": "That image is too large (max {maxMb} MB).",
+      "badType": "Use a JPEG, PNG or WebP image.",
+      "remove": "Remove background",
+      "close": "Close",
+      "saved": "Background saved",
+      "presetLabels": {
+        "aurora-green": "Aurora green",
+        "indigo-night": "Indigo night",
+        "ember-dusk": "Ember dusk",
+        "mint-morning": "Mint morning",
+        "landscape": "Landscape",
+        "software": "Software"
+      },
+      "gradientLabels": {
+        "mint": "Mint",
+        "ice": "Ice",
+        "amber": "Amber",
+        "rose": "Rose",
+        "indigo": "Indigo",
+        "plum": "Plum",
+        "ocean": "Ocean",
+        "ember": "Ember"
+      }
+    }
   },
   "board": {
     "addCard": "Add card",
@@ -1020,7 +1061,8 @@
     "USERNAME_TAKEN": "This username is already taken.",
     "USERNAME_INVALID": "The username must be {min}-{max} characters: letters a-z, digits, \".\", \"_\" or \"-\".",
     "INVOICE_NOT_FOUND": "This invoice could not be found.",
-    "INVOICE_AMOUNT_MISSING": "This invoice has no amount yet, so it cannot be paid."
+    "INVOICE_AMOUNT_MISSING": "This invoice has no amount yet, so it cannot be paid.",
+    "BOARD_BACKGROUND_FORBIDDEN": "Only administrators can change a board background."
   },
   "privacy": {
     "eyebrow": "Legal",

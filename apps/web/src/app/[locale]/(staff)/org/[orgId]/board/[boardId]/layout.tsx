@@ -4,10 +4,11 @@ import type { ReactNode } from 'react'
 import { useParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Calendar, Home, Kanban, MessageSquare, type LucideIcon } from 'lucide-react'
+import { BoardBackgroundCover } from '@/components/boards/board-background-cover'
 import { Link, usePathname } from '@/lib/navigation'
+import { resolveBoardBackground } from '@/lib/board-backgrounds'
 import { boardPath } from '@/lib/routes'
 import { boardChannelId } from '@/lib/chat'
-import { gradientOf, paletteFor } from '@/lib/palette'
 import { cn } from '@/lib/utils'
 import { BoardBackgroundProvider, useBoardBackgroundContext } from '@/contexts/board-background-context'
 
@@ -28,7 +29,9 @@ function BoardLayoutContent({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const { orgId, boardId } = useParams<{ orgId: string; boardId: string }>()
   const t = useTranslations('board.nav')
-  const { background } = useBoardBackgroundContext()
+  const { backgroundUrl } = useBoardBackgroundContext()
+  const resolved = resolveBoardBackground(backgroundUrl, boardId)
+  const isPhoto = resolved.kind === 'image'
 
   const basePath = boardPath(orgId, boardId)
   const navItems: NavItem[] = [
@@ -38,7 +41,6 @@ function BoardLayoutContent({ children }: { children: ReactNode }) {
     {
       key: 'chat',
       name: t('chat'),
-      // Opens the board's channel in the organization chat.
       href: `/org/${orgId}/chat?channel=${encodeURIComponent(boardChannelId(boardId))}`,
       icon: MessageSquare,
       current: false,
@@ -48,20 +50,16 @@ function BoardLayoutContent({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden" data-board-frame>
       <div aria-hidden className="pointer-events-none absolute inset-0 z-0">
-        {background ? (
-          <>
-            <div
-              className="absolute inset-0 bg-cover bg-center"
-              style={{ backgroundImage: `url(${JSON.stringify(background)})` }}
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-background/55 via-background/65 to-background/85" />
-          </>
-        ) : (
-          <div
-            className="absolute inset-0 opacity-[0.12]"
-            style={{ background: gradientOf(paletteFor(boardId), 160) }}
-          />
-        )}
+        <BoardBackgroundCover
+          boardId={boardId}
+          backgroundUrl={backgroundUrl}
+          priority
+          className="absolute inset-0"
+          fillClassName={isPhoto ? undefined : 'opacity-[0.12]'}
+        />
+        {isPhoto ? (
+          <div className="absolute inset-0 bg-gradient-to-b from-background/55 via-background/65 to-background/85" />
+        ) : null}
       </div>
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>

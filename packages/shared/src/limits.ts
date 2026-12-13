@@ -37,3 +37,9 @@ export const MAX_COMMENT_MENTIONS = 20;
  * DEMO_MODE=true. Uploads beyond it are rejected; the nightly demo reset clears the files again.
  */
 export const DEMO_STORAGE_TOTAL_LIMIT_BYTES = 50 * 1024 * 1024;
+
+/** Most bytes of one board-background image (jpg/png/webp). Enforced in Storage rules and the web upload form. */
+export const MAX_BOARD_BACKGROUND_BYTES = 10 * 1024 * 1024;
+
+/** Content types a board-background upload may have. */
+export const BOARD_BACKGROUND_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;

@@ -3,6 +3,7 @@
 import { Calendar, Loader2, Pin } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslations } from 'next-intl'
+import { BoardBackgroundCover } from '@/components/boards/board-background-cover'
 import { BoardMemberAvatars } from '@/components/board/board-member-avatars'
 import { Chip } from '@/components/ui/chip'
 import { GlassCard } from '@/components/ui/glass-card'
@@ -45,16 +46,12 @@ export function BoardTile({
   const next = nextDueDate(board, now)
   const pinned = board.pinned === true
 
-  const cover = board.backgroundUrl
-    ? `linear-gradient(to top, rgba(5,7,11,0.82) 0%, rgba(5,7,11,0.25) 60%, rgba(5,7,11,0.1) 100%), url(${JSON.stringify(board.backgroundUrl)})`
-    : `radial-gradient(120% 90% at 85% 0%, rgba(255,255,255,0.28), transparent 55%), ${gradientOf(pair)}`
-
   return (
-    <GlassCard variant="interactive" className={cn('group flex h-full flex-col overflow-hidden', className)}>
-      <div
-        className="relative h-28 shrink-0 bg-cover bg-center"
-        style={{ backgroundImage: cover }}
-        aria-hidden
+    <GlassCard variant="interactive" className={cn('group relative flex h-full flex-col overflow-hidden', className)}>
+      <BoardBackgroundCover
+        boardId={board.id}
+        backgroundUrl={board.backgroundUrl}
+        className="relative h-28 shrink-0"
       />
 
       <div className="absolute right-3 top-3 z-20 flex items-center gap-2">
@@ -65,10 +62,15 @@ export function BoardTile({
             type="button"
             whileTap={{ scale: 0.88 }}
             disabled={pinBusy}
-            onClick={() => onTogglePin(board)}
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              onTogglePin(board)
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
             aria-pressed={pinned}
             aria-label={pinned ? tBoards('settings.unpin') : tBoards('settings.pin')}
-            className="inline-flex size-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+            className="relative z-20 inline-flex size-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white transition-colors hover:bg-black/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
           >
             {pinBusy ? (
               <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -94,7 +96,7 @@ export function BoardTile({
         ) : null}
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 p-4">
+      <div className="relative z-0 flex flex-1 flex-col gap-3 p-4">
         <div className="min-w-0">
           <h3 className="type-h3 truncate text-foreground">
             <Link
