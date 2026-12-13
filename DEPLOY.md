@@ -195,7 +195,7 @@ not want a shared network): in `deploy/docker-compose.yml` remove `networks:` fr
 
 Open `https://<DOMAIN>/en` and check:
 
-- [ ] Landing page loads in tr / en / pl (language switcher); `/privacy` shows its placeholder.
+- [ ] Landing page loads in tr / en / pl (language switcher).
 - [ ] `/en/auth/login` shows only the sign-in form (**Email or username** and **Password**), no demo cards. Typing a demo
       account's e-mail with any password shows the normal "invalid credentials" error.
 - [ ] `/en/demo` shows four role cards. Enter as each role: **Admin**, **Employee**, **Accountant**, **Client**

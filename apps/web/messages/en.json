@@ -941,13 +941,8 @@
         }
       }
     },
-    "credit": {
-      "eyebrow": "Made for Spektif",
-      "body": "This system was built for <agency>Spektif Group</agency>, a communication agency in Ankara. {productName} keeps boards, team and clients in one place."
-    },
     "footer": {
-      "tagline": "Agency workspace",
-      "privacy": "Privacy"
+      "tagline": "Agency workspace"
     }
   },
   "employeeDashboard": {
@@ -1063,12 +1058,6 @@
     "INVOICE_NOT_FOUND": "This invoice could not be found.",
     "INVOICE_AMOUNT_MISSING": "This invoice has no amount yet, so it cannot be paid.",
     "BOARD_BACKGROUND_FORBIDDEN": "Only administrators can change a board background."
-  },
-  "privacy": {
-    "eyebrow": "Legal",
-    "title": "Privacy",
-    "comingSoon": "The privacy policy will be added soon.",
-    "backHome": "Back to {productName}"
   },
   "shell": {
     "nav": {

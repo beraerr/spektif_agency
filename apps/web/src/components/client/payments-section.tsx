@@ -23,14 +23,19 @@ function TotalsCard({ totals }: { totals: CurrencyTotals }) {
   return (
     <GlassCard variant="raised" className="p-5" data-testid={`payments-total-${totals.currency}`}>
       <p className="type-eyebrow text-foreground-3">{totals.currency}</p>
-      <dl className="mt-3 grid grid-cols-2 gap-4">
+      {/* Stacked rows: side-by-side grid-cols-2 overlaps once amounts get long (€5,000.00). */}
+      <dl className="mt-3 flex flex-col gap-3">
         <div>
           <dt className="type-small text-foreground-3">{t('paid')}</dt>
-          <dd className="type-stat mt-1 text-foreground">{paid}</dd>
+          <dd className="type-stat mt-1 text-foreground" data-testid={`payments-paid-${totals.currency}`}>
+            {paid}
+          </dd>
         </div>
         <div>
           <dt className="type-small text-foreground-3">{t('outstanding')}</dt>
-          <dd className="type-stat mt-1 text-foreground">{outstanding}</dd>
+          <dd className="type-stat mt-1 text-foreground" data-testid={`payments-outstanding-${totals.currency}`}>
+            {outstanding}
+          </dd>
         </div>
       </dl>
       <div
@@ -128,7 +133,9 @@ export function PaymentsSection({ invoices }: { invoices: ClientInvoice[] }) {
           </div>
           {nextDue && nextDue.amount !== null ? (
             <>
-              <p className="type-stat mt-3 text-foreground">{format.currency(nextDue.amount, nextDue.currency)}</p>
+              <p className="type-stat mt-3 text-foreground" data-testid="payments-next-due-amount">
+                {format.currency(nextDue.amount, nextDue.currency)}
+              </p>
               <p className="type-small mt-1.5 truncate text-foreground-3">
                 {nextDue.date ? `${format.date(nextDue.date)} · ` : ''}
                 {nextDue.title}
@@ -136,7 +143,9 @@ export function PaymentsSection({ invoices }: { invoices: ClientInvoice[] }) {
             </>
           ) : (
             <>
-              <p className="type-stat mt-3 text-foreground">–</p>
+              <p className="type-stat mt-3 text-foreground" data-testid="payments-next-due-amount">
+                –
+              </p>
               <p className="type-small mt-1.5 text-foreground-3">{t('nothingDue')}</p>
             </>
           )}

@@ -111,9 +111,9 @@ describe('landing headline (descender regression)', () => {
 describe('landing links', () => {
   it.each(LOCALES)('links "Spektif Group" to the agency site in a new tab, safely (%s)', (locale) => {
     renderInLocale(locale, <HomePage />)
-    // The hero sub-line and the credit block each link to it.
+    // The hero sub-line links to the agency site.
     const links = screen.getAllByRole('link', { name: 'Spektif Group' })
-    expect(links.length).toBeGreaterThanOrEqual(1)
+    expect(links.length).toBe(1)
     for (const link of links) {
       expect(link.getAttribute('href')).toBe(config.clientSiteUrl)
       expect(link.getAttribute('target')).toBe('_blank')
@@ -126,5 +126,12 @@ describe('landing links', () => {
     const home = screen.getByRole('link', { name: /home/i })
     expect(home.getAttribute('href')).toBe('/')
     expect(home.getAttribute('href')).not.toBe(config.clientSiteUrl)
+  })
+
+  it('has no Made-for-Spektif credit and no Privacy footer link', () => {
+    renderInLocale('en', <HomePage />)
+    expect(screen.queryByText(/Made for Spektif/i)).toBeNull()
+    expect(screen.queryByRole('link', { name: /privacy/i })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/This system was built for/)
   })
 })

@@ -419,7 +419,7 @@ export function AccountingSection({ organizationId }: AccountingSectionProps) {
               <span aria-hidden className="absolute inset-x-0 top-0 h-1" style={{ background: kpi.gradient }} />
               <p className="type-eyebrow text-foreground-3">{kpi.label}</p>
               <CountUp
-                className="mt-2 block whitespace-nowrap text-2xl font-bold tabular-nums text-foreground lg:text-xl xl:text-2xl"
+                className="type-stat mt-2 block text-foreground"
                 value={kpi.totals[baseCurrency] ?? 0}
                 render={cents => format.currency(cents / 100, baseCurrency)}
               />

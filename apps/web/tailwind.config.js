@@ -18,7 +18,7 @@ const typeScale = plugin(function ({ addUtilities }) {
     ".type-body": { fontFamily: body, fontSize: "0.9375rem", lineHeight: "1.6", fontWeight: "400" },
     ".type-small": { fontFamily: body, fontSize: "0.8125rem", lineHeight: "1.5", fontWeight: "400" },
     ".type-eyebrow": { fontFamily: ui, fontSize: "0.6875rem", lineHeight: "1.2", letterSpacing: "0.24em", fontWeight: "500", textTransform: "uppercase" },
-    ".type-stat": { fontFamily: display, fontSize: "clamp(1.75rem, 1.4rem + 1vw, 2.25rem)", lineHeight: "1", letterSpacing: "-0.02em", fontWeight: "600", fontVariantNumeric: "tabular-nums" },
+    ".type-stat": { fontFamily: display, fontSize: "clamp(1.75rem, 1.4rem + 1vw, 2.25rem)", lineHeight: "1", letterSpacing: "-0.02em", fontWeight: "600", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
   })
 })
 

@@ -941,13 +941,8 @@
         }
       }
     },
-    "credit": {
-      "eyebrow": "Dla Spektif",
-      "body": "Ten system powstał dla <agency>Spektif Group</agency> — agencji komunikacyjnej w Ankarze. {productName} łączy tablice, zespół i klientów w jednym miejscu."
-    },
     "footer": {
-      "tagline": "Przestrzeń robocza agencji",
-      "privacy": "Prywatność"
+      "tagline": "Przestrzeń robocza agencji"
     }
   },
   "employeeDashboard": {
@@ -1063,12 +1058,6 @@
     "INVOICE_NOT_FOUND": "Nie znaleziono tej faktury.",
     "INVOICE_AMOUNT_MISSING": "Ta faktura nie ma jeszcze kwoty, więc nie można jej opłacić.",
     "BOARD_BACKGROUND_FORBIDDEN": "Tylko administratorzy mogą zmieniać tło tablicy."
-  },
-  "privacy": {
-    "eyebrow": "Prawne",
-    "title": "Prywatność",
-    "comingSoon": "Polityka prywatności zostanie dodana wkrótce.",
-    "backHome": "Wróć do {productName}"
   },
   "shell": {
     "nav": {

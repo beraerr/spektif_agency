@@ -78,23 +78,23 @@ export function MoneyCard({ organizationId }: { organizationId: string }) {
 
       {state.kind === 'ready' ? (
         <div className="mt-3">
-          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+          <div className="flex flex-col gap-3">
             <div>
               <p className="type-stat text-foreground">
                 {format.currency((state.totals.incomeCents - state.totals.expenseCents) / 100, state.totals.baseCurrency)}
               </p>
               <p className="type-small mt-1.5 text-foreground-3">{t('net')}</p>
             </div>
-            <dl className="flex gap-8">
+            <dl className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:gap-x-8 sm:gap-y-2">
               <div>
                 <dt className="type-small text-foreground-3">{t('income')}</dt>
-                <dd className="font-ui text-sm font-semibold tabular-nums text-foreground">
+                <dd className="font-ui whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">
                   {format.currency(state.totals.incomeCents / 100, state.totals.baseCurrency)}
                 </dd>
               </div>
               <div>
                 <dt className="type-small text-foreground-3">{t('expenses')}</dt>
-                <dd className="font-ui text-sm font-semibold tabular-nums text-foreground">
+                <dd className="font-ui whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">
                   {format.currency(state.totals.expenseCents / 100, state.totals.baseCurrency)}
                 </dd>
               </div>

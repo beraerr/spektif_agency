@@ -941,13 +941,8 @@
         }
       }
     },
-    "credit": {
-      "eyebrow": "Spektif için",
-      "body": "Bu sistem <agency>Spektif Group</agency> için geliştirildi — Ankara’da bir iletişim ajansı. {productName}, ajansın panolarını, ekibini ve müşterilerini tek yerde tutar."
-    },
     "footer": {
-      "tagline": "Ajans çalışma alanı",
-      "privacy": "Gizlilik"
+      "tagline": "Ajans çalışma alanı"
     }
   },
   "employeeDashboard": {
@@ -1063,12 +1058,6 @@
     "INVOICE_NOT_FOUND": "Bu fatura bulunamadı.",
     "INVOICE_AMOUNT_MISSING": "Bu faturanın henüz bir tutarı yok, bu yüzden ödenemez.",
     "BOARD_BACKGROUND_FORBIDDEN": "Yalnızca yöneticiler pano arka planını değiştirebilir."
-  },
-  "privacy": {
-    "eyebrow": "Yasal",
-    "title": "Gizlilik",
-    "comingSoon": "Gizlilik metni yakında eklenecek.",
-    "backHome": "{productName} ana sayfasına dön"
   },
   "shell": {
     "nav": {

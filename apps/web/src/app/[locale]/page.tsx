@@ -146,29 +146,6 @@ export default function HomePage() {
             })}
           </ul>
         </section>
-
-        {config.showClientCredit ? (
-          <section className="mx-auto max-w-5xl px-6 pb-20 md:pb-28">
-            <div className="rounded-card border border-border bg-surface-raised/60 px-6 py-8 shadow-brand md:px-10">
-              <Eyebrow className="mb-3">{t('credit.eyebrow')}</Eyebrow>
-              <p className="max-w-3xl text-base leading-relaxed text-foreground-2 md:text-lg">
-                {t.rich('credit.body', {
-                  productName: config.productName,
-                  agency: (chunks) => (
-                    <a
-                      href={config.clientSiteUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-medium text-accent-text underline-offset-4 hover:underline"
-                    >
-                      {chunks}
-                    </a>
-                  ),
-                })}
-              </p>
-            </div>
-          </section>
-        ) : null}
       </main>
 
       <footer className="relative z-10 border-t border-border bg-surface-sunk/80">
@@ -180,9 +157,6 @@ export default function HomePage() {
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <Link href="/auth/login" className="text-foreground-2 hover:text-foreground">
               {tAuth('login')}
-            </Link>
-            <Link href="/privacy" className="text-foreground-2 hover:text-foreground">
-              {t('footer.privacy')}
             </Link>
             <LanguageSwitcher />
           </div>

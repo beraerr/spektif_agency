@@ -52,9 +52,6 @@ const clientSiteUrl =
     ? configuredClientSiteUrl.trim()
     : DEFAULT_CLIENT_SITE_URL
 
-/** Absent or any value other than the string "false" keeps the Spektif credit visible. */
-const showClientCredit = process.env.NEXT_PUBLIC_SHOW_CLIENT_CREDIT !== 'false'
-
 export const config = {
   firebaseProjectId,
   functionsBaseUrl: resolveFunctionsBaseUrl(),
@@ -67,8 +64,6 @@ export const config = {
   demoMode: process.env.NEXT_PUBLIC_DEMO_MODE === 'true',
   /** Display name for the product (nav, footer, login, document title). */
   productName,
-  /** Shows the "Made for Spektif" credit on the landing page. */
-  showClientCredit,
   /** Public website of the agency this product was built for. */
   clientSiteUrl,
 } as const
