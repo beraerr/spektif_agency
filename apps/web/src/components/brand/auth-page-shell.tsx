@@ -30,7 +30,7 @@ export function AuthPageShell({ activeId, children, size = 'narrow' }: AuthPageS
       <GlassNav items={items} activeId={activeId} />
       <div className={cn('relative z-10 w-full', size === 'wide' ? 'max-w-3xl' : 'max-w-md')}>
         <div className="mb-8 flex flex-col items-center text-center">
-          <LogoMark size={56} showWordmark />
+          <LogoMark size={112} showWordmark />
         </div>
         {children}
       </div>

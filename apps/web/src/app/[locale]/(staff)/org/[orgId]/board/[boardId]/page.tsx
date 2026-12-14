@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { GlassCard } from '@/components/ui/glass-card'
 import { PersonAvatar } from '@/components/brand/person-avatar'
+import { BoardMemberAvatars } from '@/components/board/board-member-avatars'
 import {
   Loader2,
   Lock,
@@ -265,22 +266,14 @@ export default function BoardPage() {
                   {boardMemberIds.length === 0 ? (
                     <Users aria-hidden />
                   ) : (
-                    <span className="flex items-center -space-x-2">
-                      {boardMemberIds.slice(0, 3).map(memberId => (
-                        <PersonAvatar
-                          key={memberId}
-                          id={memberId}
-                          name={peopleById.get(memberId)?.name ?? '?'}
-                          size="xs"
-                          className="ring-2 ring-background"
-                        />
-                      ))}
-                      {boardMemberIds.length > 3 ? (
-                        <span className="relative z-[1] inline-flex size-6 items-center justify-center rounded-full bg-glass-fill font-ui text-[0.625rem] font-semibold text-foreground-2 ring-2 ring-background">
-                          +{boardMemberIds.length - 3}
-                        </span>
-                      ) : null}
-                    </span>
+                    <BoardMemberAvatars
+                      memberIds={boardMemberIds}
+                      people={peopleById}
+                      loaded={!peopleLoading}
+                      max={3}
+                      size="xs"
+                      avatarClassName="ring-2 ring-background"
+                    />
                   )}
                   <span className="hidden sm:inline">{t('board.members.title')}</span>
                   <span className="font-ui text-xs tabular-nums text-foreground-3">{boardMemberIds.length}</span>

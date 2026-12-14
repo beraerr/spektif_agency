@@ -224,6 +224,7 @@
     "unavailable": "Kullanılamıyor",
     "retry": "Tekrar dene",
     "unknownMember": "Bilinmeyen kullanıcı",
+    "moreMembers": "+{count} üye daha",
     "membersLoadFailed": "Pano üyeleri yüklenemedi",
     "renameDialog": {
       "title": "Panoyu yeniden adlandır",

@@ -224,6 +224,7 @@
     "unavailable": "Niedostępna",
     "retry": "Spróbuj ponownie",
     "unknownMember": "Nieznany użytkownik",
+    "moreMembers": "+{count} więcej członków",
     "membersLoadFailed": "Nie udało się wczytać członków tablicy",
     "renameDialog": {
       "title": "Zmień nazwę tablicy",

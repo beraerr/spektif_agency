@@ -3,7 +3,7 @@
 import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { BRAND_MARK } from '@/lib/brand-assets'
+import { brandBadgeSrc } from '@/lib/brand-assets'
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion'
 import { config } from '@/lib/config'
 
@@ -18,7 +18,7 @@ type LogoMarkProps = {
 const MAX_TILT_DEG = 10
 
 /**
- * Transparent Spektif S with a gentle pointer-following 3D tilt and soft glow.
+ * Round Spektif badge with a gentle pointer-following 3D tilt and soft glow.
  * Tilt is skipped on touch devices and when reduced motion is preferred.
  */
 export function LogoMark({
@@ -32,9 +32,7 @@ export function LogoMark({
   const [tilt, setTilt] = useState({ x: 0, y: 0 })
   const frame = useRef<number | null>(null)
   const resolvedAlt = alt ?? config.productName
-  // Pick a source at least 2× the display size when available.
-  const src =
-    size <= 32 ? BRAND_MARK[64] : size <= 64 ? BRAND_MARK[128] : size <= 128 ? BRAND_MARK[256] : BRAND_MARK[512]
+  const src = brandBadgeSrc(size)
 
   useEffect(() => {
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)')
@@ -82,7 +80,7 @@ export function LogoMark({
         onMouseLeave={onLeave}
       >
         <div
-          className="h-full w-full transition-transform duration-150 ease-out"
+          className="h-full w-full rounded-full transition-transform duration-150 ease-out"
           style={{
             transform: canTilt
               ? `rotateX(${tilt.x.toFixed(2)}deg) rotateY(${tilt.y.toFixed(2)}deg)`
@@ -93,10 +91,10 @@ export function LogoMark({
           <Image
             src={src}
             alt={resolvedAlt}
-            width={size * 2}
-            height={size * 2}
+            width={size > 90 ? 400 : 200}
+            height={size > 90 ? 400 : 200}
             priority
-            className="h-full w-full object-contain"
+            className="h-full w-full rounded-full object-contain"
           />
         </div>
       </div>

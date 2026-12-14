@@ -29,7 +29,7 @@ export function useLocaleSwitch(): (next: Locale) => void {
   }
 }
 
-export function LanguageSwitcher() {
+export function LanguageSwitcher({ triggerClassName }: { triggerClassName?: string } = {}) {
   const locale = useLocale()
   const switchTo = useLocaleSwitch()
   const t = useTranslations('settings')
@@ -37,7 +37,7 @@ export function LanguageSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" aria-label={t('language')}>
+        <Button variant="outline" size="sm" aria-label={t('language')} className={triggerClassName}>
           <Languages className="h-[1.2rem] w-[1.2rem] mr-2" />
           <span className="text-sm font-medium uppercase">{locale}</span>
         </Button>

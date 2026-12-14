@@ -95,7 +95,14 @@ export function SidebarContent({ user, collapsed, onToggleCollapsed, onNavigate 
     <div className="relative z-[1] flex h-full min-h-0 flex-col">
       <div className={cn('flex h-16 shrink-0 items-center gap-3 px-4', collapsed && 'justify-center px-2')}>
         <Link href={items[0]?.href ?? '/'} onClick={onNavigate} className={cn('flex items-center gap-2.5 rounded-inner', focusRing)}>
-          <Image src={BRAND_MARK[64]} alt="" width={56} height={56} className="size-7 shrink-0 object-contain" />
+          <Image
+            src={BRAND_MARK[64]}
+            alt=""
+            width={48}
+            height={48}
+            className="size-6 shrink-0 object-contain"
+            data-brand-mark="s"
+          />
           {collapsed ? <span className="sr-only">{config.productName}</span> : (
             <span className="whitespace-nowrap font-display text-sm font-bold tracking-[-0.01em] text-foreground">{config.productName}</span>
           )}

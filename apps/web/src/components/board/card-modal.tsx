@@ -17,6 +17,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { PersonAvatar } from '@/components/brand/person-avatar'
+import { BoardMemberAvatars } from '@/components/board/board-member-avatars'
+import type { PeopleById } from '@/hooks/use-staff-names'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -257,6 +259,17 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
       && (member.role === 'admin' || (boardMemberIds ?? []).includes(member.id)))
     .map(member => ({ id: member.id, name: `${member.name} ${member.surname}`.trim() })),
   [availableMembers, boardMemberIds, session?.user?.id])
+
+  const peopleById = useMemo<PeopleById>(
+    () =>
+      new Map(
+        availableMembers.map(member => [
+          member.id,
+          { name: `${member.name} ${member.surname}`.trim() },
+        ])
+      ),
+    [availableMembers]
+  )
 
   if (!card) return null
 
@@ -574,16 +587,14 @@ export function CardModal({ card, isOpen, onClose, onUpdate, onArchive, onDelete
               <Chip key={scope} pair={SCOPE_PAIRS[scope]}>{tScopes(scope)}</Chip>
             ))}
             {memberIds.length > 0 && (
-              <span className="ml-auto flex -space-x-2">
-                {memberIds.slice(0, 5).map(memberId => (
-                  <PersonAvatar key={memberId} id={memberId} name={displayNameOf(memberId)} size="sm" />
-                ))}
-                {memberIds.length > 5 && (
-                  <span className="inline-flex size-7 items-center justify-center rounded-full border border-hairline bg-glass-fill font-ui text-[0.6875rem] font-semibold text-foreground-2">
-                    +{memberIds.length - 5}
-                  </span>
-                )}
-              </span>
+              <BoardMemberAvatars
+                className="ml-auto"
+                memberIds={memberIds}
+                people={peopleById}
+                loaded={!isLoadingMembers}
+                max={5}
+                size="sm"
+              />
             )}
           </div>
 

@@ -224,6 +224,7 @@
     "unavailable": "Unavailable",
     "retry": "Try again",
     "unknownMember": "Unknown user",
+    "moreMembers": "+{count} more members",
     "membersLoadFailed": "Could not load the board members",
     "renameDialog": {
       "title": "Rename board",

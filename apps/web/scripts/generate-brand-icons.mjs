@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Generates favicon and app icons from apps/web/public/brand/spektif-s-512.png
- * (transparent S mark). Original brand files are never modified.
+ * (transparent Spektif S). Original brand files are never modified.
  *
- * - PNG favicons keep transparency.
+ * - PNG favicons keep transparency where the S is transparent.
  * - apple-icon / apple-touch-icon sit on a soft brand-green background (iOS has no transparency).
  *
  * Usage: node scripts/generate-brand-icons.mjs
@@ -36,21 +36,20 @@ app = Path(${JSON.stringify(appDir)})
 mark = Image.open(src).convert("RGBA")
 
 # Soft brand green behind the mark for iOS (no transparency support).
-APPLE_BG = (223, 245, 224, 255)  # soft mint near brand primary
+APPLE_BG = (223, 245, 224, 255)
 
 def resize_mark(size: int) -> Image.Image:
     return mark.resize((size, size), Image.Resampling.LANCZOS)
 
 def on_background(size: int, bg) -> Image.Image:
     canvas = Image.new("RGBA", (size, size), bg)
-    # Leave a little padding so the S does not touch the edges.
-    pad = max(2, size // 12)
+    # Slight padding so the S does not clip hard against the plate edge.
+    pad = max(2, size // 20)
     inner = size - pad * 2
     layer = resize_mark(inner)
     canvas.alpha_composite(layer, (pad, pad))
     return canvas
 
-# Transparent PNG favicons / PWA icons
 for name, size in {
     "favicon-16.png": 16,
     "favicon-32.png": 32,
@@ -59,11 +58,9 @@ for name, size in {
 }.items():
     resize_mark(size).save(icons / name)
 
-# iOS: soft brand plate
 on_background(180, APPLE_BG).save(icons / "apple-touch-icon.png")
 on_background(180, APPLE_BG).save(app / "apple-icon.png")
 
-# App Router icon (transparent) + multi-size ICO
 resize_mark(32).save(app / "icon.png")
 resize_mark(32).save(app / "favicon.ico", format="ICO", sizes=[(16, 16), (32, 32)])
 
@@ -78,7 +75,6 @@ if (result.status !== 0) {
 }
 process.stdout.write(result.stdout)
 
-// Old crop pipeline wrote icon-source.png; remove it if still present.
 const legacySource = path.join(iconsDir, 'icon-source.png')
 if (existsSync(legacySource)) {
   unlinkSync(legacySource)

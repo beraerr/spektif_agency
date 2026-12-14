@@ -10,6 +10,7 @@ import { config } from '@/lib/config'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { BRAND_MARK } from '@/lib/brand-assets'
+import { NAV_PILL_HEIGHT, NavPill, navPillClassName } from '@/components/brand/nav-pill'
 
 export type GlassNavItem = {
   id: string
@@ -30,6 +31,9 @@ function isHashHref(href: string): boolean {
 
 const focusRing =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+
+const embeddedTrigger =
+  'h-8 rounded-full border-0 bg-transparent px-2.5 shadow-none hover:bg-glass-hover'
 
 function NavLink({
   item,
@@ -63,8 +67,8 @@ function NavLink({
 }
 
 /**
- * Floating glass pill navigation. Collapses into a menu on small screens. The same `NavLink` renders the
- * desktop and the phone menu, so the active state is always identical.
+ * Floating glass pill navigation. Brand / Features+Sign in / language+theme share one `NavPill`
+ * height token. Collapses into a menu on small screens.
  */
 export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
   const t = useTranslations('nav')
@@ -72,47 +76,45 @@ export function GlassNav({ items, activeId = null, className }: GlassNavProps) {
 
   return (
     <header className={cn('pointer-events-none fixed inset-x-0 top-0 z-40 px-3 pt-3 sm:px-4 sm:pt-4', className)}>
-      {/* Row height: 40px below sm, 48px from sm up — pills and the menu button share that height. */}
-      {/* Brand pill and Features/Sign-in pill share the same height (h-10 / sm:h-12). */}
-      <div className="pointer-events-auto mx-auto flex h-10 max-w-5xl items-center justify-between gap-2 sm:h-12 sm:gap-3">
+      <div className={cn('pointer-events-auto mx-auto flex max-w-5xl items-center justify-between gap-2 sm:gap-3', NAV_PILL_HEIGHT)}>
         <Link
           href="/"
           aria-label={t('homeLink')}
-          className={cn(
-            'inline-flex h-10 shrink-0 items-center gap-1.5 self-center rounded-full border border-glass-ring bg-glass-fill px-2.5 shadow-brand glass-blur sm:h-12 sm:gap-2 sm:px-3',
-            focusRing
-          )}
+          data-nav-pill="brand"
+          className={cn(navPillClassName({ padding: 'narrow' }), focusRing)}
         >
           <Image
             src={BRAND_MARK[64]}
             alt=""
-            width={48}
-            height={48}
-            className="size-6 shrink-0 object-contain sm:size-6"
+            width={40}
+            height={40}
+            className="size-5 shrink-0 object-contain"
+            data-brand-mark="s"
           />
           <span className="whitespace-nowrap font-display text-xs font-bold leading-none tracking-[-0.01em] text-foreground sm:text-sm">
             {config.productName}
           </span>
         </Link>
 
-        <nav
-          aria-label={t('primary')}
-          className="hidden h-10 items-center gap-1 rounded-full border border-glass-ring bg-glass-fill px-1.5 shadow-brand glass-blur sm:h-12 md:flex"
-        >
-          {items.map((item) => (
-            <NavLink key={item.id} item={item} active={item.id === activeId} />
-          ))}
-        </nav>
+        <NavPill data-nav-pill="primary" className="hidden md:inline-flex" padding="default">
+          <nav aria-label={t('primary')} className="flex h-full items-center gap-1">
+            {items.map((item) => (
+              <NavLink key={item.id} item={item} active={item.id === activeId} />
+            ))}
+          </nav>
+        </NavPill>
 
-        <div className="hidden h-10 items-center gap-2 sm:h-12 md:flex">
-          <LanguageSwitcher />
-          <ThemeSwitcher />
-        </div>
+        <NavPill data-nav-pill="tools" className="hidden md:inline-flex" padding="default">
+          <LanguageSwitcher triggerClassName={embeddedTrigger} />
+          <ThemeSwitcher triggerClassName={embeddedTrigger} />
+        </NavPill>
 
         <button
           type="button"
+          data-nav-pill="menu"
           className={cn(
-            'inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-glass-ring bg-glass-fill text-foreground shadow-brand glass-blur sm:size-12 md:hidden',
+            navPillClassName({ padding: 'narrow', className: 'size-10 justify-center px-0 sm:size-12 sm:px-0' }),
+            'md:hidden',
             focusRing
           )}
           aria-expanded={open}
